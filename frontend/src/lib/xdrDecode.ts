@@ -555,3 +555,66 @@ export function isSorobanXdrError(error: unknown): boolean {
   // Base64 patterns are long alphanumeric strings with optional padding
   return /[A-Za-z0-9+/]{40,}={0,2}/.test(message);
 }
+
+export interface EnvelopeSignatureInfo {
+  index: number;
+  hintHex: string;
+  hintBase64: string;
+}
+
+export interface EnvelopeSignatureSummary {
+  signatureCount: number;
+  signatures: EnvelopeSignatureInfo[];
+  canDetermineAuthorization: false;
+  readinessNotice: string;
+  nonSigningNotice: string;
+}
+
+/**
+ * Inspect signature decorations on a base64-encoded TransactionEnvelope
+ * without performing any signing, wallet connection, or live account lookup.
+ */
+export function inspectEnvelopeSignatures(
+  base64Xdr: string
+): EnvelopeSignatureSummary | null {
+  const envelope = decodeTransactionEnvelope(base64Xdr);
+  if (!envelope) return null;
+
+  let rawSigs: Array<{ hint?: () => Uint8Array }> = [];
+  try {
+    const v1 = envelope.v1?.();
+    if (v1 && typeof v1.signatures === 'function') {
+      rawSigs = v1.signatures() ?? [];
+    } else if (typeof envelope.signatures === 'function') {
+      rawSigs = envelope.signatures() ?? [];
+    } else if (envelope.v0?.() && typeof envelope.v0().signatures === 'function') {
+      rawSigs = envelope.v0().signatures() ?? [];
+    } else if (envelope.feeBump?.() && typeof envelope.feeBump().signatures === 'function') {
+      rawSigs = envelope.feeBump().signatures() ?? [];
+    }
+  } catch {
+    rawSigs = [];
+  }
+
+  const signatures: EnvelopeSignatureInfo[] = rawSigs.map((sig, index) => {
+    const hintBytes = typeof sig.hint === 'function' ? sig.hint() : new Uint8Array();
+    const hintHex = Array.from(hintBytes)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    const hintBase64 =
+      typeof Buffer !== 'undefined'
+        ? Buffer.from(hintBytes).toString('base64')
+        : btoa(String.fromCharCode(...hintBytes));
+    return { index, hintHex, hintBase64 };
+  });
+
+  return {
+    signatureCount: signatures.length,
+    signatures,
+    canDetermineAuthorization: false,
+    readinessNotice:
+      'Stellar Clear cannot determine account thresholds, signer weights, or final authorisation without a live account lookup.',
+    nonSigningNotice:
+      'This page never creates, collects, or submits signatures.',
+  };
+}
