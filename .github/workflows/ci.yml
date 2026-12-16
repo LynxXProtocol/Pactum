@@ -259,7 +259,9 @@ jobs:
       - name: Run backend integration tests (Testcontainers)
         if: steps.check_backend.outputs.ready == 'true'
         working-directory: backend
-        run: npm run test:integration
+        # Do not reuse the service database populated by the previous test step.
+        # Each integration suite creates and migrates its own disposable database.
+        run: env -u DATABASE_URL npm run test:integration
 
   frontend-checks:
     name: Frontend Checks
