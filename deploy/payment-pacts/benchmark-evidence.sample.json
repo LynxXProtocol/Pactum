@@ -1,0 +1,61 @@
+{
+  "version": "payment-pacts-pilot-costs-v1",
+  "capturedAt": "2026-12-16T00:00:00Z",
+  "source": "pilot-benchmark",
+  "windowDays": 30,
+  "pilotVolume": {
+    "activePacts": 500,
+    "commitmentsCreated": 1500,
+    "attestations": 1500,
+    "disputes": 75,
+    "reminderNotifications": 3000,
+    "ttlBumpTransactions": 600
+  },
+  "measured": {
+    "soroban": {
+      "avgFeeStroopsPerTx": 125000,
+      "avgLedgerCloseSeconds": 5.8,
+      "p95FeeStroopsPerTx": 210000
+    },
+    "storage": {
+      "postgresRowBytes": {
+        "commitment_outcome": 220,
+        "reputation_snapshot_daily": 96,
+        "reputation_timeseries": 96,
+        "event_log": 420
+      },
+      "redisBytesPerReputationKey": 256,
+      "redisBytesPerActivePactState": 512
+    },
+    "reminders": {
+      "avgDeliveryAttempts": 1.2,
+      "providerCostUsdPerNotification": 0,
+      "inAppChannelCostUsdPerNotification": 0
+    },
+    "operations": {
+      "indexerCpuVcpu": 0.25,
+      "apiCpuVcpu": 0.25,
+      "postgresStorageGbMonth": 20,
+      "redisStorageGbMonth": 1
+    }
+  },
+  "pricing": {
+    "xlmUsd": 0.12,
+    "stroopsPerXlm": 10000000,
+    "infraUsdPerMonth": {
+      "api": 15,
+      "indexer": 10,
+      "postgres": 25,
+      "redis": 10,
+      "monitoring": 5
+    }
+  },
+  "caps": {
+    "maxSponsoredTxPerDay": 50,
+    "maxSponsoredTxPerMonth": 1200,
+    "maxSponsoredStroopsPerMonth": 300000000,
+    "maxReminderNotificationsPerMonth": 10000,
+    "maxActivePacts": 1000,
+    "maxStorageGb": 30
+  }
+}
