@@ -1,5 +1,13 @@
 //! Ledger-based time-decay trust scoring (Phase 6).
 //!
+//! # Legacy scope
+//!
+//! This 0..=100 score is derived only from the legacy issuer outcome counters in
+//! `reputation.rs` (with a 50 baseline for no history). It is not the PACT-005
+//! paid-history policy `pact-005.v1`; see `docs/paid-history-reputation.md`. Existing
+//! callers rely on this formula, so paid/refunded/split/cancelled semantics must not be
+//! folded into it without a versioned migration.
+//!
 //! A trust score that weights a breach from years ago equally with a breach
 //! from yesterday is flawed, but Soroban has no floating-point math and
 //! contracts must stay well under the CPU/read budget. This module computes a

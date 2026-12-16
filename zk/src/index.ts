@@ -5,7 +5,12 @@
  * properties this does and does not provide, and the trusted-setup caveat.
  */
 
-export { trustScore, MAX_TRUST_SCORE, type ReputationCounts } from './score.ts';
+export {
+  trustScore,
+  MAX_TRUST_SCORE,
+  LEGACY_TRUST_SCORE_MODEL,
+  type ReputationCounts,
+} from './score.ts';
 export { decodeEd25519PublicKey, addressToLimbs } from './strkey.ts';
 export {
   DEFAULT_TREE_DEPTH,
