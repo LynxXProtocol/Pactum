@@ -93,7 +93,7 @@ export class StateProofGenerator {
           new xdr.LedgerKeyContractData({
             contract: contractAddr.toScAddress(),
             key: keyScVal,
-            durability: xdr.ContractDataDurability.persistent(),
+            durability: xdr.ContractDataDurability.persistent,
           }),
         );
 
@@ -102,20 +102,22 @@ export class StateProofGenerator {
           const entry: any = response.entries[0];
           const xdrString = typeof entry.xdr === 'string' ? entry.xdr : entry.val;
           const entryData = xdr.LedgerEntryData.fromXDR(xdrString, 'base64');
-          const contractData = entryData.contractData();
-          const nativeVal = scValToNative(contractData.val());
+          if (xdr.LedgerEntryData.is(entryData) && entryData.type === 'contractData') {
+            const contractData = entryData.contractData;
+            const nativeVal = scValToNative(contractData.val);
 
-          const scoreData: ScoreData = {
-            score: typeof nativeVal.score === 'number' ? nativeVal.score : 50,
-            fulfilledCount: nativeVal.current?.fulfilled || nativeVal.fulfilled || 0,
-            lateCount: nativeVal.current?.late || nativeVal.late || 0,
-            breachedCount: nativeVal.current?.breached || nativeVal.breached || 0,
-            epoch: nativeVal.epoch || 0,
-            sourceLedgerSeq: entry.lastModifiedLedgerSeq || response.latestLedger || 1,
-          };
+            const scoreData: ScoreData = {
+              score: typeof nativeVal.score === 'number' ? nativeVal.score : 50,
+              fulfilledCount: nativeVal.current?.fulfilled || nativeVal.fulfilled || 0,
+              lateCount: nativeVal.current?.late || nativeVal.late || 0,
+              breachedCount: nativeVal.current?.breached || nativeVal.breached || 0,
+              epoch: nativeVal.epoch || 0,
+              sourceLedgerSeq: entry.lastModifiedLedgerSeq || response.latestLedger || 1,
+            };
 
-          this.localState.set(stellarAddress, scoreData);
-          return scoreData;
+            this.localState.set(stellarAddress, scoreData);
+            return scoreData;
+          }
         }
       } catch (err) {
         console.warn(`Could not query Soroban RPC for ${stellarAddress}:`, err);
