@@ -1134,15 +1134,18 @@ export default function App() {
                 />
               </div>
             </div>
-            {deliveryPactId ? (
-              <SellerDeliveryPanel
-                key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
-                pactId={deliveryPactId}
-                sellerAddress={wallet.address}
-              />
-            ) : (
-              <div className="inline-alert warning">Enter a pact ID to manage proof of delivery.</div>
-            )}
+            {activePage === 'delivery' &&
+              (deliveryPactId ? (
+                <SellerDeliveryPanel
+                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={deliveryPactId}
+                  sellerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
           </section>
 
           {/* ──────────────────────────────────────────────
