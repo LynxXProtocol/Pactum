@@ -13,8 +13,14 @@ import {
   isFreighterConnected,
   WalletConnectionError,
   type WalletErrorCode,
+  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
+import {
+  preflightPaymentReadiness,
+  type PaymentReadinessParams,
+} from '../lib/walletReadiness';
+import type { ReadinessIssue, ReadinessResult } from '../../../packages/wallet/src/index.ts';
 
 export interface WalletContextType {
   address: string | null;
@@ -24,6 +30,10 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
+  /** Checks funding and recipient readiness for the connected signer before signing. */
+  checkReadiness: (
+    input: Omit<PaymentReadinessParams, 'sourceAddress'>,
+  ) => Promise<ReadinessResult>;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
@@ -201,6 +211,24 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     [applyError],
   );
 
+  const checkReadiness = useCallback(
+    async (input: Omit<PaymentReadinessParams, 'sourceAddress'>): Promise<ReadinessResult> => {
+      if (!address) {
+        const missingSigner: ReadinessIssue = {
+          code: 'SOURCE_ACCOUNT_MISSING',
+          field: 'source',
+          message: 'Connect a wallet before checking payment readiness.',
+          action: 'FUND_SOURCE',
+          guidance: 'Connect the source wallet, then run the readiness check again.',
+          details: {},
+        };
+        throw new WalletReadinessError([missingSigner]);
+      }
+      return preflightPaymentReadiness({ ...input, sourceAddress: address });
+    },
+    [address],
+  );
+
   const disconnectWallet = useCallback(() => {
     const wasSocial = provider === 'web3auth';
     setAddress(null);
@@ -232,6 +260,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
+        checkReadiness,
         isSocialLogin: provider === 'web3auth',
         connectWallet,
         disconnectWallet,

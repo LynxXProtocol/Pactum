@@ -9,6 +9,21 @@ import albedo from '@albedo-link/intent';
 import { isStellarAddress } from './stellar';
 import { LedgerAdapter } from './wallet-adapters/ledger-adapter';
 
+export {
+  WalletReadinessError,
+  assertReadiness,
+  evaluateReadiness,
+  walletAssetKey,
+  type AccountSnapshot,
+  type ReadinessIssue,
+  type ReadinessIssueCode,
+  type ReadinessPolicy,
+  type ReadinessRequest,
+  type ReadinessResult,
+  type WalletAsset,
+  type WalletNetwork,
+} from '../../../packages/wallet/src/index.ts';
+
 export type WalletProvider = 'freighter' | 'albedo' | 'ledger' | 'web3auth';
 
 export const PACTUM_NETWORK_PASSPHRASE =

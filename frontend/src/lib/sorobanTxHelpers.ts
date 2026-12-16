@@ -3,6 +3,10 @@ import { signTransaction } from '@stellar/freighter-api';
 import type { WalletProvider } from './wallet';
 import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
 import {
+  assertPaymentReadiness,
+  type WalletReadinessCheckInput,
+} from './walletReadiness';
+import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
   resolveSorobanRpcUrls,
@@ -24,6 +28,7 @@ export async function submitGenericSorobanTx({
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  readiness,
 }: {
   methodName: string;
   args: xdr.ScVal[];
@@ -36,6 +41,11 @@ export async function submitGenericSorobanTx({
   rpcUrl?: string;
   contractId?: string;
   networkPassphrase?: string;
+  /**
+   * Optional asset-transfer readiness check. Uses the connected signer as
+   * source, the prepared transaction fee, and fails closed before signing.
+   */
+  readiness?: WalletReadinessCheckInput;
 }) {
   onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
@@ -72,6 +82,21 @@ export async function submitGenericSorobanTx({
     );
   }
   const unsignedXdr = preparedTx.toXDR();
+
+  if (readiness) {
+    onStatusUpdate?.('Checking balance and recipient readiness...');
+    let preparedFee = BigInt(BASE_FEE);
+    try {
+      preparedFee = BigInt((preparedTx as { fee?: string }).fee ?? BASE_FEE);
+    } catch {
+      // Keep the conservative base fee if the prepared fee cannot be parsed.
+    }
+    await assertPaymentReadiness({
+      ...readiness,
+      sourceAddress: signerAddress,
+      feeStroops: readiness.feeStroops ?? preparedFee,
+    });
+  }
 
   let signedXdr = '';
   if (walletProvider === 'ledger') {
