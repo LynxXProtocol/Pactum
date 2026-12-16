@@ -180,7 +180,8 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        # Integration tests apply migrations that require the TimescaleDB extension.
+        image: timescale/timescaledb:latest-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_test
