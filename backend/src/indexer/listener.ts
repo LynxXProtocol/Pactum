@@ -1,15 +1,10 @@
 import pool from '../db/timescale';
-import { insertCommitmentOutcome, updateCommitmentOutcome } from '../workers/timescaleSnapshot';
+
 import { invalidateLedger } from './cache';
 import { CommitmentCreatedEvent, parseLedgerEvents } from './events';
 import { createSorobanRpcLedgerClient, SorobanLedgerSource } from './rpc-source';
 import { PostgresIndexerStore } from './store';
-import {
-  IndexerStore,
-  LedgerCheckpoint,
-  LedgerSnapshot,
-  LedgerSource,
-} from './types';
+import { IndexerStore, LedgerCheckpoint, LedgerSnapshot, LedgerSource } from './types';
 import client from 'prom-client';
 
 // Prometheus metrics for indexer
