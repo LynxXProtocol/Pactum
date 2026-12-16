@@ -135,7 +135,11 @@ The contract is currently deployed on the Stellar Testnet for testing and integr
 
 ## Getting started (local dev)
 
-**Prerequisites:** Rust + Cargo, `soroban-cli`, Node.js 18+, PostgreSQL, Docker (for TimescaleDB)
+**Prerequisites:** Rust (exact version in `rust-toolchain.toml`, via rustup),
+`soroban-cli`, Node.js 22.24.0 (`.nvmrc`; `nvm use`), PostgreSQL, Docker (for
+TimescaleDB). Dependency installation is reproducible by design — one root
+npm workspace, one lockfile, pinned toolchains; see
+[`docs/reproducible-installs.md`](./docs/reproducible-installs.md).
 
 ```bash
 # 1. Clone
@@ -143,7 +147,7 @@ git clone https://github.com/<your-username>/pactum.git
 cd pactum
 
 # 2. Build & test the contract
-cd contracts && cargo test
+cd contracts && cargo test --workspace --locked
 
 # 3. Set up TimescaleDB (for time-series analytics)
 docker run -d \
@@ -151,17 +155,21 @@ docker run -d \
   -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=pactum_timeseries \
-  timescale/timescaledb:latest-pg16
+  timescale/timescaledb:2.32.3-pg16
 
-# 4. Set up the backend
-cd ../backend
-npm install
+# 4. Install all JavaScript dependencies (one root workspace install;
+#    never `npm install` inside a package directory)
+cd ..
+npm ci
+
+# 5. Set up the backend
+cd backend
 cp .env.example .env      # fill in DATABASE_URL, SOROBAN_RPC_URL, TIMESCALEDB_* config, etc.
 npm run build
 npm run migrate:up        # Run all pending migrations
 npm run dev
 
-# 5. Start analytics worker (optional, for background data processing)
+# 6. Start analytics worker (optional, for background data processing)
 npm run analytics:worker
 ```
 

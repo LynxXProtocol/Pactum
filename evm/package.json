@@ -1,6 +1,9 @@
 {
   "name": "@pactum/evm-oracle",
   "version": "0.1.0",
+  "engines": {
+    "node": ">=22.18.0 <23"
+  },
   "private": true,
   "description": "Pactum EVM Oracle: destination-chain proof of concept for bridging a Soroban-native Pactum trust score to EVM chains. See ../docs/cross-chain-trust-bridge.md.",
   "license": "MIT",
