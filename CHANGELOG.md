@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 ### Added
+- PACT-005 verifiable completion and paid-history reputation policy (`pact-005.v1`):
+  versioned paid/late/split-resolved/refunded/disputed/cancelled/legacy categories,
+  minimum history and repeated-counterparty eligibility rules, self-dealing exclusion,
+  deterministic fixtures, and public/private summary boundaries under
+  `backend/src/reputation/paid-history`. Legacy contract and ZK scores are labeled as
+  legacy and remain behavior-compatible.
 - Multi-arbitrator support with majority-vote dispute resolution (#11):
   `initialize()` now accepts a `Vec<Address>` arbitrator committee stored as
   `DataKey::ArbitratorSet`, `resolve_dispute()` records per-dispute votes under
