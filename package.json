@@ -9,6 +9,7 @@
     "sdk/js",
     "packages/cli",
     "packages/wallet",
+    "packages/settlement",
     "evm",
     "zk"
   ],
