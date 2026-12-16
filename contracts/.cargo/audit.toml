@@ -1,0 +1,17 @@
+# cargo-audit configuration for the Soroban contracts workspace.
+[advisories]
+ignore = [
+    # Transitive via soroban-env-host -> k256/p256/elliptic-curve 0.13,
+    # which requires crypto-bigint 0.5.x. Even the latest soroban-sdk (30.x)
+    # still pins elliptic-curve 0.13 / crypto-bigint 0.5.5, so this cannot be
+    # upgraded independently. soroban-env-host is only used by the native test
+    # host, not by the wasm contracts deployed on-chain.
+    "RUSTSEC-2026-0387",
+
+    # Transitive via soroban-sdk -> ed25519-dalek 2.2 -> curve25519-dalek 4.x.
+    # The patched release (5.1.0) is a semver-major upgrade that soroban-sdk
+    # does not support yet (latest 30.x still depends on ed25519-dalek 2.2).
+    # This dependency is only used in the native test host, not by the wasm
+    # contracts deployed on-chain.
+    "RUSTSEC-2026-0620",
+]

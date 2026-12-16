@@ -119,7 +119,11 @@ jobs:
         # Same image docker-compose.yml uses for the real service, so
         # CREATE EXTENSION timescaledb (001_timescale_setup.sql) succeeds here
         # instead of only in the full docker-compose e2e stack.
-        image: timescale/timescaledb:latest-pg16
+        # Pull through Google's Docker Hub mirror: GitHub-hosted runners can
+        # fail anonymous Docker Hub pulls with "authentication required", which
+        # cannot be fixed by a login step because service containers are pulled
+        # before any workflow step runs.
+        image: mirror.gcr.io/timescale/timescaledb:latest-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_migration_test
@@ -177,11 +181,14 @@ jobs:
       TESTCONTAINERS_RYUK_DISABLED: true
       TESTCONTAINERS_RYUK_PRIVILEGED: true
       DOCKER_HOST: unix:///var/run/docker.sock
+      # Mirror Docker Hub image pulls for Testcontainers (same reason as the
+      # service container image above).
+      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
 
     services:
       postgres:
         # Integration tests apply migrations that require the TimescaleDB extension.
-        image: timescale/timescaledb:latest-pg16
+        image: mirror.gcr.io/timescale/timescaledb:latest-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_test

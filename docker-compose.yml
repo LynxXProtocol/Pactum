@@ -1,6 +1,6 @@
 services:
   redis-node-0: &redis-node
-    image: redis:7.4-alpine
+    image: mirror.gcr.io/library/redis:7.4-alpine
     command: redis-server --cluster-enabled yes --cluster-config-file nodes.conf --cluster-node-timeout 5000 --appendonly yes --protected-mode no --bind 0.0.0.0
     healthcheck:
       test: [CMD, redis-cli, ping]
@@ -21,7 +21,7 @@ services:
     <<: *redis-node
 
   redis-cluster-init:
-    image: redis:7.4-alpine
+    image: mirror.gcr.io/library/redis:7.4-alpine
     command:
       - sh
       - -c
@@ -40,7 +40,7 @@ services:
     restart: 'no'
 
   postgres:
-    image: timescale/timescaledb:latest-pg16
+    image: mirror.gcr.io/timescale/timescaledb:latest-pg16
     command:
       [
         'postgres',
