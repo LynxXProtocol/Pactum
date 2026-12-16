@@ -13,9 +13,8 @@ import {
 } from '@stellar/stellar-sdk';
 import type { Reputation } from './api';
 import { Buffer } from 'buffer';
-import { signTransaction } from '@stellar/freighter-api';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
 import type { WalletProvider } from './wallet';
+import { signTransactionWithProvider } from './walletSigning';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
 import { SorobanRpcPool } from './sorobanRpcPool';
@@ -661,40 +660,16 @@ export async function submitCreateCommitment({
   // reaching this point. This prepareTransaction call is still required
   // to get the final prepared XDR with correct footprint for signing.
 
-  // 5. Prompt the connected wallet for a signature
-  let signedXdr = '';
-
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device (confirm on-screen)...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else if (walletProvider === 'web3auth') {
-    onStatusUpdate?.('Signing with your social-login Stellar key...');
-    const { signTransactionWithWeb3Auth } = await import('./web3auth');
-    signedXdr = signTransactionWithWeb3Auth(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
-      networkPassphrase,
-      address: issuerAddress,
-    });
-
-    if (typeof signResult === 'string') {
-      signedXdr = signResult;
-    } else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error) {
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      }
-      signedXdr =
-        (signResult as any).signedTxXdr ||
-        (signResult as any).signedXdr ||
-        (signResult as any).signedTransaction ||
-        '';
-    }
-  }
-
-  if (!signedXdr) {
-    throw new Error('Transaction signing was cancelled or denied.');
-  }
+  // 5. Prompt the connected wallet for a signature through the shared
+  // capability-aware signer. It handles Freighter, Albedo, Ledger, and
+  // Web3Auth, and verifies the signed envelope before submission.
+  const signedXdr = await signTransactionWithProvider({
+    provider: walletProvider,
+    unsignedXdr,
+    signerAddress: issuerAddress,
+    networkPassphrase,
+    onStatusUpdate,
+  });
 
   // 6. Submit Signed Transaction Envelope to RPC
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');

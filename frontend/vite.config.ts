@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
         exposes: {
           './WalletContext': './src/context/WalletContext.tsx',
           './queryClient': './src/lib/queryClient.ts',
+          './walletSigning': './src/lib/walletSigning.ts',
         },
         remotes: {
           dashboard: {
