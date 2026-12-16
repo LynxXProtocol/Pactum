@@ -9,6 +9,9 @@ import {
   rpc,
   scValToNative,
 } from '@stellar/stellar-sdk';
+import { randomUUID } from 'node:crypto';
+import { getCorrelationId, withCorrelationContext } from '../logger/correlation';
+import { logger } from '../logger/logger';
 
 export enum CommitmentStatus {
   Pending = 0,
@@ -50,58 +53,85 @@ export class SorobanClient {
    * @param outcome - The outcome status (Fulfilled, Late, or Breached)
    * @returns Transaction hash
    */
-  async attestCommitment(commitmentId: number, outcome: CommitmentStatus): Promise<string> {
-    try {
-      // Build the transaction
-      const account = await this.rpc.getAccount(this.keypair.publicKey());
+  async attestCommitment(
+    commitmentId: number,
+    outcome: CommitmentStatus,
+    correlationId?: string,
+  ): Promise<string> {
+    const resolvedCorrelationId = correlationId ?? getCorrelationId();
+    const txAttemptId = `tx_${randomUUID()}`;
 
-      const transaction = new TransactionBuilder(account, {
-        fee: BASE_FEE,
-        networkPassphrase: this.networkPassphrase,
-      })
-        .addOperation(
-          this.contract.call(
-            'attest',
-            nativeToScVal(commitmentId, { type: 'u64' }),
-            nativeToScVal(outcome, { type: 'u32' }),
-          ),
-        )
-        .setTimeout(30)
-        .build();
+    return withCorrelationContext(
+      { correlationId: resolvedCorrelationId, txAttemptId },
+      async () => {
+        try {
+          logger.info('Submitting Soroban attest transaction attempt', {
+            commitmentId,
+            outcome,
+            txAttemptId,
+          });
 
-      // Simulate the transaction to get auth requirements
-      const simResult = await this.rpc.simulateTransaction(transaction);
+          // Build the transaction
+          const account = await this.rpc.getAccount(this.keypair.publicKey());
 
-      if (rpc.Api.isSimulationError(simResult)) {
-        throw new Error(`Simulation error: ${simResult.error}`);
-      }
+          const transaction = new TransactionBuilder(account, {
+            fee: BASE_FEE,
+            networkPassphrase: this.networkPassphrase,
+          })
+            .addOperation(
+              this.contract.call(
+                'attest',
+                nativeToScVal(commitmentId, { type: 'u64' }),
+                nativeToScVal(outcome, { type: 'u32' }),
+              ),
+            )
+            .setTimeout(30)
+            .build();
 
-      // Fold the simulated auth entries and resource footprint into the transaction
-      const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
+          // Simulate the transaction to get auth requirements
+          const simResult = await this.rpc.simulateTransaction(transaction);
 
-      // Sign the transaction with the server's private key
-      preparedTransaction.sign(this.keypair);
+          if (rpc.Api.isSimulationError(simResult)) {
+            throw new Error(`Simulation error: ${simResult.error}`);
+          }
 
-      // Send the transaction
-      const sendResult = await this.rpc.sendTransaction(preparedTransaction);
+          // Fold the simulated auth entries and resource footprint into the transaction
+          const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
 
-      if (sendResult.errorResult) {
-        throw new Error(`Send error: ${sendResult.errorResult}`);
-      }
+          // Sign the transaction with the server's private key
+          preparedTransaction.sign(this.keypair);
 
-      // Wait for transaction completion
-      const result = await this.rpc.pollTransaction(sendResult.hash);
+          // Send the transaction
+          const sendResult = await this.rpc.sendTransaction(preparedTransaction);
 
-      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return sendResult.hash;
-      } else {
-        throw new Error(`Transaction failed with status: ${result.status}`);
-      }
-    } catch (error) {
-      throw new Error(
-        `Failed to attest commitment: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+          if (sendResult.errorResult) {
+            throw new Error(`Send error: ${sendResult.errorResult}`);
+          }
+
+          // Wait for transaction completion
+          const result = await this.rpc.pollTransaction(sendResult.hash);
+
+          if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+            logger.info('Soroban attest transaction succeeded', {
+              commitmentId,
+              txHash: sendResult.hash,
+              txAttemptId,
+            });
+            return sendResult.hash;
+          } else {
+            throw new Error(`Transaction failed with status: ${result.status}`);
+          }
+        } catch (error) {
+          logger.error('Soroban attest transaction attempt failed', error, {
+            commitmentId,
+            txAttemptId,
+          });
+          throw new Error(
+            `Failed to attest commitment: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    );
   }
 
   /**

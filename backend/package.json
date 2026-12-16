@@ -17,6 +17,7 @@
     "test:crypto": "tsc -p tsconfig.crypto-test.json && find dist-crypto-test/src/crypto -type f -name '*.test.js' -exec node --test {} +",
     "test:attestor": "tsc -p tsconfig.attestor-test.json && find dist-attestor-test/tests -type f -name '*.test.js' -exec node --test {} +",
     "test:integration": "tsc -p tsconfig.integration-test.json && find dist-integration-test/tests/integration -type f -name '*.test.js' -exec node --test {} +",
+    "docs:generate-examples": "npm run build && node dist/openapi/generatePaymentExamples.js",
     "load:reputation": "node scripts/load-reputation.js",
     "indexer": "node dist/workers/indexer.js",
     "bot": "node dist/workers/discordBot.js",
@@ -34,6 +35,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
+    "@pactum/settlement": "file:../packages/settlement",
     "@stellar/stellar-sdk": "^16.2.0",
     "cors": "^2.8.6",
     "discord.js": "^14.27.0",

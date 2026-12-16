@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { getCorrelationId } from '../logger/correlation';
 
 export interface DLQEntry {
   id?: string | number;
@@ -6,6 +7,7 @@ export interface DLQEntry {
   payload: Record<string, any>;
   attempts: number;
   lastError: string;
+  correlationId?: string;
   failedAt?: Date;
 }
 
@@ -38,8 +40,10 @@ export async function initializeDLQTable(): Promise<void> {
       payload JSONB NOT NULL,
       attempts INT NOT NULL DEFAULT 5,
       last_error TEXT,
+      correlation_id TEXT,
       failed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     );
+    ALTER TABLE webhook_dlq ADD COLUMN IF NOT EXISTS correlation_id TEXT;
   `;
   try {
     await pool.query(query);
@@ -58,6 +62,7 @@ export async function saveToDLQ(entry: DLQEntry): Promise<DLQEntry> {
   const record: DLQEntry = {
     ...entry,
     id: entry.id || `dlq_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    correlationId: entry.correlationId ?? getCorrelationId(),
     failedAt: entry.failedAt || new Date(),
   };
 
@@ -67,9 +72,9 @@ export async function saveToDLQ(entry: DLQEntry): Promise<DLQEntry> {
   const pool = getPool();
   if (pool) {
     const query = `
-      INSERT INTO webhook_dlq (url, payload, attempts, last_error, failed_at)
-      VALUES ($1, $2, $3, $4, $5)
-      RETURNING id, url, payload, attempts, last_error AS "lastError", failed_at AS "failedAt";
+      INSERT INTO webhook_dlq (url, payload, attempts, last_error, correlation_id, failed_at)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, url, payload, attempts, last_error AS "lastError", correlation_id AS "correlationId", failed_at AS "failedAt";
     `;
     try {
       const res = await pool.query(query, [
@@ -77,6 +82,7 @@ export async function saveToDLQ(entry: DLQEntry): Promise<DLQEntry> {
         JSON.stringify(record.payload),
         record.attempts,
         record.lastError,
+        record.correlationId ?? null,
         record.failedAt,
       ]);
       if (res.rows[0]) {
