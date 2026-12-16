@@ -15,6 +15,7 @@
     "frontend-wizard-remote",
     "sdk/js",
     "packages/cli",
+    "packages/settlement",
     "evm",
     "zk"
   ],
