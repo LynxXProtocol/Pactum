@@ -15,6 +15,10 @@ import {
   type WalletErrorCode,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
+import {
+  getWalletCapabilities,
+  type WalletCapabilities,
+} from '../lib/wallet-adapters/capability-adapter';
 
 export interface WalletContextType {
   address: string | null;
@@ -26,6 +30,12 @@ export interface WalletContextType {
   errorCode: WalletErrorCode | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
+  /**
+   * Signing capabilities of the connected provider (PACT-053): whether it can sign a
+   * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
+   * for an unrecognised provider, so UI can render a fail-closed disabled state without a crash.
+   */
+  capabilities: WalletCapabilities;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
   disconnectWallet: () => void;
   clearError: () => void;
@@ -233,6 +243,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         error,
         errorCode,
         isSocialLogin: provider === 'web3auth',
+        capabilities: getWalletCapabilities(provider),
         connectWallet,
         disconnectWallet,
         clearError,
