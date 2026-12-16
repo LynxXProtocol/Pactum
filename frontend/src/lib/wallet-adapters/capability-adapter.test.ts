@@ -44,12 +44,6 @@ vi.mock('../web3auth', () => ({
   signTransactionWithWeb3Auth: mocks.web3authSign,
 }));
 
-// `../wallet` (imported for `PACTUM_NETWORK_PASSPHRASE`) eagerly imports the Albedo intent SDK,
-// whose UMD bundle throws outside a browser. Stub it so the suite runs under the Node test env.
-vi.mock('@albedo-link/intent', () => ({
-  default: { publicKey: vi.fn(), tx: vi.fn() },
-}));
-
 import {
   WALLET_CAPABILITIES,
   UnsupportedWalletCapabilityError,
