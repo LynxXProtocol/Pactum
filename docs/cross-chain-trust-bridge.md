@@ -61,7 +61,7 @@ trust.
   network's send API.
 - **Messaging network** — any generic cross-chain messaging provider (Chainlink CCIP, LayerZero,
   Wormhole, ...). It is responsible for transporting the payload and providing the destination
-  chain with a way to authenticate *who sent it and from where* (DON signatures, DVN attestations,
+  chain with a way to authenticate _who sent it and from where_ (DON signatures, DVN attestations,
   guardian signatures — provider-specific, and deliberately out of scope for this contract). The
   architecture is written against the generic capability every major messaging network provides —
   "deliver this payload to this destination contract, and let the destination contract find out
@@ -138,13 +138,13 @@ simply checks it rather than re-implementing DON/DVN verification itself.
 already guarantees (defense in depth — the Oracle does not assume the transport layer is
 infallible or that its own configuration is never misapplied):
 
-| Check | Rejects |
-|---|---|
-| `version` is a supported schema version | Payloads from an incompatible future/past schema |
-| `registryId` matches the single allow-listed Soroban registry contract id | A relayer (compromised or misconfigured) relaying scores that didn't originate from the real registry |
-| `batchNonce > lastNonce[registryId]` | Replay of an already-applied batch |
-| `batchTimestamp` within an owner-configured staleness window of `block.timestamp` | A very old batch delivered late (e.g. after a long relayer/network outage) from silently overwriting current data |
-| `sourceLedgerSeq > lastLedgerSeq[stellarAddress]`, checked **per address** | Two batches delivered out of order (possible with a multi-relayer setup) from letting an older score clobber a newer one already applied |
+| Check                                                                             | Rejects                                                                                                                                  |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `version` is a supported schema version                                           | Payloads from an incompatible future/past schema                                                                                         |
+| `registryId` matches the single allow-listed Soroban registry contract id         | A relayer (compromised or misconfigured) relaying scores that didn't originate from the real registry                                    |
+| `batchNonce > lastNonce[registryId]`                                              | Replay of an already-applied batch                                                                                                       |
+| `batchTimestamp` within an owner-configured staleness window of `block.timestamp` | A very old batch delivered late (e.g. after a long relayer/network outage) from silently overwriting current data                        |
+| `sourceLedgerSeq > lastLedgerSeq[stellarAddress]`, checked **per address**        | Two batches delivered out of order (possible with a multi-relayer setup) from letting an older score clobber a newer one already applied |
 
 Layer 2's nonce/timestamp/ledger-seq checks exist even though the messaging network typically
 already provides its own replay protection (LayerZero enforces per-path nonces at the endpoint;
@@ -210,24 +210,16 @@ interface IPactumTrustOracle {
 (`MockMessagingEndpoint`), so the security model above can be exercised without depending on a
 live Chainlink or LayerZero deployment:
 
-- `evm/contracts/PactumTrustOracle.sol` — the Oracle: decodes a `TrustScoreBatch`, applies every
-  layer-2 check from §5, updates the packed `TrustScore` mapping, and emits the batch/per-entry
-  events from §6.
+- `evm/contracts/PactumZeroTrustOracle.sol` — the Zero-Trust Oracle with optimistic challenge
+  periods, bonded fraud proof submission, automated fault recovery, and slashing.
+- `evm/contracts/PactumTrustOracle.sol` — the direct-apply baseline Oracle implementation.
 - `evm/contracts/mocks/MockMessagingEndpoint.sol` — stands in for a verified LayerZero/CCIP
-  endpoint: only *it* is allowed to call the Oracle's receive function, mirroring the real
+  endpoint: only _it_ is allowed to call the Oracle's receive function, mirroring the real
   `onlyEndpoint` restriction, while letting tests drive delivery directly instead of standing up a
   real messaging network.
-- `evm/test/PactumTrustOracle.test.js` — exercises the happy path plus every rejection in §5:
-  untrusted sender, unknown registry id, stale/replayed nonce, out-of-order ledger sequence, and
-  oversized batches.
+- `evm/test/PactumZeroTrustOracle.test.js` — exercises challenge periods, bonded challenges, fraud
+  proof verification, relayer/challenger slashing, reorg fault recovery, and stake management.
+- `backend/src/workers/crossChainRelayer.ts` — off-chain relayer service with automated challenge
+  detection, cryptographic overriding state proof generation, and reorg recovery.
 
-See [`evm/README.md`](../evm/README.md) for how to run it, and how a real provider (LayerZero
-`OApp` / CCIP `CCIPReceiver`) would replace the mock without changing `PactumTrustOracle.sol`'s
-application-level logic.
-
-## 10. What this is not
-
-This is a design + PoC, not a production bridge. Before mainnet use it needs: a concrete choice of
-messaging provider (with its real endpoint/security parameters, not a mock), a funded relayer
-service (extending `backend/`), an audited implementation of the Oracle, and a governance process
-for updating `registryId`/`supportedVersions`/staleness parameters post-deployment.
+See [`evm/README.md`](../evm/README.md) for how to run tests and deployment instructions.
