@@ -62,3 +62,7 @@ local walkthroughs and tests.
 - `deliveryApi.test.ts` — validation, upload progress, private evidence guards, error mapping.
 - `deliveryWorkflow.test.ts` — every state transition and fixture-driven recovery path.
 - `SellerDeliveryPanel.test.tsx` — deterministic markup for all UI states.
+- `SellerDeliveryPanel.interaction.test.tsx` — real DOM interaction tests in jsdom:
+  loading/retry, file validation, upload progress, retry with the same idempotency
+  key, explicit confirmation/cancel/receipt, confirmation retry, and private evidence
+  opened through the authenticated transport with a local blob URL only.

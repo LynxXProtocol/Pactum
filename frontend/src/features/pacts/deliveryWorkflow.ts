@@ -48,7 +48,7 @@ export type DeliveryViewState =
 
 export type DeliveryAction =
   | { type: 'WALLET_DISCONNECTED' }
-  | { type: 'LOAD_STARTED' }
+  | { type: 'LOAD_STARTED'; sellerAddress?: string }
   | { type: 'LOAD_SUCCEEDED'; submission: DeliverySubmission | null }
   | { type: 'LOAD_FAILED'; error: unknown }
   | { type: 'FILE_SELECTED'; file: SelectedFile }
@@ -106,6 +106,9 @@ export function deliveryReducer(state: DeliveryViewState, action: DeliveryAction
       }
       if (state.phase === 'loading' || state.phase === 'error' || state.phase === 'ready') {
         return { phase: 'loading', pactId: state.pactId, sellerAddress: state.sellerAddress };
+      }
+      if (state.phase === 'wallet_disconnected' && action.sellerAddress) {
+        return { phase: 'loading', pactId: state.pactId, sellerAddress: action.sellerAddress };
       }
       return state;
     case 'LOAD_SUCCEEDED': {

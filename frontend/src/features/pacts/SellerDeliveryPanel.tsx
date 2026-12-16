@@ -611,7 +611,7 @@ export default function SellerDeliveryPanel({
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
-    dispatch({ type: 'LOAD_STARTED' });
+    dispatch({ type: 'LOAD_STARTED', sellerAddress });
     transportImpl
       .fetchSubmission(pactId, sellerAddress, controller.signal)
       .then((submission) => {

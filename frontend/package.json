@@ -61,6 +61,7 @@
     "@vitejs/plugin-react": "^6.0.4",
     "autoprefixer": "^10.5.4",
     "fake-indexeddb": "^6.2.5",
+    "jsdom": "^26.1.0",
     "oxlint": "^1.75.0",
     "postcss": "^8.5.25",
     "tailwindcss": "^4.3.3",
