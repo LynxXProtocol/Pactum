@@ -480,3 +480,29 @@ jobs:
           name: playwright-report-module-federation
           path: frontend/playwright-report/
           retention-days: 7
+
+  compose-config:
+    name: Compose Config Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # docker-compose.yml drives the documented local stack and the
+      # e2e-sandbox workflow. `docker compose config` is Compose's own
+      # validation: it fails on malformed services, healthchecks or
+      # depends_on conditions, so a broken readiness/healthcheck edit is caught
+      # here in seconds instead of at stack startup. Both the base file and the
+      # e2e overlay are validated because the frontend's readiness gate
+      # (`depends_on: backend: service_healthy`) is declared in the base file.
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Validate compose with the e2e overlay
+        run: |
+          # The overlay references .env.e2e (required: false); create a stub
+          # first, matching the e2e-sandbox workflow, so validation never
+          # depends on the file already existing.
+          touch .env.e2e
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml config --quiet
