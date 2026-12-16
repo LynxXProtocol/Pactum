@@ -4,6 +4,10 @@ import type { Commitment, Reputation } from '@/lib/api';
 import { syncStore } from '@/lib/crdt/store';
 import { queryClient } from '@/lib/queryClient';
 import { commitmentKeys, reputationKeys } from '@/lib/queryKeys';
+import {
+  experimentalFeatureDisabledMessage,
+  isExperimentalFeatureEnabled,
+} from '@/lib/experimentalFeatures';
 
 /**
  * True when the query key targets the unfiltered commitment list, which is
@@ -33,13 +37,24 @@ function isFullCommitmentListKey(queryKey: readonly unknown[]): boolean {
  * session key); omit it to keep offline-first behavior without peer sync.
  */
 export function useSyncCache(address?: string | null): void {
+  // Experimental entrypoint (Issue #401): fail closed when not explicitly
+  // enabled. The payment shell only loads this module (and the CRDT store
+  // behind it) through a lazy chunk when the flag is on; this guard keeps
+  // direct callers from starting the bridge by accident.
+  const enabled = isExperimentalFeatureEnabled('crdtBridge');
+
   useEffect(() => {
+    if (!enabled) {
+      console.info(`[crdt-bridge] ${experimentalFeatureDisabledMessage('crdtBridge')}`);
+      return;
+    }
     if (!address) return;
     syncStore.connectPeerSync(address);
     return () => syncStore.disconnectPeerSync();
-  }, [address]);
+  }, [address, enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     let disposed = false;
     let suppressQueryEcho = false;
 
@@ -124,5 +139,5 @@ export function useSyncCache(address?: string | null): void {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [enabled]);
 }

@@ -7,9 +7,9 @@ import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
 import DecryptTermsModal from './components/DecryptTermsModal';
-import RollupStatusPanel from './components/RollupStatusPanel';
+import { ExperimentalFeatureGate } from './components/ExperimentalFeature';
+import { experimentalFeatures } from './lib/experimentalFeatures';
 import { useCommitments } from './hooks/useCommitments';
-import { useSyncCache } from './hooks/useSyncCache';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
 import { useWallet } from './context/WalletContext';
@@ -24,7 +24,6 @@ import {
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
-import { MeshNetworkMonitor } from './components/MeshNetworkMonitor';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 
 interface CommitmentItemProps {
@@ -194,16 +193,37 @@ function InlineWalletError() {
 const CreateCommitmentWizard = lazy(() => import('wizard/CreateCommitmentWizard'));
 const ReputationDashboard = lazy(() => import('dashboard/ReputationDashboard'));
 
+// Experimental entrypoints (Issue #401): mesh, optimistic rollup, and the CRDT
+// sync bridge are disabled by default (see lib/experimentalFeatures.ts) and
+// must not be part of the payment shell's startup graph. They are therefore
+// only ever reached through these lazy imports, and only rendered when their
+// explicit opt-in flag is on — a disabled feature loads no module, starts no
+// worker/service worker/interval, and shows an explicit disabled notice at
+// its entrypoint instead.
+const MeshNetworkMonitor = lazy(() =>
+  import('./components/MeshNetworkMonitor').then((m) => ({ default: m.MeshNetworkMonitor })),
+);
+const RollupStatusPanel = lazy(() => import('./components/RollupStatusPanel'));
+const ExperimentalSyncCache = lazy(() => import('./components/ExperimentalSyncCache'));
+
 function RemoteFallback({ label }: { label: string }) {
   return <div className="inline-alert info">Loading {label}…</div>;
 }
 
 export default function App() {
   const wallet = useWallet();
-  // WebRTC peer sync needs a wallet that can sign an arbitrary message to attest its
-  // session key (SEP-53 `signMessage`) — today that's Freighter only, same gating the
-  // encryption flow already uses.
-  useSyncCache(wallet.provider === 'freighter' ? wallet.address : null);
+  // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
+  // enabled, via a lazy chunk, so production-default builds never load the
+  // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
+  // WebRTC peer sync still needs a wallet that can sign an arbitrary message
+  // to attest its session key (SEP-53 `signMessage`) — today that's Freighter
+  // only, same gating the encryption flow already uses; wallet-disconnected
+  // (address null) keeps the offline cache bridge without peer sync.
+  const syncCacheBridge = experimentalFeatures.crdtBridge ? (
+    <Suspense fallback={null}>
+      <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
+    </Suspense>
+  ) : null;
 
   const [activePage, setActivePage] = useState('landing');
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
@@ -305,24 +325,31 @@ export default function App() {
 
   if (activePage === 'landing') {
     return (
-      <LandingPage
-        onLaunchApp={() => setActivePage('dashboard')}
-        onOpenDocs={() => setActivePage('docs')}
-      />
+      <>
+        {syncCacheBridge}
+        <LandingPage
+          onLaunchApp={() => setActivePage('dashboard')}
+          onOpenDocs={() => setActivePage('docs')}
+        />
+      </>
     );
   }
 
   if (activePage === 'docs') {
     return (
-      <DocsPage
-        onBack={() => setActivePage('landing')}
-        onLaunchApp={() => setActivePage('dashboard')}
-      />
+      <>
+        {syncCacheBridge}
+        <DocsPage
+          onBack={() => setActivePage('landing')}
+          onLaunchApp={() => setActivePage('dashboard')}
+        />
+      </>
     );
   }
 
   return (
     <SentryErrorBoundary>
+      {syncCacheBridge}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
@@ -1588,7 +1615,15 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
-            <RollupStatusPanel demoMode />
+            {/* Experimental rollup (Issue #401): mounted only on this page and
+                only when explicitly enabled, so its engine interval never runs
+                during payment-shell startup. Disabled builds get an explicit
+                notice instead of the panel. */}
+            {activePage === 'reputation' && (
+              <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                <RollupStatusPanel demoMode />
+              </ExperimentalFeatureGate>
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1841,7 +1876,15 @@ export default function App() {
                PAGE: BFT Mesh Network
                ────────────────────────────────────────────── */}
           <section className={`page ${activePage === 'mesh' ? 'active' : ''}`} id="page-mesh">
-            <MeshNetworkMonitor />
+            {/* Experimental mesh (Issue #401): mounted only when this page is
+                open and the feature is explicitly enabled, so its WebRTC
+                transport and service worker never start during payment-shell
+                startup. Disabled builds get an explicit notice instead. */}
+            {activePage === 'mesh' && (
+              <ExperimentalFeatureGate feature="mesh" loadingLabel="BFT Mesh Network">
+                <MeshNetworkMonitor />
+              </ExperimentalFeatureGate>
+            )}
           </section>
         </main>
       </div>
