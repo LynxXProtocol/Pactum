@@ -193,6 +193,66 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/ready': {
+        get: {
+          summary: 'Service Readiness Probe',
+          description:
+            'Reports whether the API can serve traffic. Returns 200 only when every ' +
+            'configured dependency is reachable, and 503 otherwise. A configured Redis ' +
+            'cluster that failed to initialize is reported as down (never as ready); an ' +
+            'unconfigured Redis is reported as skipped. Compose gates dependent services ' +
+            'on this endpoint.',
+          tags: ['System'],
+          responses: {
+            '200': {
+              description: 'All configured dependencies are reachable',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      status: { type: 'string', enum: ['ready'] },
+                      checks: {
+                        type: 'object',
+                        properties: {
+                          redis: { type: 'string', enum: ['ok', 'skipped'] },
+                          postgres: { type: 'string', enum: ['ok'] },
+                        },
+                        required: ['redis', 'postgres'],
+                      },
+                      timestamp: { type: 'string', format: 'date-time' },
+                    },
+                    required: ['status', 'checks', 'timestamp'],
+                  },
+                },
+              },
+            },
+            '503': {
+              description: 'A configured dependency is unreachable',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      status: { type: 'string', enum: ['not_ready'] },
+                      checks: {
+                        type: 'object',
+                        properties: {
+                          redis: { type: 'string', enum: ['ok', 'down', 'skipped'] },
+                          postgres: { type: 'string', enum: ['ok', 'down'] },
+                        },
+                        required: ['redis', 'postgres'],
+                      },
+                      timestamp: { type: 'string', format: 'date-time' },
+                    },
+                    required: ['status', 'checks', 'timestamp'],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
       '/metrics': {
         get: {
           summary: 'Prometheus Metrics Scraping Endpoint',
