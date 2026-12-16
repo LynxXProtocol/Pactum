@@ -582,15 +582,16 @@ export function inspectEnvelopeSignatures(
 
   let rawSigs: Array<{ hint?: () => Uint8Array }> = [];
   try {
-    const v1 = envelope.v1?.();
-    if (v1 && typeof v1.signatures === 'function') {
-      rawSigs = v1.signatures() ?? [];
-    } else if (typeof envelope.signatures === 'function') {
-      rawSigs = envelope.signatures() ?? [];
-    } else if (envelope.v0?.() && typeof envelope.v0().signatures === 'function') {
-      rawSigs = envelope.v0().signatures() ?? [];
-    } else if (envelope.feeBump?.() && typeof envelope.feeBump().signatures === 'function') {
-      rawSigs = envelope.feeBump().signatures() ?? [];
+    switch (envelope.switch().name) {
+      case 'envelopeTypeTx':
+        rawSigs = envelope.v1().signatures();
+        break;
+      case 'envelopeTypeTxV0':
+        rawSigs = envelope.v0().signatures();
+        break;
+      case 'envelopeTypeTxFeeBump':
+        rawSigs = envelope.feeBump().signatures();
+        break;
     }
   } catch {
     rawSigs = [];
