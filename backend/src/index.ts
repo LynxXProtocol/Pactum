@@ -262,7 +262,9 @@ let wsService: WebSocketService | undefined;
 async function init() {
   server = app.listen(port, () => {
     logger.info(`Server running on port ${port}`, { port, metricsPort });
-    wsService = new WebSocketService(server);
+    wsService = new WebSocketService(server, {
+      onConnectionCount: (count) => activeWebSocketConnections.set(count),
+    });
   });
 }
 
