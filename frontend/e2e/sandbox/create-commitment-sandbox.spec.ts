@@ -164,9 +164,9 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
       .catch(() => {});
     await page.locator('#nav-commitments').click();
     await expect(page.locator('#page-commitments')).toHaveClass(/active/, { timeout: 15_000 });
-    await expect(page.locator('#commitments-list-page')).toBeVisible({ timeout: 15_000 });
-
-    const commitmentCard = page.locator('.commitment-item', {
+    // An empty list can have zero height until indexing completes; wait for
+    // the actual card rather than requiring the empty container to be visible.
+    const commitmentCard = page.locator('#commitments-list-page .commitment-item', {
       hasText: `Commitment #${commitmentId}`,
     });
     await expect(commitmentCard).toBeVisible({ timeout: 25_000 }); // indexer poll latency
