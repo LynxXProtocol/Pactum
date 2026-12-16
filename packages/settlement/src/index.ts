@@ -52,6 +52,21 @@ export {
 } from './guards.js';
 
 export {
+  DeadlineEscalation,
+  offeredRemedies,
+  type DeadlineAssessment,
+  type DeadlineEscalationDeps,
+  type DeliveryStateReader,
+  type Escalation,
+  type EscalationDeliveryState,
+  type EscalationEligibility,
+  type EscalationEvent,
+  type OpenEscalationInput,
+  type OpenEscalationResult,
+  type WithdrawEscalationInput,
+} from './escalation.js';
+
+export {
   DeliveryLedger,
   type ApproveDeliveryInput,
   type DeliveryApprovalResult,

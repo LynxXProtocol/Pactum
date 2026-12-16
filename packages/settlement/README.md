@@ -102,6 +102,54 @@ in the emitted audit events (`delivery.revision_recorded`,
 - `REVISION_CONFLICT` / `STALE_REVISION` are 409s, so existing clients treat them
   as a retryable conflict rather than a hard failure.
 
+## Delivery-deadline escalation (PACT-040 / #410)
+
+`DeadlineEscalation` handles a seller who never delivers, or never gets approval,
+past the pact's due time.
+
+```ts
+const escalation = new DeadlineEscalation({ pacts, policies, delivery, clock });
+
+escalation.assess(pactId); // read-only: eligibility, window, delivery state
+escalation.open({ pactId, actor: buyer, remedy: 'refund' }); // buyer only
+escalation.withdraw({ pactId, actor: buyer }); // reversible, buyer only
+```
+
+The escalation window is `pact.dueAt + acceptedPolicy.deadlineGraceSeconds`.
+`dueAt` is the canonical registry value; the grace comes from the exact policy
+version the parties accepted, so a later policy bump cannot lengthen or shorten a
+window after the fact.
+
+Eligibility is derived, never asserted by the caller:
+
+| Eligibility        | Meaning                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------- |
+| `not_due`          | still inside the grace window; `nextEvaluationAt` names the flip                      |
+| `eligible`         | past the window with no buyer-approved delivery                                       |
+| `delivered`        | the buyer approved the latest revision, late or not                                   |
+| `not_funded`       | nothing in escrow, so nothing to refund or dispute                                    |
+| `settled`          | funding state is terminal (`released`, `refunded`, `cancelled`) or the pact is closed |
+| `frozen`           | a PACT-038 dispute freeze is already in effect                                        |
+| `invalid_due_time` | the canonical due time is unusable; fail closed, never guess                          |
+
+Two behaviours are deliberate:
+
+- **No automatic fund movement.** An escalation records the buyer's requested
+  remedy (`refund` via the PACT-031 escrow binding, or `dispute` via PACT-038)
+  and nothing else. It never signs, releases, refunds or transfers; the record
+  carries no `txHash`/`refundedAt`/`releasedAt`. Execution stays with those
+  boundaries and their own authorization.
+- **No automatic reputation effect.** `reputationEffect` is always `'none'`.
+  A missed deadline is a fact, not an adjudication: reputation must only change
+  from an adjudicated outcome, so a buyer cannot farm standing by opening
+  escalations and a seller is not penalised before an outcome exists.
+
+Rejections are fail-closed (`DEADLINE_NOT_ELAPSED`, `ESCALATION_NOT_AVAILABLE`,
+`NO_SUPPORTED_REMEDY`, `BUYER_ROLE_REQUIRED`, `UNSUPPORTED_NETWORK`,
+`UNSUPPORTED_ASSET`), retries are idempotent per `(pact, remedy)` while an
+escalation is open, and a withdrawal keeps the attempt in history so a reopen
+appends attempt 2 rather than rewriting attempt 1.
+
 ## Dependency boundaries
 
 Incomplete prerequisites are consumed through their agreed interface instead of
