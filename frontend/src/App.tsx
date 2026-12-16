@@ -26,6 +26,7 @@ import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext'
 import { Menu, X, User, Lock } from 'lucide-react';
 import { MeshNetworkMonitor } from './components/MeshNetworkMonitor';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -817,6 +818,11 @@ export default function App() {
                 </div>
                 <div className="stat-change">Not fulfilled</div>
               </div>
+            </div>
+
+            {/* PACT-057: device authority, second-device enrollment, and recovery */}
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
             </div>
 
             <div className="two-col">

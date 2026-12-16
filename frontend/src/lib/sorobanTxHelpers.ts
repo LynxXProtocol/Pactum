@@ -11,6 +11,7 @@ import {
   getOrCreatePool,
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
+import { authorizeProtectedAction } from './walletAuthority';
 
 const BASE_FEE = '100000';
 
@@ -145,6 +146,36 @@ export async function submitGenericSorobanTx({
 
   onStatusUpdate?.('Transaction confirmed successfully on-chain!');
   return { hash: txHash, status: 'SUCCESS' };
+}
+
+/**
+ * PACT-057 authority-gated submission.
+ *
+ * Every protected on-chain action is only signed and submitted once the account
+ * authority has issued a `ProtectedActionGrant` binding this `action`/`payload`
+ * to an *active* credential. A revoked or absent credential cannot produce a
+ * grant, so the transaction never reaches the signer — the enforcement boundary
+ * sits in front of signing, not after it.
+ */
+export async function submitAuthorizedSorobanTx({
+  action,
+  payload,
+  credentialId,
+  ...txParams
+}: Parameters<typeof submitGenericSorobanTx>[0] & {
+  /** Logical action being authorized, e.g. `commitment.create`. */
+  action: string;
+  /** Payload the grant is bound to; canonicalized before hashing. */
+  payload: unknown;
+  /** Active credential to sign with; defaults to the account's first active one. */
+  credentialId?: string;
+}) {
+  txParams.onStatusUpdate?.('Verifying device authority...');
+  const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
+  txParams.onStatusUpdate?.(
+    `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
+  );
+  return submitGenericSorobanTx(txParams);
 }
 
 export async function submitAttest(
