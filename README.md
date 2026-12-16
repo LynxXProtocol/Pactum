@@ -228,6 +228,29 @@ That boots TimescaleDB, the backend (which applies `backend/src/db/migrations/*.
 
 The frontend is built to call the API on its own origin, and nginx proxies `/api`, `/reputation`, `/commitments` and `/health` to the backend container. Database credentials and Soroban settings come from the same `TIMESCALEDB_*` / `SOROBAN_*` variables as `backend/.env.example`; set them in a root `.env` to override the defaults.
 
+#### Service health and readiness
+
+The backend exposes two probes with distinct semantics:
+
+| Endpoint  | Kind      | Semantics                                                                                        |
+| --------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `/health` | liveness  | Always `200` while the process is running.                                                       |
+| `/ready`  | readiness | `200` only when every configured dependency is reachable; `503` otherwise, with per-dependency states in the body. |
+
+`docker compose` gates dependent services on readiness: the `backend` service's
+`healthcheck` polls `/ready`, and `frontend` waits for it via `depends_on:
+backend: { condition: service_healthy }`. Redis is a *required* dependency
+whenever it is configured (`REDIS_CLUSTER_NODES` / `REDIS_URL`) — a cluster that
+fails to initialize therefore surfaces as `503 not_ready`, never as a false
+"ok". `redis-cluster-init` fails closed too: a failed cluster creation exits
+non-zero and blocks the services that depend on it (`backend`, `indexer`).
+
+```bash
+curl -s http://localhost:3000/ready   # {"status":"ready","checks":{"redis":"ok","postgres":"ok"},...}
+docker compose ps                     # the STATE column reflects the probes above
+docker compose logs redis-cluster-init
+```
+
 ---
 
 ## Roadmap

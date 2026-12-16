@@ -355,6 +355,38 @@ jobs:
         working-directory: packages/cli
         run: npm run build
 
+  settlement-tests:
+    name: Settlement Tests (@pactum/settlement)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-settlement-node-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-settlement-node-
+
+      # packages/settlement joined the root workspace on main; install it
+      # scoped from the same root lockfile as every other package and run
+      # its own ci script (typecheck + tests + build) so the new workspace
+      # is exercised, not just locked.
+      - name: Install workspace dependencies
+        run: npm ci -w packages/settlement --include-workspace-root=false
+
+      - name: Typecheck, test and build settlement
+        working-directory: packages/settlement
+        run: npm run ci
+
   frontend-tests:
     name: Frontend Tests (Module Federation)
     runs-on: ubuntu-24.04
@@ -442,3 +474,31 @@ jobs:
       - name: Verify Cargo.lock is in sync
         working-directory: contracts
         run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
+
+  compose-config:
+    name: Compose Config Validation
+    # Pinned like every other job (docs/reproducible-installs.md); the
+    # upstream job arrived with ubuntu-latest and was pinned on merge.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # docker-compose.yml drives the documented local stack and the
+      # e2e-sandbox workflow. `docker compose config` is Compose's own
+      # validation: it fails on malformed services, healthchecks or
+      # depends_on conditions, so a broken readiness/healthcheck edit is caught
+      # here in seconds instead of at stack startup. Both the base file and the
+      # e2e overlay are validated because the frontend's readiness gate
+      # (`depends_on: backend: service_healthy`) is declared in the base file.
+      - name: Validate docker-compose.yml
+        run: docker compose -f docker-compose.yml config --quiet
+
+      - name: Validate compose with the e2e overlay
+        run: |
+          # The overlay references .env.e2e (required: false); create a stub
+          # first, matching the e2e-sandbox workflow, so validation never
+          # depends on the file already existing.
+          touch .env.e2e
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml config --quiet

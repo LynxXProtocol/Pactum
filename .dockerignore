@@ -11,9 +11,9 @@
 **/test-results
 **/playwright-report
 **/*.tsbuildinfo
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
 contracts
 docs
 examples

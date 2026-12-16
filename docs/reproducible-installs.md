@@ -12,7 +12,7 @@ in the root `package.json`:
 
 `backend`, `frontend` (the Module Federation host),
 `frontend-dashboard-remote`, `frontend-wizard-remote`, `sdk/js`,
-`packages/cli`, `evm`, `zk`.
+`packages/cli`, `packages/settlement`, `evm`, `zk`.
 
 There is exactly **one** `package-lock.json`, at the repository root. There
 are no per-package lockfiles. This matters because npm already behaved this
@@ -81,12 +81,14 @@ bump fails CI with the file named.
 
 ## Compatibility
 
-- **Developing this repo** requires Node `>=22.18.0 <23` (root `engines`),
-  with 22.24.0 the tested version. `.npmrc` sets `engine-strict=true`, so
+- **Developing this repo** requires Node `>=22.22.0 <23` (root `engines`;
+  the floor is set by locked dependencies such as `testcontainers`, which
+  requires Node `>=22.22`), with 22.24.0 the tested version. `.npmrc` sets `engine-strict=true`, so
   an unsupported Node fails the install immediately (`EBADENGINE`) instead
   of producing an untested graph. Use `nvm use` (reads `.nvmrc`) or any
   version manager that honours it.
-- The `engines` ranges inside `sdk/js` and `packages/cli` (`>=20`) describe
+- The `engines` ranges inside `sdk/js`, `packages/cli` and
+  `packages/settlement` (`>=20`) describe
   what **consumers** of those published packages may run; they do not relax
   the toolchain used to develop this repository.
 - Rust consumers need the exact toolchain in `rust-toolchain.toml`;
@@ -99,9 +101,13 @@ bump fails CI with the file named.
 
 ## Cargo
 
-`contracts/Cargo.lock` is committed and every Cargo build/test/clippy/kani
+`contracts/Cargo.lock` is committed and every Cargo build/test/clippy
 command in CI and `contracts/Makefile` passes `--locked`, so the resolved
-crate graph is exactly the committed one. To update crates:
+crate graph is exactly the committed one. The one exception is
+`cargo kani`: kani-verifier 0.68.0 rejects `--locked` in its own argument
+parser, so `formal-verify.yml` enforces the same invariant with a
+`cargo metadata --locked` step immediately before the proof run (the guard
+script checks both halves of that arrangement). To update crates:
 `cargo update -p <crate>` inside `contracts/`, then commit `Cargo.lock`.
 
 ## Failure modes (explicit, diagnosable)
@@ -126,3 +132,70 @@ npm ci --dry-run --ignore-scripts                      # lockfile in sync?
 Two clean installs from the same commit resolve the identical graph because
 the only inputs are the committed root `package-lock.json` /
 `contracts/Cargo.lock` and the pinned toolchains above.
+
+## How the remotes, Docker builds and deployment builds are verified
+
+These three surfaces used to resolve dependencies outside the root lockfile,
+so each has an explicit verification path. None of them may reintroduce a
+nested lockfile or an install fallback; the guard script fails CI if one
+appears.
+
+### Module Federation remotes (`frontend-dashboard-remote`, `frontend-wizard-remote`)
+
+The remotes are root-workspace members, not standalone installs. They are
+verified three ways:
+
+1. The guard script checks that `react`, `react-dom`,
+   `@tanstack/react-query`, `@module-federation/vite` and `vite` resolve to
+   one identical version for the host and both remotes in the root lockfile
+   (the 2.9.0-vs-2.8.2 runtime skew this strategy replaced).
+2. CI's Frontend Tests (Module Federation) job installs the host and both
+   remotes from the root lockfile (`npm ci -w frontend
+   -w frontend-dashboard-remote -w frontend-wizard-remote
+   --include-workspace-root=false`), builds all three, and runs the
+   Playwright module-federation suite against the built host + remotes.
+3. Locally, the same install scope plus `npm run build -w frontend`,
+   `npm run build -w frontend-dashboard-remote` and
+   `npm run build -w frontend-wizard-remote` reproduces the CI graph.
+
+Remote endpoints are configuration, not install state: the host reads
+`VITE_DASHBOARD_REMOTE_URL` / `VITE_WIZARD_REMOTE_URL` at build time
+(localhost defaults in `frontend/vite.config.ts`). In Docker they are
+explicit build args only (below).
+
+### Docker builds (`backend/Dockerfile`, `frontend/Dockerfile`)
+
+Both images build from the **repository root context** and install a
+workspace scope of the root lockfile; there is no `npm install` fallback, so
+a drifted lockfile fails the image build with `EUSAGE` instead of resolving
+a different graph. Verification:
+
+1. The guard script checks each Dockerfile installs with `npm ci`, pins
+   `node:22.24.0-alpine` (matching `.nvmrc`), and `COPY`s **every**
+   workspace manifest before installing — npm needs all manifests present to
+   resolve the workspace graph, and a missing one (e.g. a newly added
+   workspace) breaks only the Docker install while CI stays green.
+2. `.dockerignore` excludes env files at every depth (`**/.env`,
+   `**/.env.*`), so a developer-local `frontend/.env.production.local`
+   cannot be copied into the root context and bake local Module Federation
+   remote URLs into the frontend image. Deployment values enter only as
+   explicit build args (`VITE_API_URL`, `VITE_DASHBOARD_REMOTE_URL`,
+   `VITE_WIZARD_REMOTE_URL`; wired through `docker-compose.yml`).
+3. CI's Compose Config Validation job runs `docker compose config` on the
+   base and e2e-overlay files, and the e2e-sandbox workflow builds and
+   starts the full compose stack (backend readiness healthcheck included),
+   which exercises both Dockerfiles end to end.
+4. Locally: `docker build -f backend/Dockerfile .` and
+   `docker build -f frontend/Dockerfile .` from the repository root.
+
+### Deployment builds (Vercel)
+
+`vercel.json` installs and builds the frontend workspace from the root
+lockfile (`npm ci -w frontend --include-workspace-root=false
+--include=optional`, then `npm run build -w frontend`, output
+`frontend/dist`). Because the install is `npm ci` against the committed
+lockfile, a deployment resolves exactly the graph CI verified, and a
+lockfile drift fails the deployment explicitly instead of shipping a
+silently re-resolved graph. The guard script rejects any `npm install` in
+`vercel.json`. The equivalent local check is running those two commands
+from the repository root after a clean `npm ci`.

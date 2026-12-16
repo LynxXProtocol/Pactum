@@ -4,8 +4,9 @@
  *
  * Pactum has ONE JavaScript installation strategy: the root npm workspace
  * and its single package-lock.json. Every package — backend, the frontend
- * host, both Module Federation remotes, the SDK, the CLI, evm and zk — is a
- * workspace member installed with `npm ci` from the repository root (a
+ * host, both Module Federation remotes, the SDK, the CLI, settlement, evm
+ * and zk — is a workspace member installed with `npm ci` from the
+ * repository root (a
  * workspace-scoped `npm ci -w <dir>` resolves the same locked graph).
  * Nested lockfiles are forbidden: npm ignores them inside a workspace, so
  * they only mislead readers, cache keys and Docker builds into resolving a
@@ -35,6 +36,7 @@ export const EXPECTED_WORKSPACES = [
   'frontend-wizard-remote',
   'sdk/js',
   'packages/cli',
+  'packages/settlement',
   'evm',
   'zk',
 ];
@@ -97,6 +99,19 @@ function canonical(value) {
 
 function deepEqual(a, b) {
   return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
+/**
+ * An image is pinned only by digest or by a tag carrying a full x.y.z
+ * version (`redis:7.4.12-alpine`, `timescale/timescaledb:2.32.3-pg16`,
+ * `stellar/quickstart:v696-b1691.1-testing`). Partial tags such as
+ * `redis:7.4-alpine` still float across patch releases, and `:latest*`
+ * floats across everything, so both are rejected.
+ */
+function isPinnedImage(image) {
+  if (image.includes('@sha256:')) return true;
+  const tag = image.slice(image.lastIndexOf(':') + 1);
+  return /\d+\.\d+\.\d+/.test(tag) || /^v\d+-b\d+\.\d+/.test(tag);
 }
 
 /**
@@ -268,6 +283,17 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
           rest.includes('--locked') && /(--version|--tag|--rev)\b/.test(rest),
           `"${line.trim()}" must pin an exact version (--locked --version/--tag/--rev)`,
         );
+      } else if (subcommand === 'kani') {
+        // cargo-kani 0.68.0 rejects `--locked` in its own argument parser
+        // before running any proof, so the workflow must enforce lockfile
+        // stability with a supported command (`cargo metadata --locked`)
+        // ahead of the proof instead of passing the flag to Kani.
+        check(
+          `${rel}: cargo kani lockfile stability`,
+          !rest.includes('--locked') && /cargo metadata --locked\b/.test(body),
+          `"${line.trim()}" must not pass --locked to cargo kani (unsupported); ` +
+            'verify Cargo.lock with `cargo metadata --locked` before the proof instead',
+        );
       } else {
         check(
           `${rel}: cargo ${subcommand} --locked`,
@@ -276,10 +302,15 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
         );
       }
     }
+    const serviceImages = lines
+      .map((l) => l.match(/^\s*image:\s*['"]?([^\s'"]+)['"]?\s*$/)?.[1])
+      .filter(Boolean);
+    const floatingService = serviceImages.filter((image) => !isPinnedImage(image));
     check(
       `${rel}: pinned service images`,
-      !/image:\s*\S+:latest(-\S+)?\s*$/.test(body),
-      'service images must pin an exact version tag, not :latest*',
+      floatingService.length === 0,
+      `service image(s) ${floatingService.join(', ')} float; pin an exact ` +
+        'x.y.z version tag or digest, not :latest* or a partial version',
     );
     check(
       `${rel}: root lockfile cache keys`,
@@ -312,7 +343,33 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
       nodeImages.length > 0 && nodeImages.every((tag) => tag === `${nvmrc}-alpine`),
       `${rel} Node image tag(s) [${nodeImages.join(', ')}] must be ${nvmrc}-alpine to match .nvmrc`,
     );
+    // npm needs every workspace manifest present to resolve the graph from
+    // the root lockfile; a missing COPY (e.g. a newly added workspace)
+    // makes the Docker `npm ci` fail with EUSAGE even though CI passes.
+    const missingManifests = expectedWorkspaces.filter(
+      (ws) => !body.includes(`COPY ${ws}/package.json ./${ws}/`),
+    );
+    check(
+      `${rel}: workspace manifests copied`,
+      missingManifests.length === 0,
+      `${rel} does not COPY the manifest for workspace(s) ${missingManifests.join(', ')}; ` +
+        'add `COPY <workspace>/package.json ./<workspace>/` before the install step',
+    );
   }
+
+  // The Docker build context is the repository root, so env files must be
+  // excluded at every depth: a developer-local frontend/.env.production.local
+  // would otherwise be copied in and Vite would bake its Module Federation
+  // remote URLs into the image. Deployment values enter only as explicit
+  // build args (see frontend/Dockerfile).
+  const dockerignore = readText(root, '.dockerignore') ?? '';
+  const ignoreLines = dockerignore.split('\n').map((l) => l.trim());
+  check(
+    '.dockerignore: env files excluded recursively',
+    ignoreLines.includes('**/.env') && ignoreLines.includes('**/.env.*'),
+    '.dockerignore must contain `**/.env` and `**/.env.*` so nested env ' +
+      'files (e.g. frontend/.env.production.local) stay out of the root build context',
+  );
 
   for (const rel of [
     'docker-compose.yml',
@@ -321,11 +378,10 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
   ]) {
     const text = readText(root, rel);
     if (text === null) continue;
-    const images = [...text.matchAll(/^\s*image:\s*(\S+)\s*$/gm)].map((m) => m[1]);
-    const floating = images.filter((image) => {
-      const tag = image.split(':').pop() ?? '';
-      return !/\d+\.\d+/.test(tag) && !image.includes('@sha256:');
-    });
+    const images = [...text.matchAll(/^\s*image:\s*['"]?([^\s'"]+)['"]?\s*$/gm)].map(
+      (m) => m[1],
+    );
+    const floating = images.filter((image) => !isPinnedImage(image));
     check(
       `${rel}: pinned images`,
       floating.length === 0,

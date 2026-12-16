@@ -25,6 +25,14 @@ jobs:
           cargo install --locked --version 0.68.0 kani-verifier
           cargo kani setup
 
+      # `cargo kani` (0.68.0) rejects `--locked` in its own argument
+      # parser, so lockfile stability is enforced explicitly first:
+      # this fails if Cargo.toml and Cargo.lock disagree, before any
+      # proof runs against a silently re-resolved graph.
+      - name: Verify Cargo.lock is in sync
+        working-directory: contracts
+        run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
+
       - name: Prove economics invariants
         working-directory: contracts
-        run: cargo kani -p registry --tests --locked
+        run: cargo kani -p registry --tests

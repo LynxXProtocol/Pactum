@@ -20,6 +20,7 @@ COPY frontend-dashboard-remote/package.json ./frontend-dashboard-remote/
 COPY frontend-wizard-remote/package.json ./frontend-wizard-remote/
 COPY sdk/js/package.json ./sdk/js/
 COPY packages/cli/package.json ./packages/cli/
+COPY packages/settlement/package.json ./packages/settlement/
 COPY evm/package.json ./evm/
 COPY zk/package.json ./zk/
 RUN npm ci -w frontend --include-workspace-root=false --include=optional
@@ -27,6 +28,14 @@ RUN npm ci -w frontend --include-workspace-root=false --include=optional
 COPY frontend ./frontend
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
+# Module Federation remote endpoints are explicit build inputs only:
+# frontend/.env* is excluded from the build context (.dockerignore), so a
+# developer-local override can never leak into the image. Empty values keep
+# the vite.config.ts localhost defaults.
+ARG VITE_DASHBOARD_REMOTE_URL=
+ENV VITE_DASHBOARD_REMOTE_URL=$VITE_DASHBOARD_REMOTE_URL
+ARG VITE_WIZARD_REMOTE_URL=
+ENV VITE_WIZARD_REMOTE_URL=$VITE_WIZARD_REMOTE_URL
 RUN npm run build -w frontend
 
 FROM nginx:1.27.5-alpine AS runtime

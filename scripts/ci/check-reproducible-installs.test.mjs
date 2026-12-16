@@ -27,7 +27,7 @@ function buildFixture() {
     version: '1.0.0',
     private: true,
     packageManager: 'npm@10.9.9',
-    engines: { node: '>=22.18.0 <23', npm: '10.9.9' },
+    engines: { node: '>=22.22.0 <23', npm: '10.9.9' },
     workspaces: EXPECTED_WORKSPACES,
   });
 
@@ -75,9 +75,16 @@ function buildFixture() {
       '',
     ].join('\n'),
   );
+  const manifestCopies = EXPECTED_WORKSPACES.map(
+    (ws) => `COPY ${ws}/package.json ./${ws}/`,
+  ).join('\n');
   for (const rel of ['backend/Dockerfile', 'frontend/Dockerfile']) {
-    write(rel, 'FROM node:22.24.0-alpine\nRUN npm ci -w backend --include-workspace-root=false\n');
+    write(
+      rel,
+      `FROM node:22.24.0-alpine\n${manifestCopies}\nRUN npm ci -w backend --include-workspace-root=false\n`,
+    );
   }
+  write('.dockerignore', '**/.env\n**/.env.*\n!**/.env.example\n');
   write('docker-compose.yml', 'services:\n  redis:\n    image: redis:7.4.12-alpine\n');
   write(
     '.github/dependabot.yml',
@@ -182,6 +189,69 @@ describe('Reproducible install guard (Pactum #402)', () => {
     );
     expectFailure(root, /Node image pin/);
     expectFailure(root, /pinned images/);
+  });
+
+  it('rejects partial-version compose tags but accepts full versions', () => {
+    const root = buildFixture();
+    // Fixture already uses redis:7.4.12-alpine and passes; 7.4 floats.
+    fs.writeFileSync(
+      path.join(root, 'docker-compose.yml'),
+      'services:\n  redis:\n    image: redis:7.4-alpine\n',
+    );
+    expectFailure(root, /pinned images.*redis:7\.4-alpine/);
+  });
+
+  it('rejects a floating workflow service image anywhere in the file', () => {
+    const root = buildFixture();
+    fs.appendFileSync(
+      path.join(root, '.github/workflows/ci.yml'),
+      [
+        '  other:',
+        '    services:',
+        '      db:',
+        "        image: 'timescale/timescaledb:latest-pg16'",
+        '    steps:',
+        '      - run: echo done',
+        '',
+      ].join('\n'),
+    );
+    expectFailure(root, /pinned service images.*latest-pg16/);
+  });
+
+  it('rejects --locked passed to cargo kani', () => {
+    const root = buildFixture();
+    fs.appendFileSync(
+      path.join(root, '.github/workflows/ci.yml'),
+      '      - run: cargo kani -p registry --tests --locked\n',
+    );
+    expectFailure(root, /cargo kani lockfile stability/);
+  });
+
+  it('accepts cargo kani when Cargo.lock is verified with cargo metadata', () => {
+    const root = buildFixture();
+    fs.appendFileSync(
+      path.join(root, '.github/workflows/ci.yml'),
+      '      - run: cargo metadata --locked --no-deps --format-version 1 > /dev/null\n' +
+        '      - run: cargo kani -p registry --tests\n',
+    );
+    const result = validateReproducibleInstalls(root);
+    assert.equal(result.valid, true, `errors: ${result.errors.join('; ')}`);
+  });
+
+  it('rejects a Dockerfile missing a workspace manifest copy', () => {
+    const root = buildFixture();
+    const file = path.join(root, 'frontend/Dockerfile');
+    const text = fs
+      .readFileSync(file, 'utf8')
+      .replace('COPY packages/settlement/package.json ./packages/settlement/\n', '');
+    fs.writeFileSync(file, text);
+    expectFailure(root, /workspace manifests copied.*packages\/settlement/);
+  });
+
+  it('rejects non-recursive env exclusion in .dockerignore', () => {
+    const root = buildFixture();
+    fs.writeFileSync(path.join(root, '.dockerignore'), '.env\n.env.*\n!.env.example\n');
+    expectFailure(root, /env files excluded recursively/);
   });
 
   it('rejects npm install in vercel.json', () => {
