@@ -106,4 +106,20 @@ pub enum Error {
     AdminAlreadySet = 46,
     /// The submitted zero-knowledge range proof did not verify.
     InvalidRangeProof = 47,
+    /// New risk intake (commitments, bindings, batch roots) is currently paused.
+    IntakePaused = 48,
+    /// Money-exit / settlement finalization paths are currently paused.
+    ExitPaused = 49,
+    /// The caller is neither the contract admin nor the designated pause guardian.
+    NotPauseGuardian = 50,
+    /// No authorized pact bridge contract has been configured.
+    PactBridgeNotSet = 51,
+    /// The caller is not the authorized pact bridge contract.
+    NotPactBridge = 52,
+    /// Settlement evidence is invalid, unverified, or violates amount/kind invariants.
+    InvalidSettlementEvidence = 53,
+    /// A conflicting paid outcome has already been finalized for this commitment.
+    PaidOutcomeAlreadyFinalized = 54,
+    /// Seller/issuer self-attestation cannot create paid-completion history.
+    SelfAttestationForbidden = 55,
 }
