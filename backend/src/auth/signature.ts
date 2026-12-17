@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
 import {
+  ANY_STELLAR_ADDRESS_REGEX,
   AuthPurpose,
   AuthenticatedSubject,
+  CONTRACT_ADDRESS_REGEX,
   STELLAR_ADDRESS_REGEX,
 } from './types';
 
@@ -12,6 +14,16 @@ export function normalizeStellarAddress(address: string): string {
 
 export function isValidStellarAddress(address: string): boolean {
   return typeof address === 'string' && STELLAR_ADDRESS_REGEX.test(normalizeStellarAddress(address));
+}
+
+export function isContractAddress(address: string): boolean {
+  return typeof address === 'string' && CONTRACT_ADDRESS_REGEX.test(normalizeStellarAddress(address));
+}
+
+export function isValidAnyStellarAddress(address: string): boolean {
+  return (
+    typeof address === 'string' && ANY_STELLAR_ADDRESS_REGEX.test(normalizeStellarAddress(address))
+  );
 }
 
 export function generateHighEntropyToken(bytes = 32): string {
@@ -25,6 +37,8 @@ export function buildChallengeMessage(params: {
   nonce: string;
   issuedAt: string;
   expiresAt: string;
+  domain?: string;
+  networkPassphrase?: string;
   context?: string;
 }): string {
   const lines = [
@@ -36,10 +50,41 @@ export function buildChallengeMessage(params: {
     `IssuedAt: ${params.issuedAt}`,
     `ExpiresAt: ${params.expiresAt}`,
   ];
+  if (params.domain) {
+    lines.push(`Domain: ${params.domain}`);
+  }
+  if (params.networkPassphrase) {
+    lines.push(`Network: ${params.networkPassphrase}`);
+  }
   if (params.context) {
     lines.push(`Context: ${params.context}`);
   }
   return lines.join('\n');
+}
+
+export function computeChallengeDigest(params: {
+  challengeId: string;
+  address: string;
+  purpose: AuthPurpose;
+  nonce: string;
+  domain: string;
+  networkPassphrase: string;
+  issuedAt: string;
+  expiresAt: string;
+  context?: string;
+}): string {
+  const canonical = JSON.stringify({
+    challengeId: params.challengeId,
+    address: normalizeStellarAddress(params.address),
+    purpose: params.purpose,
+    nonce: params.nonce,
+    domain: params.domain,
+    networkPassphrase: params.networkPassphrase,
+    issuedAt: params.issuedAt,
+    expiresAt: params.expiresAt,
+    context: params.context ?? null,
+  });
+  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
 
 /**
@@ -133,7 +178,7 @@ export function verifySessionToken(
     if (
       !parsed ||
       typeof parsed.primaryAddress !== 'string' ||
-      !isValidStellarAddress(parsed.primaryAddress) ||
+      !isValidAnyStellarAddress(parsed.primaryAddress) ||
       !Array.isArray(parsed.linkedAddresses) ||
       typeof parsed.sessionId !== 'string' ||
       typeof parsed.issuedAt !== 'number' ||

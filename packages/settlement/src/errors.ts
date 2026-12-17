@@ -86,7 +86,11 @@ export type SettlementErrorCode =
   | 'ALLOCATION_SUM_MISMATCH'
   | 'RESOLUTION_CONFLICT'
   | 'CANCELLATION_NOT_MUTUAL'
-  | 'PACT_NOT_FROZEN';
+  | 'PACT_NOT_FROZEN'
+  | 'CANCELLATION_IN_PROGRESS'
+  | 'CANCELLATION_STATE_MISMATCH'
+  | 'SETTLEMENT_ALREADY_APPROVED'
+  | 'DISPUTE_ALREADY_OPEN';
 
 const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   PACT_NOT_FOUND: 404,
@@ -168,6 +172,10 @@ const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   RESOLUTION_CONFLICT: 409,
   CANCELLATION_NOT_MUTUAL: 409,
   PACT_NOT_FROZEN: 409,
+  CANCELLATION_IN_PROGRESS: 409,
+  CANCELLATION_STATE_MISMATCH: 409,
+  SETTLEMENT_ALREADY_APPROVED: 409,
+  DISPUTE_ALREADY_OPEN: 409,
 };
 
 export type SettlementErrorDetails = Readonly<Record<string, string | number | boolean | null>>;

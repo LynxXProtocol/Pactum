@@ -600,6 +600,80 @@ export class SorobanClient {
   }
 
   /**
+   * Rejects release while a commitment is disputed even if a stale UI still
+   * offers an approval action (#486).
+   */
+  async assertReleaseNotDisputed(commitmentId: number): Promise<void> {
+    const commitment = await this.getCommitment(commitmentId);
+    const status = commitment?.status;
+    if (
+      status === CommitmentStatus.Disputed ||
+      status === 'Disputed' ||
+      status === 'disputed' ||
+      status === 'frozen'
+    ) {
+      throw new Error(`Commitment ${commitmentId} is disputed; releases are frozen.`);
+    }
+  }
+
+  /**
+   * Verifies that `caller` is an authorized party (issuer/buyer,
+   * counterparty/seller, or designated resolver) for opening a dispute (#486).
+   */
+  async assertAuthorizedDisputeCaller(commitmentId: number, caller: string): Promise<void> {
+    const commitment = await this.getCommitment(commitmentId);
+    const candidates = [
+      commitment?.issuer,
+      commitment?.counterparty,
+      commitment?.resolver_address,
+      commitment?.resolverAddress,
+      commitment?.partyA,
+      commitment?.partyB,
+    ].filter((v): v is string => typeof v === 'string' && v.length > 0);
+    if (!candidates.includes(caller)) {
+      throw new Error(`Caller ${caller} is not authorized to open a dispute on commitment ${commitmentId}.`);
+    }
+  }
+
+  /**
+   * Validates mutual cancellation consent bound to current state and refund
+   * destination, preventing races with approved settlement (#485).
+   */
+  validateMutualCancellationConsent(input: {
+    commitmentId: number;
+    buyer: string;
+    refundDestination: string;
+    expectedStateDigest: string;
+    buyerStateDigest: string;
+    sellerStateDigest: string;
+    buyerApproved: boolean;
+    sellerApproved: boolean;
+    settlementApprovedOrInFlight?: boolean;
+  }): { valid: true; refundDestination: string; stateDigest: string } {
+    if (!input.buyerApproved || !input.sellerApproved) {
+      throw new Error('Both buyer and seller must consent to mutual cancellation.');
+    }
+    if (input.settlementApprovedOrInFlight) {
+      throw new Error('Cannot mutually cancel while settlement release is approved or in flight.');
+    }
+    if (input.refundDestination !== input.buyer) {
+      throw new Error('Refund destination must match the agreed pact buyer.');
+    }
+    if (
+      !input.expectedStateDigest ||
+      input.buyerStateDigest !== input.expectedStateDigest ||
+      input.sellerStateDigest !== input.expectedStateDigest
+    ) {
+      throw new Error('Cancellation consents must bind to the current pact state digest.');
+    }
+    return {
+      valid: true,
+      refundDestination: input.refundDestination,
+      stateDigest: input.expectedStateDigest,
+    };
+  }
+
+  /**
    * Read-only calls are simulated, never submitted, so a zero-sequence stub
    * account is enough to build the envelope.
    */
