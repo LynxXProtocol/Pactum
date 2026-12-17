@@ -92,6 +92,13 @@ const WALLET_CONTEXT_MODULE_ID =
     : `wallet-${Date.now()}-${Math.random()}`;
 
 const LOCAL_STORAGE_KEY = 'pactum_wallet_state';
+const SESSION_AUTH_KEY = 'pactum_auth_session';
+
+interface PersistedAuthSession {
+  address: string;
+  token: string;
+  linkedAddresses: string[];
+}
 
 interface PersistedWalletState {
   provider: WalletProviderName | null;
@@ -130,6 +137,45 @@ function clearPersistedState(): void {
     localStorage.removeItem(LOCAL_STORAGE_KEY);
   } catch (err) {
     console.warn('[WalletContext] Failed to clear persisted state:', err);
+  }
+}
+
+function loadAuthSession(expectedAddress: string | null): PersistedAuthSession | null {
+  if (!expectedAddress) return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedAuthSession;
+    if (
+      !parsed ||
+      typeof parsed.token !== 'string' ||
+      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase()
+    ) {
+      return null;
+    }
+    return {
+      address: parsed.address,
+      token: parsed.token,
+      linkedAddresses: Array.isArray(parsed.linkedAddresses) ? parsed.linkedAddresses : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistAuthSession(session: PersistedAuthSession): void {
+  try {
+    sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function clearPersistedAuthSession(): void {
+  try {
+    sessionStorage.removeItem(SESSION_AUTH_KEY);
+  } catch {
+    // Ignore
   }
 }
 
@@ -364,6 +410,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setAddress(null);
     setProvider(null);
     clearPersistedState();
+    clearAuthSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
