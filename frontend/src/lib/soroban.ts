@@ -15,6 +15,7 @@ import type { Reputation } from './api';
 import { Buffer } from 'buffer';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import type { WalletProvider } from './wallet';
+import { signTransactionWithProvider } from './walletSigning';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
 import { SorobanRpcPool } from './sorobanRpcPool';

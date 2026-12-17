@@ -7,6 +7,10 @@ import {
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
 import {
+  assertPaymentReadiness,
+  type WalletReadinessCheckInput,
+} from './walletReadiness';
+import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
   resolveSorobanRpcUrls,
@@ -38,6 +42,7 @@ export async function submitGenericSorobanTx({
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  readiness,
 }: {
   methodName: string;
   args: xdr.ScVal[];
@@ -52,6 +57,11 @@ export async function submitGenericSorobanTx({
   rpcUrl?: string;
   contractId?: string;
   networkPassphrase?: string;
+  /**
+   * Optional asset-transfer readiness check. Uses the connected signer as
+   * source, the prepared transaction fee, and fails closed before signing.
+   */
+  readiness?: WalletReadinessCheckInput;
 }) {
   onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);

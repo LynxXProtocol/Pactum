@@ -1,9 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
+import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
 import { installSuccessfulSorobanRpc } from './mock-soroban-success';
 
-const MOCK_ADDRESS = 'GASV7ZZOPNYYFEPJ6N3GX4VINJELUQQDRX6UWWOO43F55CV6OBQUEGVK';
+// Deterministic test-only keypair so the Freighter mock returns a real
+// signature from the connected signer. No real account or secret is involved.
+const TEST_SIGNER = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21));
+const MOCK_ADDRESS = TEST_SIGNER.publicKey();
 const COUNTERPARTY = 'GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB';
-const SHORT_ADDRESS = 'GASV7Z...EGVK';
+const SHORT_ADDRESS = `${MOCK_ADDRESS.slice(0, 6)}...${MOCK_ADDRESS.slice(-4)}`;
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 
 // A fixed future date goes stale the moment it's in the past; compute one relative to "now"
 // instead, matching contract-errors.spec.ts's own pattern.
@@ -22,7 +27,7 @@ async function installFreighterMock(page: Page) {
   await page.addInitScript(
     ({ mockAddress }: any) => {
       (window as any).freighter = {};
-      window.addEventListener('message', (event: MessageEvent) => {
+      window.addEventListener('message', async (event: MessageEvent) => {
         if (event.source !== window) return;
         const data = event.data;
         if (!data || data.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
@@ -55,20 +60,19 @@ async function installFreighterMock(page: Page) {
           case 'REQUEST_ALLOWED_STATUS':
             response = { isAllowed: true };
             break;
-          // Sign by echoing the unsigned envelope back: sendTransaction /
-          // getTransaction are fully mocked (mock-soroban-success.ts), so the
-          // signature is never verified -- only its presence matters.
+          // Sign the exact envelope with the deterministic test keypair. The
+          // signer now verifies canonical hash + Ed25519 signature before
+          // submission, so echoing the unsigned envelope would fail closed.
           // Legacy 'REQUEST_SIGN_*' type names kept as fallbacks.
           case 'SUBMIT_TRANSACTION':
           case 'REQUEST_SIGN_TRANSACTION': {
             const txXdr = data.transactionXdr ?? data.transaction ?? '';
-            // Simulate signTransaction: echo back the XDR as "signed".
+            const signedXdr = await (window as any).__e2eSignFreighterTx(txXdr);
             // freighter-api v6's submitTransaction reads `signedTransaction`
-            // off the extension response and maps it onto its own `signedTxXdr`,
-            // so the mock must echo the signed XDR under that key too.
+            // off the extension response and maps it onto its own `signedTxXdr`.
             response = {
-              signedTxXdr: txXdr,
-              signedTransaction: txXdr,
+              signedTxXdr: signedXdr,
+              signedTransaction: signedXdr,
               signerAddress: mockAddress,
             };
             break;
@@ -228,6 +232,11 @@ async function mockSorobanRpc(page: Page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.exposeFunction('__e2eSignFreighterTx', (unsignedXdr: string) => {
+    const tx = TransactionBuilder.fromXDR(unsignedXdr, TESTNET_PASSPHRASE);
+    tx.sign(TEST_SIGNER);
+    return tx.toXDR();
+  });
   await installFreighterMock(page);
 
   await mockSorobanRpc(page);

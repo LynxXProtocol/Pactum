@@ -3,6 +3,7 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import './App.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
+import PaymentPactFlows from './components/PaymentPactFlows';
 import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
@@ -349,6 +350,9 @@ export default function App() {
           setActivePage('reputation');
         }
       }
+      if (path === '/design/payment-pacts') {
+        setActivePage('mobile-flows');
+      }
     };
 
     handleUrlChange();
@@ -650,6 +654,32 @@ export default function App() {
               Get Commitment
             </button>
 
+            <span className="nav-section-label">Design</span>
+
+            <button
+              className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
+              id="nav-mobile-flows"
+              onClick={() => {
+                setActivePage('mobile-flows');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="4" y="1" width="8" height="14" rx="2" />
+                  <path d="M7 12.5h2" />
+                </svg>
+              </span>
+              Mobile Flows
+            </button>
+
             <span className="nav-section-label">System</span>
 
             <button
@@ -823,6 +853,10 @@ export default function App() {
                             ? 'Resolve Dispute'
                             : activePage === 'lookup'
                               ? 'Get Commitment'
+                              : activePage === 'initialize'
+                                ? 'Initialize'
+                                : activePage === 'mobile-flows'
+                                  ? 'Payment Pacts Flows'
                               : activePage === 'mesh'
                                 ? 'BFT Mesh Network'
                                 : activePage === 'initialize'
@@ -1735,6 +1769,16 @@ export default function App() {
                 await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
               }}
             />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Payment Pacts Mobile Flows (Design Reference)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'mobile-flows' ? 'active' : ''}`}
+            id="page-mobile-flows"
+          >
+            <PaymentPactFlows />
           </section>
 
           {/* ──────────────────────────────────────────────

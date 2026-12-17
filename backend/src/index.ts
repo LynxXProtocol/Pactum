@@ -1,10 +1,13 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import commitmentsRouter from './routes/commitments';
+import commitmentsRouter, { createCommitmentsRouter } from './routes/commitments';
 import exportRouter from './routes/export';
 import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
+import { createAuthRouter } from './routes/auth';
+import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
 import { createProofsRouter } from './routes/proofs';
@@ -24,6 +27,9 @@ import { createOpenApiRouter } from './openapi/openapi';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
+import { correlationIdMiddleware } from './middleware/correlationId';
+import { createSupportRouter } from './payments/supportRoutes';
+import { SupportLookupService } from './payments/supportLookup';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
 import { createPaymentsRouter } from './routes/payments';
@@ -76,6 +82,9 @@ if (
 }
 
 const app = express();
+// Correlation IDs are attached before any middleware that can short-circuit a
+// request (rate limiting, security headers) so every response carries one.
+app.use(correlationIdMiddleware);
 const port = process.env.PORT || 3000;
 const metricsPort = process.env.METRICS_PORT || 9090;
 
@@ -190,8 +199,20 @@ app.get('/health', (req: Request, res: Response) => {
   });
 });
 
+const sharedAuthService = new AuthService({
+  store: new PostgresAuthStore(pool),
+});
+const sharedPactStore = new PostgresPactStore(pool);
+
 // Mount the routers
-app.use('/commitments', commitmentsRouter);
+app.use('/auth', createAuthRouter(sharedAuthService));
+app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+app.use('/pacts', pactsRouter);
+app.use('/api/pacts', pactsRouter);
+
+app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Export endpoint: GET /commitments/export/:address?format=csv|pdf  (Issue #209)
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
@@ -260,7 +281,9 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
 
 // Pass the optional SorobanClient so the /trust-score endpoint can query
 // the live chain.  The router degrades gracefully when it is undefined.
-const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient);
+const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient, {
+  authService: sharedAuthService,
+});
 app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.
 app.use('/api/reputation', reputationRouterInstance);
@@ -286,6 +309,19 @@ const proofsRouter = createProofsRouter(relayerService);
 app.use('/proofs', proofsRouter);
 app.use('/api/proofs', proofsRouter);
 app.use('/api/v1/proofs', proofsRouter);
+
+// ── Correlation-aware support lookup (PACT-027 / #374) ───────────────────────
+// Public lookup returns a safe status view only. Diagnostics require the
+// operator token and fail closed when it is not configured.
+const supportLookupService = new SupportLookupService({
+  onEvent: (event) => logger.info('Support reference event', { ...event }),
+});
+app.use(
+  '/api/v1/support',
+  createSupportRouter(supportLookupService, {
+    token: process.env.SUPPORT_OPERATOR_TOKEN,
+  }),
+);
 
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);
