@@ -204,6 +204,9 @@ export {
   type TransactionAttemptStatus,
 } from './execution.js';
 
+export { DepositReconciler } from './reconciliation.js';
+export { ResolverAllocator } from './resolution.js';
+
 export {
   EscrowProviderBoundary,
   type EscrowLifecycleStatus,

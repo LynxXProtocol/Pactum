@@ -25,7 +25,8 @@ export type DepositClassification =
   | 'unsupported_asset'
   | 'wrong_network'
   | 'escrow_mismatch'
-  | 'post_settlement_deposit';
+  | 'post_settlement_deposit'
+  | 'over_funding_excess';
 
 export type RecoveryReason =
   | 'third_party_deposit'
@@ -33,7 +34,8 @@ export type RecoveryReason =
   | 'unsupported_asset'
   | 'wrong_network'
   | 'escrow_mismatch'
-  | 'post_settlement_deposit';
+  | 'post_settlement_deposit'
+  | 'over_funding_excess';
 
 export type RecoveryStatus = 'recoverable' | 'recovered';
 
