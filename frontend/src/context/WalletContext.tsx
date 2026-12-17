@@ -15,6 +15,7 @@ import {
   WalletConnectionError,
   type WalletCapabilities,
   type WalletErrorCode,
+  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
 import {
@@ -338,6 +339,24 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
     },
     [applyError],
+  );
+
+  const checkReadiness = useCallback(
+    async (input: Omit<PaymentReadinessParams, 'sourceAddress'>): Promise<ReadinessResult> => {
+      if (!address) {
+        const missingSigner: ReadinessIssue = {
+          code: 'SOURCE_ACCOUNT_MISSING',
+          field: 'source',
+          message: 'Connect a wallet before checking payment readiness.',
+          action: 'FUND_SOURCE',
+          guidance: 'Connect the source wallet, then run the readiness check again.',
+          details: {},
+        };
+        throw new WalletReadinessError([missingSigner]);
+      }
+      return preflightPaymentReadiness({ ...input, sourceAddress: address });
+    },
+    [address],
   );
 
   const disconnectWallet = useCallback(() => {
