@@ -27,6 +27,10 @@ import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
 import { SorobanClient } from './soroban/client';
 import { rpc as SorobanRpc } from '@stellar/stellar-sdk';
 import { standardLimiter, strictLimiter } from './middleware/rateLimiter';
+import {
+  createSponsorshipBudgetFromEnv,
+  SponsorshipConfigurationError,
+} from './sponsorship/sponsorshipBudget';
 
 import { WebSocketService } from './ws/WebSocketService';
 import {
@@ -69,6 +73,19 @@ if (
 const app = express();
 const port = process.env.PORT || 3000;
 const metricsPort = process.env.METRICS_PORT || 9090;
+
+// PACT-386: pilot fee-sponsorship budget guard (opt-in). When enforcement is
+// enabled, misconfiguration fails closed at startup (no unlimited sponsorship).
+let sponsorshipBudget;
+try {
+  sponsorshipBudget = createSponsorshipBudgetFromEnv(process.env);
+} catch (error) {
+  if (error instanceof SponsorshipConfigurationError) {
+    console.error(`[SponsorshipBudget] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
 
 // Prometheus metrics setup
 const register = new client.Registry();
@@ -265,6 +282,8 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
     contractId: sorobanContractId,
     networkPassphrase: sorobanNetworkPassphrase,
     privateKey: sorobanPrivateKey,
+    sponsorshipBudget,
+    estimatedFeeStroopsPerTx: Number(process.env.SPONSORSHIP_ESTIMATED_FEE_STROOPS ?? 250000),
   });
 }
 
