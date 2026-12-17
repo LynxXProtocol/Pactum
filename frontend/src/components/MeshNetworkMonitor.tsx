@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useMeshNetwork } from '../hooks/useMeshNetwork';
+import { ExperimentalDisabledNotice } from './ExperimentalFeature';
 import { Activity, ShieldCheck, Share2, AlertTriangle, Radio, ServerOff } from 'lucide-react';
 
 export const MeshNetworkMonitor: React.FC = () => {
-  const { events, stats, publishEvent } = useMeshNetwork();
+  const { enabled, events, stats, publishEvent } = useMeshNetwork();
   const [topicInput, setTopicInput] = useState('reputation_updated');
 
   const handleBroadcastTest = () => {
@@ -21,6 +22,10 @@ export const MeshNetworkMonitor: React.FC = () => {
     };
     publishEvent(mockEvent);
   };
+
+  // Explicit disabled state (Issue #401) if mounted without the opt-in flag:
+  // no transport or service worker was started by the hook.
+  if (!enabled) return <ExperimentalDisabledNotice feature="mesh" />;
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xl text-slate-900 transition-colors dark:border-slate-800 dark:bg-slate-900 dark:text-white">

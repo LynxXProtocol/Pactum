@@ -6,8 +6,14 @@ import {
   type RollupCommitmentRecord,
   type RollupEngineEvent,
 } from '../lib/optimisticRollup';
+import {
+  experimentalFeatureDisabledMessage,
+  isExperimentalFeatureEnabled,
+} from '../lib/experimentalFeatures';
 
 export interface UseOptimisticRollupResult {
+  /** False in production-default builds: no polling interval is running. */
+  enabled: boolean;
   state: OptimisticRollupState;
   pending: RollupCommitmentRecord[];
   finalized: RollupCommitmentRecord[];
@@ -44,12 +50,20 @@ export function useOptimisticRollup(
     });
   }, [engine]);
 
+  // Experimental entrypoint (Issue #401): fail closed when not explicitly
+  // enabled — the engine object exists for inspection, but its TTL/challenge
+  // polling interval never starts.
+  const enabled = isExperimentalFeatureEnabled('rollup');
   useEffect(() => {
+    if (!enabled) {
+      console.info(`[rollup] ${experimentalFeatureDisabledMessage('rollup')}`);
+      return;
+    }
     const id = setInterval(() => {
       void engine.tick();
     }, pollIntervalMs);
     return () => clearInterval(id);
-  }, [engine, pollIntervalMs]);
+  }, [engine, pollIntervalMs, enabled]);
 
   const subscribe = useCallback((onStoreChange: () => void) => {
     listenersRef.current.add(onStoreChange);
@@ -64,6 +78,7 @@ export function useOptimisticRollup(
   const finalized = useMemo(() => engine.getFinalized(), [state]);
 
   return {
+    enabled,
     state,
     pending,
     finalized,
