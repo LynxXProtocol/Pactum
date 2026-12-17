@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   EXPERIMENTAL_FEATURE_ENV_VARS,
   experimentalFeatureDisabledMessage,
   resolveExperimentalFeatures,
+  retireMeshServiceWorker,
   type ExperimentalFeature,
 } from './experimentalFeatures';
 
@@ -117,6 +118,17 @@ describe('payment shell startup graph isolation (Issue #401)', () => {
     expect(source).toContain('experimentalFeatures.crdtBridge');
   });
 
+  it('App.tsx contains a failed bridge chunk locally and retires the mesh worker when disabled', () => {
+    const source = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+    // Local boundary around the lazy bridge: Suspense alone cannot catch a
+    // rejected chunk, and the failure must not reach the app-level boundary.
+    expect(source).toContain('<ErrorBoundary');
+    expect(source).toContain('ExperimentalFeatureErrorNotice');
+    // A mesh registration from an earlier opted-in build is retired when
+    // the flag is off, not merely left controlled by the old worker.
+    expect(source).toContain('retireMeshServiceWorker');
+  });
+
   it('dashboard/wizard remotes contain no mesh/rollup/bridge entrypoints', () => {
     const remoteEntries = [
       '../../../frontend-dashboard-remote/src/main.tsx',
@@ -134,5 +146,46 @@ describe('payment shell startup graph isolation (Issue #401)', () => {
         }
       }
     }
+  });
+});
+
+describe('retireMeshServiceWorker (mesh disabled after an opted-in build)', () => {
+  function registration(scriptURL: string | null) {
+    return {
+      active: scriptURL ? { scriptURL } : null,
+      waiting: null,
+      installing: null,
+      unregister: vi.fn(async () => true),
+    };
+  }
+
+  it('unregisters only the root-scope mesh worker, leaving other registrations alone', async () => {
+    const mesh = registration('https://pactum.example/sw-mesh.js');
+    const other = registration('https://pactum.example/sw.js');
+    const retired = await retireMeshServiceWorker({
+      getRegistrations: async () => [mesh, other],
+    });
+    expect(retired).toBe(1);
+    expect(mesh.unregister).toHaveBeenCalledTimes(1);
+    expect(other.unregister).not.toHaveBeenCalled();
+  });
+
+  it('matches a waiting/installing mesh worker with no active worker yet', async () => {
+    const waiting = {
+      active: null,
+      waiting: { scriptURL: 'https://pactum.example/sw-mesh.js' },
+      installing: null,
+      unregister: vi.fn(async () => true),
+    };
+    const retired = await retireMeshServiceWorker({
+      getRegistrations: async () => [waiting],
+    });
+    expect(retired).toBe(1);
+    expect(waiting.unregister).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a no-op when no mesh registration exists', async () => {
+    const retired = await retireMeshServiceWorker({ getRegistrations: async () => [] });
+    expect(retired).toBe(0);
   });
 });

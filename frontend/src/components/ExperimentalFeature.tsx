@@ -30,6 +30,52 @@ export function ExperimentalDisabledNotice({ feature }: { feature: ExperimentalF
   );
 }
 
+interface ExperimentalFeatureErrorNoticeProps {
+  feature: ExperimentalFeature;
+  /** Human-readable name of the feature that failed to load. */
+  loadingLabel: string;
+  error: Error;
+  /** Recovery action; defaults to reloading the page. Injectable for tests. */
+  onReload?: () => void;
+}
+
+/**
+ * Contained failure state for a lazily loaded experimental entrypoint.
+ *
+ * Recovery is a page reload, not an in-place retry: React caches a
+ * rejected `React.lazy` payload on the module-level lazy component, so
+ * merely clearing the error boundary re-renders the same component and
+ * rethrows the same rejection without another load attempt. Reloading
+ * drops the cached rejection and fetches the chunk afresh. The rest of
+ * the shell (wallet, commitments, payments) keeps working meanwhile.
+ */
+export function ExperimentalFeatureErrorNotice({
+  feature,
+  loadingLabel,
+  error,
+  onReload = () => window.location.reload(),
+}: ExperimentalFeatureErrorNoticeProps) {
+  return (
+    <div
+      className="inline-alert warning"
+      role="alert"
+      data-experimental-feature={feature}
+      data-state="error"
+      style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}
+    >
+      <div>
+        {loadingLabel} failed to load: {error.message}. Payment and commitment flows are
+        unaffected. Reload the page to try loading it again.
+      </div>
+      <div style={{ marginTop: '8px' }}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={onReload}>
+          Reload page
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface ExperimentalFeatureGateProps {
   feature: ExperimentalFeature;
   /** Shown while the lazily loaded feature chunk is fetched. */
@@ -45,8 +91,10 @@ interface ExperimentalFeatureGateProps {
  *   child — are never rendered, so no feature code, worker, or service
  *   worker starts.
  * - Enabled: renders the children behind an accessible loading state and an
- *   error boundary, so a chunk that fails to load degrades to a diagnosable
- *   alert with a retry instead of taking down the payment shell.
+ *   error boundary, so a chunk that fails to load degrades to a contained,
+ *   diagnosable alert (with a page-reload recovery, since a rejected lazy
+ *   import cannot be retried in place) instead of taking down the payment
+ *   shell.
  */
 export function ExperimentalFeatureGate({
   feature,
@@ -59,24 +107,12 @@ export function ExperimentalFeatureGate({
 
   return (
     <ErrorBoundary
-      fallback={({ error, resetErrorBoundary }) => (
-        <div
-          className="inline-alert warning"
-          role="alert"
-          data-experimental-feature={feature}
-          data-state="error"
-          style={{ maxWidth: '100%', overflowWrap: 'anywhere' }}
-        >
-          <div>
-            {loadingLabel} failed to load: {error.message}. Payment and commitment flows are
-            unaffected.
-          </div>
-          <div style={{ marginTop: '8px' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={resetErrorBoundary}>
-              Retry
-            </button>
-          </div>
-        </div>
+      fallback={({ error }) => (
+        <ExperimentalFeatureErrorNotice
+          feature={feature}
+          loadingLabel={loadingLabel}
+          error={error}
+        />
       )}
     >
       <Suspense

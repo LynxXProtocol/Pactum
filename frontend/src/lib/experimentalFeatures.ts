@@ -69,6 +69,67 @@ export function isExperimentalFeatureEnabled(feature: ExperimentalFeature): bool
   return experimentalFeatures[feature];
 }
 
+/** Script path of the experimental mesh service worker (see `public/sw-mesh.js`). */
+export const MESH_SERVICE_WORKER_PATH = '/sw-mesh.js';
+
+interface MeshServiceWorkerRegistrationLike {
+  active?: { scriptURL: string } | null;
+  waiting?: { scriptURL: string } | null;
+  installing?: { scriptURL: string } | null;
+  unregister: () => Promise<boolean>;
+}
+
+export interface ServiceWorkerContainerLike {
+  getRegistrations: () => Promise<readonly MeshServiceWorkerRegistrationLike[]>;
+}
+
+function isMeshServiceWorkerScript(scriptURL: string | undefined): boolean {
+  if (!scriptURL) return false;
+  try {
+    return new URL(scriptURL).pathname.endsWith(MESH_SERVICE_WORKER_PATH);
+  } catch {
+    return scriptURL.endsWith(MESH_SERVICE_WORKER_PATH);
+  }
+}
+
+/**
+ * Retire a mesh service-worker registration left behind by an earlier
+ * opted-in (or pre-flag) build.
+ *
+ * The mesh flag only controls *new* registration: a browser that already
+ * registered `/sw-mesh.js` at root scope stays controlled by it after
+ * loading a mesh-disabled build, and the worker can keep reopening its
+ * same-origin BroadcastChannel and relaying Soroban event messages. The
+ * disabled shell therefore unregisters exactly that registration on
+ * startup. Registrations for any other script are left untouched.
+ * Unregistering stops the worker from controlling future navigations;
+ * pages it already controls are replaced on their next navigation/reload.
+ *
+ * Returns how many mesh registrations were retired. The container is
+ * injectable so the matching logic is unit-testable without a browser.
+ */
+export async function retireMeshServiceWorker(
+  container?: ServiceWorkerContainerLike,
+): Promise<number> {
+  const serviceWorker =
+    container ??
+    (typeof navigator !== 'undefined' && 'serviceWorker' in navigator
+      ? navigator.serviceWorker
+      : undefined);
+  if (!serviceWorker) return 0;
+
+  const registrations = await serviceWorker.getRegistrations();
+  const meshRegistrations = registrations.filter((registration) =>
+    [registration.active, registration.waiting, registration.installing].some((worker) =>
+      isMeshServiceWorkerScript(worker?.scriptURL),
+    ),
+  );
+  const results = await Promise.allSettled(
+    meshRegistrations.map((registration) => registration.unregister()),
+  );
+  return results.filter((result) => result.status === 'fulfilled' && result.value).length;
+}
+
 /**
  * Diagnosable explanation for a disabled entrypoint: what is off, that the
  * payment shell is unaffected, and the exact switch that turns it on.

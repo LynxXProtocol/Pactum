@@ -7,8 +7,12 @@ import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
 import DecryptTermsModal from './components/DecryptTermsModal';
-import { ExperimentalFeatureGate } from './components/ExperimentalFeature';
-import { experimentalFeatures } from './lib/experimentalFeatures';
+import {
+  ExperimentalFeatureErrorNotice,
+  ExperimentalFeatureGate,
+} from './components/ExperimentalFeature';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { experimentalFeatures, retireMeshServiceWorker } from './lib/experimentalFeatures';
 import { useCommitments } from './hooks/useCommitments';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
@@ -219,10 +223,26 @@ export default function App() {
   // to attest its session key (SEP-53 `signMessage`) — today that's Freighter
   // only, same gating the encryption flow already uses; wallet-disconnected
   // (address null) keeps the offline cache bridge without peer sync.
+  // The bridge sits behind its own error boundary: Suspense alone does not
+  // catch a rejected lazy chunk, and without a local boundary that failure
+  // would reach the app-level boundary and replace/unmount the whole shell
+  // (landing, docs, payments) — the opposite of the isolation this flag is
+  // meant to provide. A rejected lazy import is cached, so the contained
+  // notice offers a page reload rather than an in-place retry.
   const syncCacheBridge = experimentalFeatures.crdtBridge ? (
-    <Suspense fallback={null}>
-      <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
-    </Suspense>
+    <ErrorBoundary
+      fallback={({ error }) => (
+        <ExperimentalFeatureErrorNotice
+          feature="crdtBridge"
+          loadingLabel="CRDT sync bridge"
+          error={error}
+        />
+      )}
+    >
+      <Suspense fallback={null}>
+        <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
+      </Suspense>
+    </ErrorBoundary>
   ) : null;
 
   const [activePage, setActivePage] = useState('landing');
@@ -321,6 +341,18 @@ export default function App() {
       window.removeEventListener('popstate', handleUrlChange);
       wsClient.disconnect();
     };
+  }, []);
+
+  // Mesh disabled (production default): the flag stops new registration,
+  // but a browser that registered the root-scope mesh worker under an
+  // earlier opted-in/pre-flag build stays controlled by it. Retire that
+  // registration on startup so the disabled build is actually isolated;
+  // already-controlled pages are replaced on their next navigation/reload.
+  useEffect(() => {
+    if (experimentalFeatures.mesh) return;
+    retireMeshServiceWorker().catch((err: unknown) => {
+      console.warn('[mesh] Failed to retire existing mesh service worker:', err);
+    });
   }, []);
 
   if (activePage === 'landing') {
