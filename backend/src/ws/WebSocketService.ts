@@ -2,6 +2,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import Redis, { Cluster } from 'ioredis';
 import { createRedisClientFromEnv } from '../cache/reputationCache';
+import { getCorrelationId } from '../logger/correlation';
+import { logger } from '../logger/logger';
 
 export class WebSocketService {
   private wss: WebSocketServer;
@@ -20,7 +22,7 @@ export class WebSocketService {
       });
 
       ws.on('error', (err) => {
-        console.error('[WebSocket] Connection error:', err);
+        logger.error('[WebSocket] Connection error', err);
       });
     });
 
@@ -36,9 +38,9 @@ export class WebSocketService {
     // Subscribe to events channel
     this.redisSubscriber.subscribe('pactum:events', (err) => {
       if (err) {
-        console.error('[WebSocket] Failed to subscribe to redis channel', err);
+        logger.error('[WebSocket] Failed to subscribe to redis channel', err);
       } else {
-        console.log('[WebSocket] Subscribed to pactum:events');
+        logger.info('[WebSocket] Subscribed to pactum:events');
       }
     });
 
@@ -54,9 +56,22 @@ export class WebSocketService {
   }
 
   private broadcast(data: string) {
+    let outbound = data;
+    const correlationId = getCorrelationId();
+    if (correlationId) {
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && !parsed.correlationId) {
+          outbound = JSON.stringify({ ...parsed, correlationId });
+        }
+      } catch {
+        // Non-JSON payload: broadcast as-is
+      }
+    }
+
     this.wss.clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) {
-        client.send(data);
+        client.send(outbound);
       }
     });
   }

@@ -186,11 +186,74 @@ interface StateProofResponse {
 // nothing, which silently dropped every commitments-list fetch.
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
+export interface ApiErrorDetail {
+  code: string;
+  message: string;
+  status: number;
+  correlationId?: string;
+  details?: Record<string, unknown>;
+}
+
+export class ApiRequestError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly correlationId?: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(detail: ApiErrorDetail) {
+    super(detail.message);
+    this.name = 'ApiRequestError';
+    this.code = detail.code;
+    this.status = detail.status;
+    this.correlationId = detail.correlationId;
+    this.details = detail.details;
+  }
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
 
   if (!res.ok) {
-    throw new Error(`Request failed: ${res.status} ${res.statusText}`);
+    let parsed: Record<string, unknown> | undefined;
+    try {
+      parsed = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+
+    const nested =
+      parsed && typeof parsed.error === 'object' && parsed.error !== null
+        ? (parsed.error as Record<string, unknown>)
+        : undefined;
+
+    if (nested && typeof nested.code === 'string' && typeof nested.message === 'string') {
+      throw new ApiRequestError({
+        code: nested.code,
+        message: nested.message,
+        status: typeof nested.status === 'number' ? nested.status : res.status,
+        correlationId:
+          typeof nested.correlationId === 'string' ? nested.correlationId : headerCorrelationId,
+        details:
+          typeof nested.details === 'object' && nested.details !== null
+            ? (nested.details as Record<string, unknown>)
+            : undefined,
+      });
+    }
+
+    const legacyMessage =
+      parsed && typeof parsed.message === 'string'
+        ? parsed.message
+        : parsed && typeof parsed.error === 'string'
+          ? parsed.error
+          : `Request failed: ${res.status} ${res.statusText}`;
+
+    throw new ApiRequestError({
+      code: 'REQUEST_FAILED',
+      message: legacyMessage,
+      status: res.status,
+      correlationId: headerCorrelationId,
+    });
   }
 
   return res.json() as Promise<T>;
