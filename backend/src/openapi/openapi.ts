@@ -524,6 +524,129 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/auth/challenge': {
+        post: {
+          summary: 'Issue Stellar Signature Challenge',
+          description: 'Creates a single-use, expiring challenge for session login, account linking, or role change.',
+          tags: ['Auth'],
+          responses: {
+            '201': { description: 'Challenge issued' },
+            '400': { description: 'Invalid Stellar address' },
+          },
+        },
+      },
+      '/auth/verify': {
+        post: {
+          summary: 'Verify Signature and Issue Bearer Session',
+          tags: ['Auth'],
+          responses: {
+            '200': { description: 'Session token and authenticated subject' },
+            '401': { description: 'Invalid, expired, or replayed challenge/signature' },
+          },
+        },
+      },
+      '/auth/link': {
+        post: {
+          summary: 'Link Secondary Stellar Address',
+          description: 'Binds a secondary address to the authenticated primary identity after verifying its signature.',
+          tags: ['Auth'],
+          responses: {
+            '200': { description: 'Account linked' },
+            '401': { description: 'Unauthorized or invalid proof' },
+            '409': { description: 'Target address already linked to another primary' },
+          },
+        },
+      },
+      '/pacts': {
+        post: {
+          summary: 'Create Versioned Pact Draft',
+          tags: ['Pacts'],
+          responses: {
+            '201': { description: 'Draft pact created at version 1' },
+            '401': { description: 'Authentication required' },
+          },
+        },
+        get: {
+          summary: 'List Authorized Pacts',
+          tags: ['Pacts'],
+          responses: {
+            '200': { description: 'Pacts where caller is buyer, seller, or resolver' },
+          },
+        },
+      },
+      '/pacts/{id}': {
+        get: {
+          summary: 'Get Pact by ID',
+          tags: ['Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Pact record' },
+            '403': { description: 'Forbidden for unrelated wallets' },
+          },
+        },
+        patch: {
+          summary: 'Update Draft Pact with Optimistic Version Check',
+          tags: ['Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Updated draft pact' },
+            '409': { description: 'Stale version or pact already frozen' },
+          },
+        },
+      },
+      '/pacts/{id}/invitations': {
+        post: {
+          summary: 'Create High-Entropy Revocable Invitation',
+          tags: ['Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '201': { description: 'Invitation created; raw token returned once' },
+          },
+        },
+      },
+      '/pacts/invitations/{token}/accept': {
+        post: {
+          summary: 'Accept Invitation and Freeze Pact Version',
+          tags: ['Pacts'],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Pact accepted and frozen' },
+            '409': { description: 'Stale version or already accepted' },
+            '410': { description: 'Invitation expired or revoked' },
+          },
+        },
+      },
+      '/reputation/{address}/paid-history': {
+        get: {
+          summary: 'Get Public Paid-History Reputation Summary',
+          tags: ['Reputation'],
+          parameters: [{ name: 'address', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Public paid-history summary (pact-005.v1)' },
+          },
+        },
+      },
+      '/reputation/{address}/paid-history/corrections': {
+        get: {
+          summary: 'List Auditable Paid-History Corrections',
+          tags: ['Reputation'],
+          parameters: [{ name: 'address', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Append-only correction log with provenance and original settlement refs' },
+            '403': { description: 'Forbidden' },
+          },
+        },
+        post: {
+          summary: 'Append Versioned Paid-History Correction',
+          tags: ['Reputation'],
+          parameters: [{ name: 'address', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '201': { description: 'Correction appended and derived facts rebuilt' },
+            '403': { description: 'Reviewer authorization required' },
+            '409': { description: 'Version or idempotency conflict' },
+          },
+        },
+      },
     },
     components: {
       schemas: {

@@ -1,9 +1,12 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import commitmentsRouter from './routes/commitments';
+import commitmentsRouter, { createCommitmentsRouter } from './routes/commitments';
 import exportRouter from './routes/export';
 import { createReputationRouter } from './routes/reputation';
+import { createAuthRouter } from './routes/auth';
+import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
 import { createProofsRouter } from './routes/proofs';
@@ -168,8 +171,20 @@ app.get('/health', (req: Request, res: Response) => {
   });
 });
 
+const sharedAuthService = new AuthService({
+  store: new PostgresAuthStore(pool),
+});
+const sharedPactStore = new PostgresPactStore(pool);
+
 // Mount the routers
-app.use('/commitments', commitmentsRouter);
+app.use('/auth', createAuthRouter(sharedAuthService));
+app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+app.use('/pacts', pactsRouter);
+app.use('/api/pacts', pactsRouter);
+
+app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Export endpoint: GET /commitments/export/:address?format=csv|pdf  (Issue #209)
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
@@ -234,7 +249,9 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
 
 // Pass the optional SorobanClient so the /trust-score endpoint can query
 // the live chain.  The router degrades gracefully when it is undefined.
-const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient);
+const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient, {
+  authService: sharedAuthService,
+});
 app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.
 app.use('/api/reputation', reputationRouterInstance);

@@ -26,6 +26,14 @@ export interface WalletContextType {
   errorCode: WalletErrorCode | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
+  /** Signed backend session bearer token for object-level authorized routes. */
+  authToken: string | null;
+  /** Verified linked Stellar addresses belonging to this primary identity. */
+  linkedAddresses: string[];
+  isAuthenticated: boolean;
+  setAuthSession: (token: string, linkedAddresses?: string[]) => void;
+  clearAuthSession: () => void;
+  getAuthHeaders: () => Record<string, string>;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
   disconnectWallet: () => void;
   clearError: () => void;
@@ -50,6 +58,13 @@ const WALLET_CONTEXT_MODULE_ID =
     : `wallet-${Date.now()}-${Math.random()}`;
 
 const LOCAL_STORAGE_KEY = 'pactum_wallet_state';
+const SESSION_AUTH_KEY = 'pactum_auth_session';
+
+interface PersistedAuthSession {
+  address: string;
+  token: string;
+  linkedAddresses: string[];
+}
 
 interface PersistedWalletState {
   provider: WalletProviderName | null;
@@ -91,6 +106,45 @@ function clearPersistedState(): void {
   }
 }
 
+function loadAuthSession(expectedAddress: string | null): PersistedAuthSession | null {
+  if (!expectedAddress) return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedAuthSession;
+    if (
+      !parsed ||
+      typeof parsed.token !== 'string' ||
+      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase()
+    ) {
+      return null;
+    }
+    return {
+      address: parsed.address,
+      token: parsed.token,
+      linkedAddresses: Array.isArray(parsed.linkedAddresses) ? parsed.linkedAddresses : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistAuthSession(session: PersistedAuthSession): void {
+  try {
+    sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function clearPersistedAuthSession(): void {
+  try {
+    sessionStorage.removeItem(SESSION_AUTH_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [address, setAddress] = useState<string | null>(null);
   const [provider, setProvider] = useState<WalletProviderName | null>(null);
@@ -98,6 +152,45 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<WalletErrorCode | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [linkedAddresses, setLinkedAddresses] = useState<string[]>([]);
+
+  const setAuthSession = useCallback(
+    (token: string, nextLinkedAddresses: string[] = []) => {
+      setAuthToken(token);
+      setLinkedAddresses(nextLinkedAddresses);
+      if (address) {
+        persistAuthSession({ address, token, linkedAddresses: nextLinkedAddresses });
+      }
+    },
+    [address],
+  );
+
+  const clearAuthSession = useCallback(() => {
+    setAuthToken(null);
+    setLinkedAddresses([]);
+    clearPersistedAuthSession();
+  }, []);
+
+  const getAuthHeaders = useCallback((): Record<string, string> => {
+    return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  }, [authToken]);
+
+  useEffect(() => {
+    if (!address) {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+      return;
+    }
+    const existing = loadAuthSession(address);
+    if (existing) {
+      setAuthToken(existing.token);
+      setLinkedAddresses(existing.linkedAddresses);
+    } else {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+    }
+  }, [address]);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -206,6 +299,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setAddress(null);
     setProvider(null);
     clearPersistedState();
+    clearAuthSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
@@ -233,6 +327,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         error,
         errorCode,
         isSocialLogin: provider === 'web3auth',
+        authToken,
+        linkedAddresses,
+        isAuthenticated: Boolean(address && authToken),
+        setAuthSession,
+        clearAuthSession,
+        getAuthHeaders,
         connectWallet,
         disconnectWallet,
         clearError,

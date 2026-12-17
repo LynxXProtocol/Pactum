@@ -4,6 +4,15 @@ import { z, ZodError } from 'zod';
 import { strictLimiter } from '../middleware/rateLimiter';
 import pool from '../db/timescale';
 import { logger } from '../logger/logger';
+import {
+  AuthService,
+  PostgresAuthStore,
+  assertPactAccess,
+  getSubjectAddresses,
+  handleAuthError,
+  requireAuth,
+  subjectControlsAddress,
+} from '../auth';
 
 // ── Encrypted Payload Schema ──────────────────────────────────────────────────
 // Validates the body of POST /commitments/encrypted.
@@ -23,7 +32,13 @@ const encryptedPayloadSchema = z.object({
 
 type EncryptedPayloadInput = z.infer<typeof encryptedPayloadSchema>;
 
-const router = Router();
+const defaultAuthService = new AuthService({
+  store: new PostgresAuthStore(pool),
+});
+
+export function createCommitmentsRouter(authService: AuthService = defaultAuthService): Router {
+  const router = Router();
+  const authenticate = requireAuth(authService);
 
 export const commitmentQuerySchema = z.object({
   cursor: z.string().optional(),
@@ -140,9 +155,18 @@ const validateCommitment = (req: Request, res: Response, next: NextFunction): vo
 router.post(
   '/',
   strictLimiter,
+  authenticate,
   validateCommitment,
   async (req: Request, res: Response): Promise<void> => {
     const { issuer, counterparty, due_at } = req.body;
+
+    if (!subjectControlsAddress(req.auth, issuer)) {
+      res.status(403).json({
+        error: 'FORBIDDEN',
+        message: 'Authenticated wallet does not control the commitment issuer address.',
+      });
+      return;
+    }
 
     // Use a timestamp-based ID to avoid collisions with the on-chain Soroban counter (1, 2, 3...)
     // and so it parses as a Number in GET /commitments.
@@ -175,7 +199,7 @@ router.post(
 
 // GET /commitments/:id - Fetch a single commitment by its on-chain id.
 // Mounted after /export above so that path segment is never captured here.
-router.get('/:id', async (req: Request, res: Response): Promise<void> => {
+router.get('/:id', authenticate, async (req: Request, res: Response): Promise<void> => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id < 0) {
     res.status(400).json({ error: 'Bad Request', message: 'id must be a non-negative integer' });
@@ -209,18 +233,25 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
+    const row = result.rows[0];
+    assertPactAccess(req.auth, {
+      issuer: row.partyA,
+      counterparty: row.partyB,
+    });
+
     // Apply the same commitment_outcomes -> Commitment shape transform GET / uses (see
     // toApiCommitment's doc comment) -- without it, `issuer`/`counterparty`/`due_at` come back
     // undefined and the frontend's lookup page throws rendering it.
-    res.status(200).json(toApiCommitment(result.rows[0]));
+    res.status(200).json(toApiCommitment(row));
   } catch (error) {
+    if (handleAuthError(res, error)) return;
     logger.error('Failed to fetch commitment by id', error, { id });
     res.status(500).json({ error: 'Internal Server Error' });
   }
 });
 
 // GET /commitments - High-Performance Keyset Cursor Pagination & Dynamic Filtering (Pactum #124)
-router.get('/', async (req: Request, res: Response) => {
+router.get('/', authenticate, async (req: Request, res: Response) => {
   const parseResult = commitmentQuerySchema.safeParse(req.query);
   if (!parseResult.success) {
     res.status(400).json({
@@ -244,8 +275,12 @@ router.get('/', async (req: Request, res: Response) => {
     }
   }
 
+  const actorAddresses = getSubjectAddresses(req.auth!);
   const conditions: string[] = ['1=1'];
   const params: unknown[] = [];
+
+  params.push(actorAddresses);
+  conditions.push(`(party_a = ANY($${params.length}) OR party_b = ANY($${params.length}))`);
 
   if (issuer) {
     params.push(issuer);
@@ -336,7 +371,11 @@ router.get('/', async (req: Request, res: Response) => {
 // ── POST /commitments/encrypted ─────────────────────────────────────────────
 // Stores the AES-GCM encrypted terms blob for a commitment.
 // The backend never receives nor stores plaintext — only the opaque ciphertext.
-router.post('/encrypted', strictLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post(
+  '/encrypted',
+  strictLimiter,
+  authenticate,
+  async (req: Request, res: Response): Promise<void> => {
   const parseResult = encryptedPayloadSchema.safeParse(req.body);
   if (!parseResult.success) {
     res.status(400).json({
@@ -348,6 +387,14 @@ router.post('/encrypted', strictLimiter, async (req: Request, res: Response): Pr
 
   const { commitmentId, issuer, counterparty, ciphertext }: EncryptedPayloadInput =
     parseResult.data;
+
+  if (!subjectControlsAddress(req.auth, issuer)) {
+    res.status(403).json({
+      error: 'FORBIDDEN',
+      message: 'Authenticated wallet does not control the encrypted payload issuer address.',
+    });
+    return;
+  }
 
   // Sanity: issuer and counterparty must differ
   if (issuer.trim().toUpperCase() === counterparty.trim().toUpperCase()) {
@@ -384,7 +431,7 @@ router.post('/encrypted', strictLimiter, async (req: Request, res: Response): Pr
 // ── GET /commitments/:id/encrypted ───────────────────────────────────────────
 // Returns the ciphertext blob for the given commitment ID.
 // Decryption happens entirely in the browser — the server returns only ciphertext.
-router.get('/:id/encrypted', async (req: Request, res: Response): Promise<void> => {
+router.get('/:id/encrypted', authenticate, async (req: Request, res: Response): Promise<void> => {
   const id = String(req.params.id ?? '');
 
   if (!id || id.trim().length === 0) {
@@ -410,8 +457,10 @@ router.get('/:id/encrypted', async (req: Request, res: Response): Promise<void> 
     }
 
     const { ciphertext, issuer, counterparty, created_at } = result.rows[0];
+    assertPactAccess(req.auth, { issuer, counterparty });
     res.status(200).json({ ciphertext, issuer, counterparty, createdAt: created_at });
   } catch (error) {
+    if (handleAuthError(res, error)) return;
     logger.error('Failed to fetch encrypted payload', error, { commitmentId: id });
     res.status(503).json({
       error: 'Service Unavailable',
@@ -420,4 +469,7 @@ router.get('/:id/encrypted', async (req: Request, res: Response): Promise<void> 
   }
 });
 
-export default router;
+  return router;
+}
+
+export default createCommitmentsRouter();
