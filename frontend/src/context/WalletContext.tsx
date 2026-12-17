@@ -29,6 +29,7 @@ import type {
   AuthorityChangeEvent,
   RecoveryReadiness,
 } from '@pactum/wallet';
+import {
   getWalletCapabilities,
   type WalletCapabilities,
 } from '../lib/wallet-adapters/capability-adapter';

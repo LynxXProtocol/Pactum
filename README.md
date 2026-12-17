@@ -80,6 +80,8 @@ review window enforced by the timelock. See
 
 See [`docs/module-federation.md`](./docs/module-federation.md) for how the frontend's host/remote micro-frontend split works.
 
+See [`docs/pacts-demo-mode.md`](./docs/pacts-demo-mode.md) for the non-financial Payment Pacts demo mode and its buyer/seller walkthrough links.
+
 See [`docs/architecture.md`](./docs/architecture.md) for the full breakdown.
 
 See [`docs/payment-pacts/`](./docs/payment-pacts/README.md) for the frozen Payment Pacts public API compatibility policy: versioning rules, legacy read support, deprecation notices, exact endpoints, and status/error mapping examples.
