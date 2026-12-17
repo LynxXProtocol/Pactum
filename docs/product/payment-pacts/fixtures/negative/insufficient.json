@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-negative-insufficient-evidence",
+  "walkthroughs": [
+    {
+      "id": "w-201",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 100, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Insufficient sample fixture: third consented walkthrough."
+    },
+    {
+      "id": "w-202",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 200, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Insufficient sample fixture: second consented walkthrough."
+    },
+    {
+      "id": "w-203",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 300, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Insufficient sample fixture: first consented walkthrough."
+    }
+  ]
+}

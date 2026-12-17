@@ -303,19 +303,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot

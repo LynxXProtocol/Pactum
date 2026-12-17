@@ -294,6 +294,40 @@ html {
   color: transparent;
 }
 
+/* ── Simulated demo links ── */
+.lp-demo-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 12px;
+  margin-top: 18px;
+  font-size: 13px;
+}
+
+.lp-demo-label {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.lp-demo-link {
+  color: #1d1d1f;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+
+.lp-demo-link:hover {
+  background: rgba(29, 29, 31, 0.06);
+}
+
+.lp-demo-link:focus-visible {
+  outline: 2px solid #1d1d1f;
+  outline-offset: 2px;
+}
+
 /* ── Footer ── */
 .lp-footer {
   text-align: center;

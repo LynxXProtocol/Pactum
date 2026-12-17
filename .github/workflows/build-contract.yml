@@ -7,14 +7,14 @@ on:
 jobs:
   build-wasm:
     name: Build Soroban Wasm Artifact
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: wasm32-unknown-unknown
 
@@ -31,7 +31,7 @@ jobs:
 
       - name: Build optimized Soroban Wasm contract
         working-directory: contracts
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: cargo build --target wasm32-unknown-unknown --release --locked
 
       - name: Upload Wasm contract artifact
         uses: actions/upload-artifact@v4
