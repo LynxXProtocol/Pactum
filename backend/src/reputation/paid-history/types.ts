@@ -69,9 +69,9 @@ export interface PaidPactEvidence {
  * `subject` is the party whose completion history is evaluated. `counterparty` is the
  * other party. Amounts are integer minor units so no floating point is involved.
  *
- * The input contract is a documented fixture boundary while PACT-002 is incomplete:
- * the upstream projector must supply one final record per pact. Subjective fields such
- * as ratings, reviews, or quality claims are not part of this type and are ignored.
+ * The input contract remains a documented fixture boundary until PACT-117 wires the
+ * settlement projector to supply one final record per pact. Subjective fields such as
+ * ratings, reviews, or quality claims are not part of this type and are ignored.
  */
 export interface PaidPactRecord {
   pactId: string;

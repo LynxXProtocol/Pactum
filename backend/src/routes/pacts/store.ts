@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
 import { Pool } from 'pg';
+import {
+  evaluatePactAction,
+  type PactMoneyRuleContext,
+  type PactRuleActor,
+} from '@pactum/domain';
 import { PactRole, normalizeStellarAddress } from '../../auth';
 import {
   CreateInvitationResult,
@@ -108,6 +113,7 @@ export interface PactStore {
     pactId: string;
     targetRole: PactRole;
     newAddress: string;
+    actorAddresses: readonly string[];
     nowMs?: number;
   }): Promise<PactRecord>;
 }
@@ -116,6 +122,57 @@ function hasAnyAddress(target: string | null | undefined, actorAddresses: readon
   if (!target) return false;
   const norm = normalizeStellarAddress(target);
   return actorAddresses.some((addr) => normalizeStellarAddress(addr) === norm);
+}
+
+function ruleContext(
+  status: PactStatus,
+  targetRole?: PactRole,
+  resolverConfigured?: boolean,
+): PactMoneyRuleContext {
+  const agreementState: PactMoneyRuleContext['agreementState'] =
+    status === 'draft' ? 'draft' : status === 'cancelled' ? 'cancelled' : 'accepted';
+  const lifecycle: PactMoneyRuleContext['lifecycle'] =
+    status === 'frozen' ? 'frozen' : status === 'cancelled' ? 'closed' : 'active';
+  return {
+    agreementState,
+    fundingState: status === 'draft' ? 'draft' as const : 'awaiting_funding' as const,
+    lifecycle,
+    workState: 'no_delivery' as const,
+    targetRole,
+    resolverConfigured,
+  };
+}
+
+function roleChangeActor(
+  pact: PactRecord,
+  targetRole: PactRole,
+  actorAddresses: readonly string[],
+): PactRuleActor {
+  const currentHolder =
+    targetRole === 'seller' ? pact.seller : targetRole === 'buyer' ? pact.buyer : pact.resolver;
+  if (currentHolder && hasAnyAddress(currentHolder, actorAddresses)) return targetRole;
+  if (targetRole === 'resolver' && !pact.resolver) {
+    if (hasAnyAddress(pact.seller, actorAddresses)) return 'seller';
+    if (hasAnyAddress(pact.buyer, actorAddresses)) return 'buyer';
+  }
+  return 'outsider';
+}
+
+export function assertRoleChangeAllowed(
+  pact: PactRecord,
+  targetRole: PactRole,
+  actorAddresses: readonly string[],
+): void {
+  const decision = evaluatePactAction(
+    'change_parties',
+    roleChangeActor(pact, targetRole, actorAddresses),
+    ruleContext(pact.status, targetRole, pact.resolver !== null),
+  );
+  if (decision.allowed) return;
+  if (decision.reason === 'ACTOR_NOT_AUTHORIZED') {
+    throw new PactForbiddenError('ROLE_CHANGE_FORBIDDEN', 'Only an authorized pact participant may change this role');
+  }
+  throw new PactConflictError('PACT_FROZEN', 'Accepted pact parties and resolver cannot be changed');
 }
 
 export class InMemoryPactStore implements PactStore {
@@ -208,7 +265,7 @@ export class InMemoryPactStore implements PactStore {
       throw new PactForbiddenError('SELLER_ONLY', 'Only the pact seller may edit draft terms');
     }
 
-    if (pact.status !== 'draft') {
+    if (!evaluatePactAction('edit_terms', 'seller', ruleContext(pact.status)).allowed) {
       throw new PactConflictError(
         'PACT_FROZEN',
         'Accepted or frozen pacts cannot be edited',
@@ -465,8 +522,11 @@ export class InMemoryPactStore implements PactStore {
     if (hasAnyAddress(pact.seller, input.actorAddresses) || buyer === pact.seller) {
       throw new PactValidationError('SELF_ACCEPTANCE', 'Seller cannot accept their own pact');
     }
+    if (pact.resolver && buyer === pact.resolver) {
+      throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
+    }
 
-    if (pact.status !== 'draft') {
+    if (!evaluatePactAction('accept_terms', 'buyer', ruleContext(pact.status)).allowed) {
       throw new PactConflictError(
         'PACT_FROZEN',
         'Pact has already been accepted or frozen',
@@ -508,10 +568,13 @@ export class InMemoryPactStore implements PactStore {
     pactId: string;
     targetRole: PactRole;
     newAddress: string;
+    actorAddresses: readonly string[];
     nowMs?: number;
   }): Promise<PactRecord> {
     const pact = this.pacts.get(input.pactId);
     if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+
+    assertRoleChangeAllowed(pact, input.targetRole, input.actorAddresses);
 
     const normalized = normalizeStellarAddress(input.newAddress);
     const updated: PactRecord = {
@@ -900,8 +963,11 @@ export class PostgresPactStore implements PactStore {
       if (hasAnyAddress(pact.seller, input.actorAddresses) || buyer === pact.seller) {
         throw new PactValidationError('SELF_ACCEPTANCE', 'Seller cannot accept their own pact');
       }
-      if (pact.status !== 'draft') {
+      if (!evaluatePactAction('accept_terms', 'buyer', ruleContext(pact.status)).allowed) {
         throw new PactConflictError('PACT_FROZEN', 'Pact has already been accepted or frozen');
+      }
+      if (pact.resolver && buyer === pact.resolver) {
+        throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
       }
       if (
         Number(inv.version) !== Number(pact.current_version) ||
@@ -956,10 +1022,13 @@ export class PostgresPactStore implements PactStore {
     pactId: string;
     targetRole: PactRole;
     newAddress: string;
+    actorAddresses: readonly string[];
     nowMs?: number;
   }): Promise<PactRecord> {
     const pact = await this.getPact(input.pactId);
     if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+
+    assertRoleChangeAllowed(pact, input.targetRole, input.actorAddresses);
 
     const normalized = normalizeStellarAddress(input.newAddress);
     const nextSeller = input.targetRole === 'seller' ? normalized : pact.seller;
@@ -976,10 +1045,14 @@ export class PostgresPactStore implements PactStore {
     const res = await this.pool.query(
       `UPDATE pacts
        SET seller = $2, buyer = $3, resolver = $4, updated_at = $5
-       WHERE id = $1
+       WHERE id = $1 AND status = 'draft'
        RETURNING *`,
       [input.pactId, nextSeller, nextBuyer, nextResolver, new Date(input.nowMs ?? Date.now()).toISOString()],
     );
-    return this.mapPactRow(res.rows[0]);
+    if (res.rows[0]) return this.mapPactRow(res.rows[0]);
+
+    const latest = await this.getPact(input.pactId);
+    if (!latest) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    throw new PactConflictError('PACT_FROZEN', 'Accepted pact parties and resolver cannot be changed');
   }
 }

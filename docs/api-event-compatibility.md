@@ -45,11 +45,12 @@ production data, or unrelated protocol/CI/infrastructure changes.
 
 ### Dependency assumptions
 
-- **PACT-002 (pact lifecycle and authorization matrix)** is not complete in
-  this tree. The contract therefore defines an agreed lifecycle vocabulary and
-  mappings over the existing registry `CommitmentStatus`, backend
-  `commitment_outcomes` statuses and settlement states. It does not decide
-  transitions or authorization.
+- **PACT-002 (pact lifecycle and authorization matrix)** is defined as
+  `pact-002.v1` in `packages/domain` and
+  [`lifecycle-and-money-rules.md`](payment-pacts/lifecycle-and-money-rules.md).
+  This PACT-009 contract continues to define the DTO vocabulary and mappings
+  over registry `CommitmentStatus`, backend `commitment_outcomes` statuses and
+  settlement states; it does not duplicate transition or authorization rules.
 - **PACT-005 (paid-history semantics)** is represented by `pact-005.v1` in
   `backend/src/reputation/paid-history`. Those types are unchanged and are not
   mixed into pact DTOs.

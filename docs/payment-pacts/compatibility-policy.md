@@ -37,6 +37,7 @@ The frozen baseline is the behavior observed in this tree on 2026-12-17:
 | --- | --- | --- | --- |
 | HTTP API major | `v1` | Path prefix `/api/v1/...`; `apiVersion` in the versioned DTO fixture | Only for a breaking HTTP change. A breaking change is served beside the old version for at least 180 days. |
 | Policy version | `payment-pacts.api.v1`; paid history `pact-005.v1`; settlement policies `policyId@version` | `policyVersion` in paid-history summaries and the versioned DTO; `acceptedPolicyVersion` on a pact | Any semantic rule change. The old version keeps its meaning and implementation. |
+| Lifecycle/action contract | `pact-002.v1` | Shared domain rule model and Payment Pact lifecycle documentation | Changes to action authorization or money outcomes require a new lifecycle contract version. |
 | Package version | `@pactum/sdk@0.1.0`, `@pactum/settlement@0.1.0` | npm package version | Semver: additive minor/patch, breaking major. The 0.x packages still follow this policy. |
 
 A settlement policy is pinned by `policyId` **and** `version`. Raising a policy to
@@ -67,6 +68,14 @@ deprecation window.
 Only the proofs routes currently have a `/api/v1` path:
 `/api/v1/proofs/...`. The unversioned `/proofs/...` and `/api/proofs/...` paths are
 legacy aliases of the same handlers.
+
+PACT-002 publishes lifecycle and authorization rules as `pact-002.v1`, separate
+from the frozen `pact-009.v1` DTO and legacy commitment contract. Under this
+rule version, role changes are draft-only: an accepted pact's buyer, seller,
+and resolver cannot be replaced. The pacts endpoint reports the established
+`PACT_FROZEN` conflict. A dispute also requires a distinct designated resolver
+before it can freeze funds; ordinary delivery/release and mutual cancellation
+remain available without one.
 
 ### 2.3 DTO, amount, ID and event rules
 

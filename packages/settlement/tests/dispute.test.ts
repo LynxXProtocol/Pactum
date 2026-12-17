@@ -82,15 +82,9 @@ function setup() {
       pactId === pact.pactId
         ? {
             pactId: pact.pactId,
-            network: pact.network,
-            asset: pact.asset,
-            amount: pact.amount,
-            buyer: pact.buyer,
-            seller: pact.seller,
-            termsDigest: pact.termsDigest,
-            acceptedPolicyId: pact.acceptedPolicyId,
-            acceptedPolicyVersion: pact.acceptedPolicyVersion,
-            acceptedAt: FIXTURE_NOW - 100,
+            digest: pact.termsDigest,
+            buyerAccepted: true,
+            sellerAccepted: true,
           }
         : undefined,
   };
@@ -208,14 +202,41 @@ describe('DisputeFreezeCoordinator (#486)', () => {
     expect(replay.duplicate).toBe(true);
   });
 
+  it('refuses to freeze funded money when no independent resolver is configured', async () => {
+    const { pact } = setup();
+    const noResolver = { ...pact, resolverAddress: undefined };
+    const pacts = new FixturePactReader([noResolver]);
+    const coordinator = new DisputeFreezeCoordinator({
+      pacts,
+      policies: new FixturePolicyReader([DEFAULT_POLICY]),
+      clock: new FixedClock(FIXTURE_NOW),
+      provider: {
+        async openDispute() {
+          throw new Error('must not call provider without a resolver');
+        },
+      },
+    });
+
+    await expect(
+      coordinator.openDispute({
+        pactId: noResolver.pactId,
+        caller: FIXTURE_BUYER,
+        reasonDigest: REASON_DIGEST,
+        idempotencyKey: 'dispute-no-resolver',
+      }),
+    ).rejects.toMatchObject({ code: 'RESOLVER_ROLE_REQUIRED' });
+    expect(coordinator.getDisputeRecord(pact.pactId)).toBeNull();
+  });
+
   it('freezes releases and invalidates prior approvals even if an old UI still offers approval', async () => {
     const { pact, delivery, disputes, authorizer } = setup();
 
     const submitted = delivery.submitDelivery({
       pactId: pact.pactId,
       actor: FIXTURE_SELLER,
-      contentDigest: digestPayload('deliverable-v1'),
-      evidenceDigest: digestPayload('evidence-v1'),
+      expectedRevision: 1,
+      content: 'deliverable-v1',
+      evidence: 'evidence-v1',
       idempotencyKey: 'deliv-1',
     });
 
@@ -281,7 +302,10 @@ describe('DisputeFreezeCoordinator (#486)', () => {
     const pacts = new FixturePactReader();
     const policies = new FixturePolicyReader([DEFAULT_POLICY]);
     const clock = new FixedClock(FIXTURE_NOW);
-    const pact = makePact({ lifecycle: 'active', fundingState: 'funded' });
+    const pact = {
+      ...makePact({ lifecycle: 'active', fundingState: 'funded' }),
+      resolverAddress: FIXTURE_ARBITRATOR,
+    };
     pacts.put(pact);
 
     const disputes = new DisputeFreezeCoordinator({

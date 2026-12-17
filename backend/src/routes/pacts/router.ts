@@ -8,7 +8,7 @@ import {
   handleAuthError,
   requireAuth,
 } from '../../auth';
-import { PactStore } from './store';
+import { assertRoleChangeAllowed, PactStore } from './store';
 import { PactError, PactTerms } from './types';
 
 const pactTermsSchema = z.object({
@@ -280,6 +280,9 @@ export function createPactsRouter(store: PactStore, authService: AuthService): R
         return;
       }
 
+      const actorAddresses = getSubjectAddresses(req.auth!);
+      assertRoleChangeAllowed(pact, parsed.data.targetRole, actorAddresses);
+
       const verified = await authService.authorizeRoleChange(
         req.auth!,
         {
@@ -300,6 +303,7 @@ export function createPactsRouter(store: PactStore, authService: AuthService): R
         pactId: pact.id,
         targetRole: parsed.data.targetRole,
         newAddress: verified.newAddress,
+        actorAddresses,
       });
 
       res.status(200).json({ pact: updated, verifiedBy: verified.verifiedBy });

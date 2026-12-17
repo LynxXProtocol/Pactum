@@ -1556,10 +1556,7 @@ export class ReleaseAuthorizer {
     const all = this.store.listAuthorizations(pactId);
     const active = [...all].reverse().find((entry) => entry.status === 'authorized') ?? null;
     const completedReceipt = this.store.getCompletedReceiptByPact(pactId) ?? null;
-    const reservation = this.store.getReservation(pactId);
-    const hasActiveReservation =
-      reservation !== undefined &&
-      (reservation.status === 'reserved' || reservation.status === 'pending_submission');
+    const hasActiveReservation = this.store.hasActiveReservationForPact(pactId);
     return Object.freeze({
       pactId,
       activeAuthorization: active,

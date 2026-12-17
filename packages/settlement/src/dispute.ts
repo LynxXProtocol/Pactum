@@ -277,6 +277,18 @@ export class DisputeFreezeCoordinator implements DisputeStateReader {
       });
     }
 
+    if (
+      !pact.resolverAddress ||
+      pact.resolverAddress === pact.buyer ||
+      pact.resolverAddress === pact.seller
+    ) {
+      fail(
+        'RESOLVER_ROLE_REQUIRED',
+        `Pact ${pact.pactId} needs an independent designated resolver before a dispute can freeze its funds.`,
+        { pactId: pact.pactId },
+      );
+    }
+
     const disputedRevision =
       input.disputedRevision ?? this.delivery?.latestRevision(pact.pactId)?.revision ?? null;
 

@@ -449,6 +449,26 @@ describe('StrKey & testnet artifact validation', () => {
 });
 
 describe('PACT-035 happy path & end-to-end PACT-032 + PACT-034 integration', () => {
+  it('reports whether a release reservation is active for a pact', () => {
+    const h = makeHarness();
+    const reservation = {
+      pactId: h.pact.pactId,
+      idempotencyKey: 'release-in-flight',
+      authorizationId: 'authorization-fixture',
+      requestFingerprint: 'fingerprint-fixture',
+      amount: h.pact.amount,
+      status: 'pending_submission' as const,
+      sequence: null,
+      transactionHash: null,
+      createdAt: FIXTURE_NOW,
+      updatedAt: FIXTURE_NOW,
+    };
+
+    expect(h.authorizer.getReleaseState(h.pact.pactId).hasActiveReservation).toBe(false);
+    expect(h.store.reserveExecution(reservation)).toBe(true);
+    expect(h.authorizer.getReleaseState(h.pact.pactId).hasActiveReservation).toBe(true);
+  });
+
   it('funds via ExactAmountFunding, records delivery via DeliveryLedger, binds approval, and executes release with fund conservation', async () => {
     const clock = new FixedClock(FIXTURE_NOW);
     const awaitingPact = makePact({ fundingState: 'awaiting_funding' });
