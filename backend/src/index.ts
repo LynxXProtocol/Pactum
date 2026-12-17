@@ -24,6 +24,9 @@ import { createOpenApiRouter } from './openapi/openapi';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
+import { correlationIdMiddleware } from './middleware/correlationId';
+import { createSupportRouter } from './payments/supportRoutes';
+import { SupportLookupService } from './payments/supportLookup';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
 import { createPaymentsRouter } from './routes/payments';
@@ -76,6 +79,9 @@ if (
 }
 
 const app = express();
+// Correlation IDs are attached before any middleware that can short-circuit a
+// request (rate limiting, security headers) so every response carries one.
+app.use(correlationIdMiddleware);
 const port = process.env.PORT || 3000;
 const metricsPort = process.env.METRICS_PORT || 9090;
 
@@ -286,6 +292,19 @@ const proofsRouter = createProofsRouter(relayerService);
 app.use('/proofs', proofsRouter);
 app.use('/api/proofs', proofsRouter);
 app.use('/api/v1/proofs', proofsRouter);
+
+// ── Correlation-aware support lookup (PACT-027 / #374) ───────────────────────
+// Public lookup returns a safe status view only. Diagnostics require the
+// operator token and fail closed when it is not configured.
+const supportLookupService = new SupportLookupService({
+  onEvent: (event) => logger.info('Support reference event', { ...event }),
+});
+app.use(
+  '/api/v1/support',
+  createSupportRouter(supportLookupService, {
+    token: process.env.SUPPORT_OPERATOR_TOKEN,
+  }),
+);
 
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);

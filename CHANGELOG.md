@@ -7,11 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
-- Payment Pacts public API compatibility policy (`payment-pacts.api.v1`, #367):
-  frozen versioning rules, legacy read support, 180-day deprecation notices, exact
-  endpoint list, status/error mapping examples, and deterministic fixtures under
-  `docs/payment-pacts/`, checked against `SettlementError` by
-  `packages/settlement/tests/compatibility-policy.test.ts`.
+- Correlation-aware support lookup for Payment Pacts (#374): opaque
+  `sup_<32 hex>` support references link an unsigned intent to its canonical
+  transaction status, public lookup returns safe status fields only, and
+  operator diagnostics require `SUPPORT_OPERATOR_TOKEN` (fail-closed when
+  unset). See `docs/payment-pacts/support-lookup.md`.
 - PACT-005 verifiable completion and paid-history reputation policy (`pact-005.v1`):
   versioned paid/late/split-resolved/refunded/disputed/cancelled/legacy categories,
   minimum history and repeated-counterparty eligibility rules, self-dealing exclusion,

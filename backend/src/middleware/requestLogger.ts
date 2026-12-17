@@ -23,6 +23,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
       durationMs,
       clientIp,
       userAgent: req.get('user-agent') || 'unknown',
+      correlationId: getCorrelationId(req) || 'unknown',
     };
 
     if (statusCode >= 500) {
