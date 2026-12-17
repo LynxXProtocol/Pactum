@@ -35,6 +35,28 @@ export interface WalletConnectionResult {
 }
 
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
+export {
+  MAX_OPERATIONS_PER_TX,
+  MAX_SCVAL_DEPTH,
+  MAX_SCVAL_ITEMS,
+  MAX_XDR_BASE64_LENGTH,
+  TransactionExplanationError,
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type ExpectedTransactionIntent,
+  type ExplainTransactionOptions,
+  type ExplainedAssetAmount,
+  type ExplainedFeeBump,
+  type ExplainedOperation,
+  type ExplainedPaymentOperation,
+  type ExplainedSorobanCall,
+  type ExplainedUnsupportedOperation,
+  type KnownAssetInfo,
+  type SignerRole,
+  type SignerRoleEntry,
+  type TransactionExplanation,
+  type TransactionExplanationErrorCode,
+} from './wallet-adapters/transaction-explanation';
 
 export function isFreighterInstalled(): boolean {
   return Boolean(

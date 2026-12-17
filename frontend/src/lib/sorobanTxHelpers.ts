@@ -2,6 +2,11 @@ import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import type { WalletProvider } from './wallet';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type TransactionExplanation,
+} from './wallet-adapters/transaction-explanation';
+import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
   resolveSorobanRpcUrls,
@@ -28,6 +33,7 @@ export async function submitGenericSorobanTx({
   signerAddress,
   walletProvider = 'freighter',
   onStatusUpdate,
+  onExplain,
   rpcUrls,
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
@@ -38,6 +44,8 @@ export async function submitGenericSorobanTx({
   signerAddress: string;
   walletProvider?: WalletProvider;
   onStatusUpdate?: (msg: string) => void;
+  /** Optional callback receiving the bounded, hash-bound explanation before signing. */
+  onExplain?: (explanation: TransactionExplanation) => void;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -80,6 +88,21 @@ export async function submitGenericSorobanTx({
     );
   }
   const unsignedXdr = preparedTx.toXDR();
+
+  // Fail closed: decode and verify canonical transaction intent before any wallet signs.
+  const explanation = explainTransactionEnvelope(unsignedXdr, {
+    networkPassphrase,
+    signerAddress,
+    expectedContractIds: [contractId],
+  });
+  assertExplanationMatchesIntent(explanation, {
+    txHash: explanation.txHash,
+    networkPassphrase,
+    contractId,
+    functionName: methodName,
+    signerAddress,
+  });
+  onExplain?.(explanation);
 
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
