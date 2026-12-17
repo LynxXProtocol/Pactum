@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { encodeCursor, decodeCursor, commitmentQuerySchema, toApiCommitment } from './commitments';
+import {
+  PACT_CONTRACT_VERSION,
+  pactCursorPageV1Schema,
+  pactDtoV1Schema,
+} from '../schemas/commitment';
 
 describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
   it('should encode and decode keyset cursor tokens correctly', () => {
@@ -96,5 +101,88 @@ describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
       createdAt: '2026-08-23T12:57:57.608Z',
     });
     assert.equal(disputed.status, 'Disputed');
+  });
+
+  it('accepts versioned v1 cursors and still decodes legacy cursor tokens', () => {
+    const cursor = { time: '2026-12-15T00:00:00.000Z', id: '42' };
+    const token = encodeCursor(cursor);
+    const payload = JSON.parse(Buffer.from(token, 'base64url').toString('utf8'));
+    assert.equal(payload.v, 1);
+    assert.deepEqual(decodeCursor(token), cursor);
+
+    const legacy = Buffer.from(
+      JSON.stringify({ time: '2026-12-15T00:00:00.000Z', id: 'comm_987654321' }),
+    ).toString('base64url');
+    assert.deepEqual(decodeCursor(legacy), {
+      time: '2026-12-15T00:00:00.000Z',
+      id: 'comm_987654321',
+    });
+
+    const future = Buffer.from(
+      JSON.stringify({ v: 2, time: '2026-12-15T00:00:00.000Z', id: '42' }),
+    ).toString('base64url');
+    assert.equal(decodeCursor(future), null);
+  });
+});
+
+describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
+  const issuer = `G${'A'.repeat(55)}`;
+  const counterparty = `G${'B'.repeat(55)}`;
+
+  const dto = {
+    contract_version: PACT_CONTRACT_VERSION,
+    id: '9007199254740993',
+    issuer,
+    counterparty,
+    terms_hash: 'sha256:fixture',
+    due_at: '1797446400',
+    status: 'fulfilled',
+    outcome: 'fulfilled',
+    created_at: '1797000000',
+    attested_at: '1797440000',
+    encrypted: false,
+    amount_minor: '25000000',
+    asset: 'XLM',
+  };
+
+  it('validates string-valued IDs, timestamps and amounts', () => {
+    assert.equal(pactDtoV1Schema.safeParse(dto).success, true);
+
+    const unsafeNumberId = { ...dto, id: 9007199254740993 };
+    const floatAmount = { ...dto, amount_minor: '1.5' };
+    const leadingZeroAmount = { ...dto, amount_minor: '025000000' };
+    const overflowAmount = { ...dto, amount_minor: '170141183460469231731687303715884105728' };
+    const legacyStatus = { ...dto, status: 'Fulfilled' };
+
+    for (const candidate of [
+      unsafeNumberId,
+      floatAmount,
+      leadingZeroAmount,
+      overflowAmount,
+      legacyStatus,
+    ]) {
+      assert.equal(pactDtoV1Schema.safeParse(candidate).success, false);
+    }
+  });
+
+  it('validates the versioned cursor response envelope', () => {
+    const page = {
+      contract_version: PACT_CONTRACT_VERSION,
+      api_version: 'v1',
+      items: [dto],
+      next_cursor: encodeCursor({ time: '2026-12-15T00:00:00.000Z', id: '9007199254740993' }),
+      limit: 1,
+      has_more: true,
+      filter: { status: 'fulfilled' },
+    };
+    assert.equal(pactCursorPageV1Schema.safeParse(page).success, true);
+    assert.equal(
+      pactCursorPageV1Schema.safeParse({ ...page, has_more: true, next_cursor: null }).success,
+      false,
+    );
+    assert.equal(
+      pactCursorPageV1Schema.safeParse({ ...page, has_more: false }).success,
+      false,
+    );
   });
 });

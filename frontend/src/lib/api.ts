@@ -1,5 +1,115 @@
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
 
+// ── Versioned pact contract v1 (PACT-009) ───────────────────────────────────
+// Additive only: the legacy `Commitment` types and functions below remain
+// unchanged for existing callers. New code consumes `PactDtoV1`, where IDs,
+// timestamps and amounts are canonical decimal strings so u64/i128 values
+// never lose precision. Keep in sync with packages/domain/src/dto.ts.
+
+export const PACT_CONTRACT_VERSION = 'pact-009.v1' as const;
+export const PACT_API_VERSION = 'v1' as const;
+
+export type PactLifecycleState =
+  | 'pending'
+  | 'active'
+  | 'fulfilled'
+  | 'late'
+  | 'breached'
+  | 'disputed'
+  | 'refunded'
+  | 'cancelled';
+
+export type PactOutcome = 'fulfilled' | 'late' | 'breached';
+
+export interface PactDtoV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  id: string;
+  issuer: string;
+  counterparty: string;
+  terms_hash: string;
+  due_at: string;
+  status: PactLifecycleState;
+  outcome: PactOutcome | null;
+  created_at: string | null;
+  attested_at: string | null;
+  encrypted: boolean;
+  amount_minor: string | null;
+  asset: string | null;
+}
+
+export interface PactListResponseV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  api_version: typeof PACT_API_VERSION;
+  items: PactDtoV1[];
+  next_cursor: string | null;
+  limit: number;
+  has_more: boolean;
+  filter: Record<string, string>;
+}
+
+export interface PactErrorEnvelopeV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  api_version: typeof PACT_API_VERSION;
+  error: {
+    code: string;
+    message: string;
+    status: number;
+    retryable: boolean;
+    details: Record<string, string | number | boolean | null>;
+    request_id?: string;
+  };
+}
+
+const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> = {
+  Pending: 'pending',
+  Fulfilled: 'fulfilled',
+  Late: 'late',
+  Breached: 'breached',
+  Disputed: 'disputed',
+};
+
+/**
+ * Converts a legacy numeric `Commitment` into the versioned `pact-009.v1` DTO.
+ * Fails closed when the id or timestamp is not a safe non-negative integer.
+ */
+export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
+  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
+    throw new Error('Commitment id cannot be represented exactly as a string id');
+  }
+  if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
+    throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
+  }
+  const createdAt =
+    commitment.created_at === undefined ? null : String(commitment.created_at);
+  return {
+    contract_version: PACT_CONTRACT_VERSION,
+    id: String(commitment.id),
+    issuer: commitment.issuer,
+    counterparty: commitment.counterparty,
+    terms_hash: commitment.terms_hash,
+    due_at: String(commitment.due_at),
+    status: LIFECYCLE_BY_LEGACY_STATUS[commitment.status],
+    outcome:
+      commitment.outcome === null || commitment.outcome === undefined
+        ? null
+        : LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'fulfilled' ||
+            LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'late' ||
+            LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'breached'
+          ? (LIFECYCLE_BY_LEGACY_STATUS[
+              commitment.outcome
+            ] as PactOutcome)
+          : null,
+    created_at: createdAt,
+    attested_at:
+      commitment.attested_at === null || commitment.attested_at === undefined
+        ? null
+        : String(commitment.attested_at),
+    encrypted: commitment.encrypted === true,
+    amount_minor: null,
+    asset: null,
+  };
+}
+
 export interface Reputation {
   address: string;
   fulfilled: number;

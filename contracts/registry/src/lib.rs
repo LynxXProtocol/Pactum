@@ -43,6 +43,16 @@ mod demo;
 #[cfg(test)]
 mod test_voting;
 
+/// Off-chain API/event contract version (PACT-009) implemented by this contract's
+/// public event layout. Keep in sync with `packages/domain/src/versions.ts`.
+/// Additive event payload changes stay in this version; breaking changes bump it.
+pub const PACT_CONTRACT_VERSION: &str = "pact-009.v1";
+
+/// Version discriminator for the off-chain event envelope that wraps this
+/// contract's emitted events. The on-chain topic layout in `events.rs` is kept
+/// unchanged for existing indexers; unknown topics must fail closed off-chain.
+pub const PACT_EVENT_ENVELOPE_VERSION: u32 = 1;
+
 pub use commitments::{Commitment, CommitmentStatus, DataKey, DISPUTE_WINDOW_SECONDS};
 use errors::Error;
 pub use rollup::{BatchRootRecord, ForcedInclusionRecord, MerkleNode};
