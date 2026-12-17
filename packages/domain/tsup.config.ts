@@ -1,10 +1,5 @@
 import { defineConfig } from 'tsup';
 
-/**
- * Platform-neutral build so @pactum/domain runs identically in Node (backend,
- * settlement, SDK) and browser (frontend, SDK browser bundle) without any
- * Node-only built-ins.
- */
 export default defineConfig({
   entry: ['src/index.ts'],
   platform: 'neutral',

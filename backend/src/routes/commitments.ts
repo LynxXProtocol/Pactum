@@ -100,16 +100,29 @@ export type KeysetCursor = {
   id: string;
 };
 
+/**
+ * PACT-009: cursors are versioned (`v: 1`) while keeping the same base64url
+ * JSON shape. `decodeCursor` still accepts legacy `{ time, id }` tokens and
+ * always returns the canonical `{ time, id }` pair for existing callers.
+ */
 export function encodeCursor(cursor: KeysetCursor): string {
-  return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+  return Buffer.from(JSON.stringify({ v: 1, time: cursor.time, id: cursor.id })).toString(
+    'base64url',
+  );
 }
 
 export function decodeCursor(token: string): KeysetCursor | null {
   try {
     const raw = Buffer.from(token, 'base64url').toString('utf8');
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.time === 'string' && typeof parsed.id === 'string') {
-      return parsed as KeysetCursor;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    if (parsed.v !== undefined && parsed.v !== 1) {
+      return null;
+    }
+    if (typeof parsed.time === 'string' && typeof parsed.id === 'string') {
+      return { time: parsed.time, id: parsed.id };
     }
     return null;
   } catch {
