@@ -4,6 +4,7 @@ import {
   type Transaction,
   type FeeBumpTransaction,
 } from '@stellar/stellar-sdk';
+import { WalletSigningError } from '../../../../packages/wallet/src/index.ts';
 
 interface WalletAdapter {
   name: string;
@@ -58,8 +59,18 @@ async function openTransport(): Promise<LedgerTransport> {
     });
     transport = await BluetoothTransport.open(descriptor);
   } else {
-    throw new Error(
-      'This browser supports neither WebUSB nor WebBluetooth. Use a Chromium-based browser to connect a Ledger device.',
+    throw new WalletSigningError(
+      'PROVIDER_UNAVAILABLE',
+      'This browser supports neither WebUSB nor WebBluetooth. Use a Chromium-based browser to connect a Ledger device, or choose Albedo / social login on mobile.',
+      {
+        provider: 'ledger',
+        method: 'transaction',
+        actions: [
+          'Open Pactum in a desktop Chromium browser with WebUSB, or a browser with WebBluetooth.',
+          'On a phone without hardware transport access, reconnect explicitly with Albedo or social login.',
+          'Pactum never switches signer identity automatically.',
+        ],
+      },
     );
   }
 
@@ -107,14 +118,34 @@ export const LedgerAdapter: WalletAdapter = {
  * The Ledger Stellar app signs the transaction's signature base (the exact
  * hashed-payload format it expects, per its APDU protocol) — the raw XDR bytes
  * are never sent as-is, so the low-level framing is handled by @ledgerhq/hw-app-str.
+ *
+ * When `expectedAddress` is supplied, the device-derived account must match
+ * the connected signer before the transaction is signed. This prevents a
+ * silent account switch when the user changes the device account.
  */
 export async function signTransactionWithLedger(
   unsignedXdr: string,
   networkPassphrase: string,
+  expectedAddress?: string,
 ): Promise<string> {
   const app = await getStellarApp();
   const { rawPublicKey } = await app.getPublicKey(LEDGER_STELLAR_PATH);
   const publicKey = StrKey.encodeEd25519PublicKey(rawPublicKey);
+
+  if (expectedAddress && publicKey !== expectedAddress) {
+    throw new WalletSigningError(
+      'SIGNER_MISMATCH',
+      'The Ledger device account does not match the connected signer. Signing was blocked.',
+      {
+        provider: 'ledger',
+        method: 'transaction',
+        actions: [
+          'Open the expected Stellar account on the Ledger device and reconnect.',
+          'Pactum never signs with a different account silently.',
+        ],
+      },
+    );
+  }
 
   const tx = TransactionBuilder.fromXDR(unsignedXdr, networkPassphrase) as
     Transaction | FeeBumpTransaction;

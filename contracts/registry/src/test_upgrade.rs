@@ -279,6 +279,208 @@ fn test_set_upgrade_admin_fails_without_governance_installed() {
 }
 
 // -------------------------------------------------------------------------
+// Provider implementation pinning and code-drift rejection
+// -------------------------------------------------------------------------
+
+/// A second well-formed but distinct Wasm hash, used to simulate code drift.
+fn other_wasm_hash(env: &Env) -> BytesN<32> {
+    BytesN::from_array(env, &[9u8; 32])
+}
+
+#[test]
+fn test_pin_provider_implementation_succeeds_and_emits_event() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+
+    f.client.pin_provider_implementation(&hash);
+    assert_eq!(f.client.get_provider_implementation(), Some(hash.clone()));
+
+    // The pin is announced so off-chain monitors can detect drift.
+    let events = f.env.events().all();
+    let pinned = events
+        .iter()
+        .any(|(_, topics, _)| topics.len() >= 1);
+    assert!(pinned, "expected provider_implementation_pinned event");
+}
+
+#[test]
+fn test_pin_provider_implementation_is_idempotent_for_same_hash() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+
+    f.client.pin_provider_implementation(&hash);
+    // Re-pinning the identical hash is a no-op, not an error.
+    f.client.pin_provider_implementation(&hash);
+    assert_eq!(f.client.get_provider_implementation(), Some(hash));
+}
+
+#[test]
+fn test_pin_provider_implementation_rejects_conflicting_hash() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+    f.client.pin_provider_implementation(&hash);
+
+    let err = f
+        .client
+        .try_pin_provider_implementation(&other_wasm_hash(&f.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderImplementationMismatch.into());
+    // The original pin is untouched.
+    assert_eq!(f.client.get_provider_implementation(), Some(hash));
+}
+
+#[test]
+#[should_panic]
+fn test_pin_provider_implementation_requires_auth() {
+    let f = setup();
+    f.env.set_auths(&[]);
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+}
+
+#[test]
+fn test_verify_provider_implementation_fails_closed_when_unpinned() {
+    let f = setup();
+    let err = f
+        .client
+        .try_verify_provider_implementation(&dummy_wasm_hash(&f.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderImplementationNotPinned.into());
+}
+
+#[test]
+fn test_verify_provider_implementation_accepts_pinned_hash() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+    f.client.pin_provider_implementation(&hash);
+    // Matching code passes verification.
+    f.client.verify_provider_implementation(&hash);
+}
+
+#[test]
+fn test_verify_provider_implementation_rejects_code_drift() {
+    let f = setup();
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+
+    let err = f
+        .client
+        .try_verify_provider_implementation(&other_wasm_hash(&f.env))
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderImplementationMismatch.into());
+}
+
+#[test]
+fn test_upgrade_rejects_unsupported_provider_implementation() {
+    let f = setup();
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+
+    // An upgrade to code that does not match the pinned provider is rejected.
+    let err = f
+        .client
+        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::UnsupportedProviderUpgrade.into());
+    assert_eq!(f.client.schema_version(), SCHEMA_VERSION_V1);
+}
+
+#[test]
+fn test_rejected_provider_upgrade_quarantines_new_deployment() {
+    let f = setup();
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+
+    let err = f
+        .client
+        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::UnsupportedProviderUpgrade.into());
+
+    // The incompatible deployment is quarantined: further attempts fail closed.
+    let err = f
+        .client
+        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderQuarantined.into());
+}
+
+#[test]
+fn test_quarantine_preserves_existing_pact_exit_procedures() {
+    let f = setup();
+    let issuer = Address::generate(&f.env);
+    let counterparty = Address::generate(&f.env);
+
+    f.env.ledger().with_mut(|l| l.timestamp = 1_000);
+    let id = f.client.create_commitment(
+        &issuer,
+        &counterparty,
+        &BytesN::from_array(&f.env, &[5u8; 32]),
+        &2_000,
+        &f.arbitrator,
+        &None,
+        &None,
+        &Vec::new(&f.env),
+        &0,
+    );
+
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+    let _ = f
+        .client
+        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
+        .unwrap_err();
+
+    // Existing accepted pacts remain readable and can still be exited.
+    let commitment = f.client.get_commitment(&id);
+    assert_eq!(commitment.issuer, issuer);
+    assert_eq!(commitment.counterparty, counterparty);
+    f.client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
+    assert_eq!(f.client.get_reputation(&issuer).fulfilled_count, 1);
+}
+
+#[test]
+fn test_duplicate_and_stale_upgrade_attempts_are_rejected() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+    f.client.pin_provider_implementation(&hash);
+
+    // A stale schema version is rejected before any swap.
+    let err = f
+        .client
+        .try_upgrade(&hash, &SCHEMA_VERSION_V1 - 1)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::UnsupportedSchemaVersion.into());
+
+    // Once the schema has advanced, replaying the same upgrade is rejected.
+    force_schema_v2(&f);
+    let err = f
+        .client
+        .try_upgrade(&hash, &SCHEMA_VERSION_V1)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::SchemaDowngrade.into());
+}
+
+#[test]
+#[should_panic]
+fn test_upgrade_requires_auth_even_when_provider_pinned() {
+    let f = setup();
+    f.client
+        .pin_provider_implementation(&dummy_wasm_hash(&f.env));
+    f.env.set_auths(&[]);
+    f.client
+        .upgrade(&dummy_wasm_hash(&f.env), &SCHEMA_VERSION_V2);
+}
+
+// -------------------------------------------------------------------------
 // V1 → V2 field mapping
 // -------------------------------------------------------------------------
 

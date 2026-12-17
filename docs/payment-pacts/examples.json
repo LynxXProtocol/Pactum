@@ -1,0 +1,495 @@
+{
+  "contractVersion": "1.0.0",
+  "basePath": "/api/v1/pacts",
+  "authentication": {
+    "header": "X-Actor-Address",
+    "format": "Stellar public key (G[A-Z2-7]{55})",
+    "description": "Identifies the acting Buyer or Seller at the service boundary."
+  },
+  "idempotency": {
+    "header": "Idempotency-Key",
+    "bodyFallback": "idempotencyKey",
+    "scope": "Scoped per pactId; replays return 200 duplicate=true, mismatched payloads return 409 IDEMPOTENCY_KEY_REUSED."
+  },
+  "correlationId": {
+    "header": "X-Correlation-Id",
+    "errorField": "error.correlationId",
+    "description": "Propagated across HTTP responses, structured logs, background jobs, and transaction attempts."
+  },
+  "examples": [
+    {
+      "id": "seller-submit-delivery-201",
+      "role": "seller",
+      "title": "1. Seller: Submit Delivery Revision (201 Created)",
+      "description": "Seller submits revision 1 with an `Idempotency-Key` and optional `declaredContentDigest` verified by the backend.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "X-Actor-Address": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+          "Idempotency-Key": "delivery-rev1-attempt-1",
+          "X-Correlation-Id": "corr-example-seller-submit-001"
+        },
+        "body": {
+          "expectedRevision": 1,
+          "content": "milestone-1-deliverable-summary-v1",
+          "evidence": "sha256-build-manifest-v1",
+          "declaredContentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "x-correlation-id": "corr-example-seller-submit-001",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-seller-submit-001",
+          "duplicate": false,
+          "revision": {
+            "pactId": "pact-fixture-0001",
+            "revision": 1,
+            "seller": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+            "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+            "evidenceDigest": "901d60c88f465444ed0fe25e938347be206d97b6b57b5795c8a237672d8ca3cd",
+            "submittedAt": 1700000000,
+            "previousRevision": null,
+            "previousContentDigest": null,
+            "idempotencyKey": "delivery-rev1-attempt-1"
+          }
+        }
+      }
+    },
+    {
+      "id": "seller-submit-delivery-idempotent-200",
+      "role": "seller",
+      "title": "2. Seller: Idempotent Delivery Retry (200 OK)",
+      "description": "Replaying the same `Idempotency-Key` and payload returns the original revision with `duplicate: true`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "X-Actor-Address": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+          "Idempotency-Key": "delivery-rev1-attempt-1",
+          "X-Correlation-Id": "corr-example-seller-retry-002"
+        },
+        "body": {
+          "expectedRevision": 1,
+          "content": "milestone-1-deliverable-summary-v1",
+          "evidence": "sha256-build-manifest-v1",
+          "declaredContentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "x-correlation-id": "corr-example-seller-retry-002",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-seller-retry-002",
+          "duplicate": true,
+          "revision": {
+            "pactId": "pact-fixture-0001",
+            "revision": 1,
+            "seller": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+            "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+            "evidenceDigest": "901d60c88f465444ed0fe25e938347be206d97b6b57b5795c8a237672d8ca3cd",
+            "submittedAt": 1700000000,
+            "previousRevision": null,
+            "previousContentDigest": null,
+            "idempotencyKey": "delivery-rev1-attempt-1"
+          }
+        }
+      }
+    },
+    {
+      "id": "seller-idempotency-conflict-409",
+      "role": "seller",
+      "title": "3. Seller: Idempotency Key Reuse Conflict (409 Conflict)",
+      "description": "Reusing an existing `Idempotency-Key` with different payload bytes fails closed with `IDEMPOTENCY_KEY_REUSED`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "X-Actor-Address": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+          "Idempotency-Key": "delivery-rev1-attempt-1",
+          "X-Correlation-Id": "corr-example-idempotency-conflict-003"
+        },
+        "body": {
+          "expectedRevision": 1,
+          "content": "different-artifact-bytes",
+          "evidence": "sha256-build-manifest-v1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "x-correlation-id": "corr-example-idempotency-conflict-003",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "IDEMPOTENCY_KEY_REUSED",
+            "message": "This idempotency key was already used with a different request payload.",
+            "status": 409,
+            "correlationId": "corr-example-idempotency-conflict-003",
+            "details": {
+              "pactId": "pact-fixture-0001",
+              "idempotencyKey": "delivery-rev1-attempt-1",
+              "revision": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "seller-revision-conflict-409",
+      "role": "seller",
+      "title": "4. Seller: Optimistic Concurrency Conflict (409 Conflict)",
+      "description": "Submitting with a stale `expectedRevision` returns `REVISION_CONFLICT` with `currentRevision` and `nextRevision`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "X-Actor-Address": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+          "Idempotency-Key": "delivery-rev2-stale-attempt",
+          "X-Correlation-Id": "corr-example-revision-conflict-004"
+        },
+        "body": {
+          "expectedRevision": 1,
+          "content": "milestone-1-deliverable-summary-v2",
+          "evidence": "sha256-build-manifest-v1"
+        }
+      },
+      "response": {
+        "status": 409,
+        "headers": {
+          "x-correlation-id": "corr-example-revision-conflict-004",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "REVISION_CONFLICT",
+            "message": "The expected revision does not match the current pact revision. Reload and retry.",
+            "status": 409,
+            "correlationId": "corr-example-revision-conflict-004",
+            "details": {
+              "pactId": "pact-fixture-0001",
+              "expectedRevision": 1,
+              "currentRevision": 1,
+              "nextRevision": 2
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "unauthenticated-delivery-401",
+      "role": "unauthenticated",
+      "title": "5. Unauthenticated Caller: Missing Actor Header (401 Unauthorized)",
+      "description": "Requests without `X-Actor-Address` fail closed at the service boundary with `UNAUTHORIZED`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "Idempotency-Key": "delivery-unauth-attempt",
+          "X-Correlation-Id": "corr-example-unauth-005"
+        },
+        "body": {
+          "expectedRevision": 2,
+          "content": "milestone-1-deliverable-summary-v2",
+          "evidence": "sha256-build-manifest-v1"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "x-correlation-id": "corr-example-unauth-005",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "UNAUTHORIZED",
+            "message": "Missing X-Actor-Address authentication header.",
+            "status": 401,
+            "correlationId": "corr-example-unauth-005"
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-submit-forbidden-403",
+      "role": "buyer",
+      "title": "6. Buyer: Role Authorization Failure on Delivery Submit (403 Forbidden)",
+      "description": "Only `pact.seller` can submit delivery revisions; calling as `pact.buyer` returns `SELLER_ROLE_REQUIRED`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries",
+        "headers": {
+          "X-Actor-Address": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          "Idempotency-Key": "delivery-wrong-role-attempt",
+          "X-Correlation-Id": "corr-example-seller-role-403-006"
+        },
+        "body": {
+          "expectedRevision": 2,
+          "content": "buyer-should-not-submit",
+          "evidence": "sha256-build-manifest-v1"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "x-correlation-id": "corr-example-seller-role-403-006",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "SELLER_ROLE_REQUIRED",
+            "message": "Only the pact seller is authorized to perform this action.",
+            "status": 403,
+            "correlationId": "corr-example-seller-role-403-006",
+            "details": {
+              "pactId": "pact-fixture-0001",
+              "actor": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-approve-delivery-200",
+      "role": "buyer",
+      "title": "7. Buyer: Approve Delivery Revision (200 OK)",
+      "description": "Buyer binds approval to revision `1` and its exact `contentDigest`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries/1/approve",
+        "headers": {
+          "X-Actor-Address": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          "X-Correlation-Id": "corr-example-buyer-approve-007"
+        },
+        "body": {
+          "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "x-correlation-id": "corr-example-buyer-approve-007",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-buyer-approve-007",
+          "duplicate": false,
+          "approval": {
+            "pactId": "pact-fixture-0001",
+            "revision": 1,
+            "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+            "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            "approvedAt": 1700000000
+          }
+        }
+      }
+    },
+    {
+      "id": "seller-approve-forbidden-403",
+      "role": "seller",
+      "title": "8. Seller: Role Authorization Failure on Approval (403 Forbidden)",
+      "description": "Only `pact.buyer` can approve delivery revisions; calling as `pact.seller` returns `BUYER_ROLE_REQUIRED`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries/1/approve",
+        "headers": {
+          "X-Actor-Address": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+          "X-Correlation-Id": "corr-example-buyer-role-403-008"
+        },
+        "body": {
+          "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {
+          "x-correlation-id": "corr-example-buyer-role-403-008",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "BUYER_ROLE_REQUIRED",
+            "message": "Only the pact buyer is authorized to perform this action.",
+            "status": 403,
+            "correlationId": "corr-example-buyer-role-403-008",
+            "details": {
+              "pactId": "pact-fixture-0001",
+              "actor": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-approve-digest-mismatch-422",
+      "role": "buyer",
+      "title": "9. Buyer: Approval Digest Mismatch (422 Unprocessable Entity)",
+      "description": "Approving with a `contentDigest` that does not match the stored revision digest fails with `DIGEST_MISMATCH`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-0001/deliveries/1/approve",
+        "headers": {
+          "X-Actor-Address": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          "X-Correlation-Id": "corr-example-digest-mismatch-009"
+        },
+        "body": {
+          "contentDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      },
+      "response": {
+        "status": 422,
+        "headers": {
+          "x-correlation-id": "corr-example-digest-mismatch-009",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "error": {
+            "code": "DIGEST_MISMATCH",
+            "message": "The provided content or evidence digest does not match the payload.",
+            "status": 422,
+            "correlationId": "corr-example-digest-mismatch-009",
+            "details": {
+              "pactId": "pact-fixture-0001",
+              "revision": 1,
+              "expectedContentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+              "receivedContentDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-assess-escalation-200",
+      "role": "buyer",
+      "title": "10. Buyer: Assess Deadline Escalation Eligibility (200 OK)",
+      "description": "Deterministically evaluates `dueAt + deadlineGraceSeconds` against the canonical clock and returns eligible remedies.",
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/pacts/pact-fixture-overdue-0002/escalation",
+        "headers": {
+          "X-Correlation-Id": "corr-example-escalation-assess-010"
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "x-correlation-id": "corr-example-escalation-assess-010",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-escalation-assess-010",
+          "assessment": {
+            "pactId": "pact-fixture-overdue-0002",
+            "dueAt": 1699990000,
+            "graceSeconds": 3600,
+            "deliveryState": "no_delivery",
+            "remedies": [
+              "refund",
+              "dispute"
+            ],
+            "policyId": "policy-standard-v1",
+            "policyVersion": 1,
+            "escalation": null,
+            "eligibility": "eligible",
+            "escalationDeadlineAt": 1699993600,
+            "overdueSeconds": 6400,
+            "nextEvaluationAt": null
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-open-escalation-201",
+      "role": "buyer",
+      "title": "11. Buyer: Open Deadline Escalation (201 Created)",
+      "description": "Buyer opens a `refund` escalation once eligible. `reputationEffect` remains `none`.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-overdue-0002/escalation",
+        "headers": {
+          "X-Actor-Address": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          "X-Correlation-Id": "corr-example-escalation-open-011"
+        },
+        "body": {
+          "remedy": "refund"
+        }
+      },
+      "response": {
+        "status": 201,
+        "headers": {
+          "x-correlation-id": "corr-example-escalation-open-011",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-escalation-open-011",
+          "duplicate": false,
+          "escalation": {
+            "pactId": "pact-fixture-overdue-0002",
+            "attempt": 1,
+            "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            "remedy": "refund",
+            "dueAt": 1699990000,
+            "escalatedAt": 1700000000,
+            "deadlineAt": 1699993600,
+            "policyId": "policy-standard-v1",
+            "policyVersion": 1,
+            "latestContentDigest": null,
+            "latestRevision": null,
+            "reputationEffect": "none",
+            "status": "open",
+            "withdrawnAt": null
+          }
+        }
+      }
+    },
+    {
+      "id": "buyer-withdraw-escalation-200",
+      "role": "buyer",
+      "title": "12. Buyer: Withdraw Deadline Escalation (200 OK)",
+      "description": "Buyer withdraws an open escalation.",
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/pacts/pact-fixture-overdue-0002/escalation/withdraw",
+        "headers": {
+          "X-Actor-Address": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+          "X-Correlation-Id": "corr-example-escalation-withdraw-012"
+        },
+        "body": {}
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "x-correlation-id": "corr-example-escalation-withdraw-012",
+          "content-type": "application/json; charset=utf-8"
+        },
+        "body": {
+          "correlationId": "corr-example-escalation-withdraw-012",
+          "escalation": {
+            "pactId": "pact-fixture-overdue-0002",
+            "attempt": 1,
+            "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+            "remedy": "refund",
+            "dueAt": 1699990000,
+            "escalatedAt": 1700000000,
+            "deadlineAt": 1699993600,
+            "policyId": "policy-standard-v1",
+            "policyVersion": 1,
+            "latestContentDigest": null,
+            "latestRevision": null,
+            "reputationEffect": "none",
+            "status": "withdrawn",
+            "withdrawnAt": 1700000000
+          }
+        }
+      }
+    }
+  ]
+}

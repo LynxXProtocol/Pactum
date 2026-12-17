@@ -1,29 +1,19 @@
 /**
- * @pactum/wallet
+ * `@pactum/wallet` — PACT-057.
  *
- * Shared wallet readiness contract for Pactum. Callers inject deterministic
- * account snapshots and an asset policy; the package performs fail-closed
- * balance, reserve, trustline, and recipient-readiness checks without network
- * or wallet dependencies.
+ * Passkey-backed account authority for Pactum: enrolling a second device,
+ * revoking a lost/tampered credential, and recovering an account after a loss —
+ * all with replay-safe, idempotent, auditable state transitions and a single
+ * enforcement boundary that a revoked credential can never cross.
+ *
+ * See `docs/wallet-recovery.md` for the threat model, invariants, and the
+ * PACT-056 integration seam.
  */
-export {
-  WalletReadinessError,
-  assertReadiness,
-  evaluateReadiness,
-  walletAssetKey,
-  type AccountBalance,
-  type AccountKind,
-  type AccountSnapshot,
-  type ContractAsset,
-  type CorrectiveAction,
-  type CreditAsset,
-  type NativeAsset,
-  type ReadinessDetails,
-  type ReadinessIssue,
-  type ReadinessIssueCode,
-  type ReadinessPolicy,
-  type ReadinessRequest,
-  type ReadinessResult,
-  type WalletAsset,
-  type WalletNetwork,
-} from './readiness.ts';
+export * from './types';
+export * from './errors';
+export * from './crypto';
+export * from './persistence';
+export * from './provider';
+export * from './chain';
+export * from './authority';
+export * from './soroban';

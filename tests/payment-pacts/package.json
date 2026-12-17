@@ -1,0 +1,10 @@
+{
+  "name": "pactum-payment-pacts-fixtures",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node cli.js generate --out fixtures",
+    "check": "node cli.js check --out fixtures"
+  }
+}
