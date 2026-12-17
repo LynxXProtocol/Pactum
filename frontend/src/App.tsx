@@ -30,6 +30,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
@@ -255,6 +256,7 @@ export default function App() {
     'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [deliveryPactId, setDeliveryPactId] = useState('1');
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -525,6 +527,31 @@ export default function App() {
                 </svg>
               </span>
               Create Commitment
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
+              id="nav-delivery"
+              aria-label="Proof of Delivery navigation"
+              onClick={() => {
+                setActivePage('delivery');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 8l3 3 7-7" />
+                  <rect x="1.5" y="2" width="13" height="12" rx="2" />
+                </svg>
+              </span>
+              Proof of Delivery
             </button>
 
             <button
@@ -845,7 +872,9 @@ export default function App() {
                     ? 'Commitments'
                     : activePage === 'create'
                       ? 'Create Commitment'
-                      : activePage === 'attest'
+                      : activePage === 'delivery'
+                        ? 'Proof of Delivery'
+                        : activePage === 'attest'
                         ? 'Attest'
                         : activePage === 'dispute'
                           ? 'Raise Dispute'
@@ -1231,6 +1260,48 @@ export default function App() {
                 renderCommitmentItem(c, wallet.address, wallet.provider),
               )}
             </div>
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Proof of Delivery (PACT-100 / #442)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'delivery' ? 'active' : ''}`}
+            id="page-delivery"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Proof of Delivery</div>
+                <div className="section-sub">
+                  Upload private delivery evidence, track revisions, and confirm a submission
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="delivery-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="delivery-pact-id"
+                  className="form-input"
+                  value={deliveryPactId}
+                  onChange={(event) => setDeliveryPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'delivery' &&
+              (deliveryPactId ? (
+                <SellerDeliveryPanel
+                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={deliveryPactId}
+                  sellerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
           </section>
 
           {/* ──────────────────────────────────────────────

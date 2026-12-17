@@ -1,166 +1,206 @@
-/**
- * Deterministic fixtures for the Approval & Payment-Release Journey (#503).
- *
- * Used when upstream backend/contract dependencies (PACT-035/036/060/079/080/082)
- * are not yet deployed, and for reproducible interaction / accessibility walkthroughs.
- */
-import type {
-  ApprovalPactView,
-  PactApprovalDataSource,
-  PayoutReleaseGateway,
-  ReleaseGatewayResult,
-} from './types';
+import type { DeliverySubmission, UploadRevisionInput } from './types';
+import type { DeliveryTransport } from './deliveryApi';
+import { DeliveryApiError } from './types';
 
-export const FIXTURE_BUYER = 'GBUYERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-export const FIXTURE_SELLER = 'GSELLERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-export const FIXTURE_ESCROW = 'CESCROWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+/** Deterministic fixtures for tests, stories and local walkthroughs. */
+export const FIXTURE_PACT_ID = 'pact-fixture-1';
+export const FIXTURE_SELLER =
+  'GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR';
+export const FIXTURE_BUYER =
+  'GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U';
 
-export type FixtureScenario =
-  | 'ready'
-  | 'empty'
-  | 'stale'
-  | 'disputed'
-  | 'changed_on_release'
-  | 'fail_once_then_confirm'
-  | 'user_rejected';
-
-export function buildFixtureApprovalView(
-  pactId: string,
-  scenario: FixtureScenario,
-  nowMs: number = Date.now(),
-): ApprovalPactView | null {
-  if (scenario === 'empty') {
-    return null;
+export function createFixtureSubmission(options: {
+  pactId?: string;
+  sellerAddress?: string;
+  status?: DeliverySubmission['status'];
+  withHistory?: boolean;
+} = {}): DeliverySubmission {
+  const pactId = options.pactId ?? FIXTURE_PACT_ID;
+  const sellerAddress = options.sellerAddress ?? FIXTURE_SELLER;
+  const status = options.status ?? 'draft';
+  const withHistory = options.withHistory ?? true;
+  const baseRevisions: DeliverySubmission['revisions'] = [
+    {
+      id: 'rev_fixture_0001',
+      number: 1,
+      createdAt: '2026-12-01T10:00:00.000Z',
+      createdBy: sellerAddress,
+      note: 'Initial delivery note and signed handover.',
+      evidence: {
+        evidenceId: 'evd_fixture_0001',
+        fileName: 'handover-signed.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 482_100,
+        sha256: 'a'.repeat(64),
+      },
+      status: status === 'draft' ? 'draft' : 'submitted',
+    },
+  ];
+  if (withHistory) {
+    baseRevisions.unshift({
+      id: 'rev_fixture_0000',
+      number: 1,
+      createdAt: '2026-11-30T09:00:00.000Z',
+      createdBy: sellerAddress,
+      note: 'Earlier draft replaced after counterparty feedback.',
+      evidence: {
+        evidenceId: 'evd_fixture_0000',
+        fileName: 'draft-delivery.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: 290_000,
+      },
+      status: 'superseded',
+    });
+    // Renumber cleanly so numbers are monotonic.
+    baseRevisions[0].number = 1;
+    baseRevisions[1].number = 2;
+    baseRevisions[1].id = 'rev_fixture_0002';
+    baseRevisions[1].evidence.evidenceId = 'evd_fixture_0002';
   }
-
-  const revision = {
+  const current = baseRevisions[baseRevisions.length - 1];
+  return {
+    id: 'sub_fixture_0001',
     pactId,
-    revision: 2,
-    seller: FIXTURE_SELLER,
-    contentDigest: '4f3c2b1a9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b',
-    evidenceDigest: '9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b',
-    submittedAt: Math.floor((nowMs - 3_600_000) / 1000),
-    previousRevision: 1,
-    previousContentDigest: '1111111111111111111111111111111111111111111111111111111111111111',
-    summary: 'Milestone 2 delivery bundle (verified SHA-256 artifact)',
-  };
-
-  return {
-    pact: {
-      pactId,
-      network: 'testnet',
-      asset: { code: 'XLM', issuer: null },
-      amount: 500_0000000n,
-      feeAmount: 5_0000000n,
-      decimals: 7,
-      escrowAddress: FIXTURE_ESCROW,
-      buyer: FIXTURE_BUYER,
-      seller: FIXTURE_SELLER,
-      termsDigest: '7777777777777777777777777777777777777777777777777777777777777777',
-      dueAt: Math.floor((nowMs + 86_400_000) / 1000),
-      fundingState: 'funded',
-      lifecycle: scenario === 'disputed' ? 'frozen' : 'active',
-      acceptedPolicyId: 'policy-standard-v1',
-      acceptedPolicyVersion: 1,
-    },
-    approvalState: { status: 'awaiting_approval', revision },
-    latestRevision: revision,
-    fetchedAtMs: scenario === 'stale' ? nowMs - 120_000 : nowMs,
-    snapshotVersion: 'v2',
+    sellerAddress,
+    status,
+    revisions: baseRevisions,
+    currentRevisionId: current?.id ?? null,
+    submittedAt: status === 'submitted' ? '2026-12-02T12:00:00.000Z' : null,
+    confirmationReceipt:
+      status === 'submitted'
+        ? {
+            receiptId: 'rcpt_fixture_0001',
+            revisionId: current?.id ?? '',
+            confirmedAt: '2026-12-02T12:00:00.000Z',
+            confirmedBy: sellerAddress,
+          }
+        : null,
+    updatedAt: '2026-12-02T12:00:00.000Z',
+    stale: false,
   };
 }
 
-export function createFixtureDataSource(scenario: FixtureScenario): PactApprovalDataSource {
-  let refreshed = false;
-  return {
-    async fetchApprovalView(pactId: string): Promise<ApprovalPactView | null> {
-      const effectiveScenario = scenario === 'stale' && refreshed ? 'ready' : scenario;
-      refreshed = true;
-      return buildFixtureApprovalView(pactId, effectiveScenario, Date.now());
-    },
-  };
+export function createEmptyFixtureSubmission(): DeliverySubmission | null {
+  return null;
 }
 
-export function createFixtureReleaseGateway(scenario: FixtureScenario): PayoutReleaseGateway {
-  const seenKeys = new Set<string>();
-  let attempts = 0;
+/**
+ * In-memory transport with deterministic ids. Used by tests and a local
+ * walkthrough; it enforces the same private-evidence contract as the HTTP
+ * transport (no public links).
+ */
+export function createFixtureTransport(
+  seed: DeliverySubmission | null = createFixtureSubmission(),
+  options: { failNextUpload?: boolean; failNextConfirm?: boolean; staleNextLoad?: boolean } = {},
+): DeliveryTransport & {
+  getSubmission(): DeliverySubmission | null;
+  setSubmission(next: DeliverySubmission | null): void;
+} {
+  let submission = seed ? structuredClone(seed) : null;
+  const flags = { ...options };
+  let revisionSeq = 10;
+  let receiptSeq = 1;
 
   return {
-    async executeRelease({ intent, signerAddress, connectedNetwork }): Promise<ReleaseGatewayResult> {
-      attempts += 1;
-
-      if (signerAddress !== intent.buyer) {
-        return {
-          ok: false,
-          code: 'UNAUTHORIZED',
-          message: 'Connected wallet does not match the pact buyer.',
-          retryable: false,
-        };
+    getSubmission: () => (submission ? structuredClone(submission) : null),
+    setSubmission: (next) => {
+      submission = next ? structuredClone(next) : null;
+    },
+    async fetchSubmission(pactId) {
+      if (flags.staleNextLoad) {
+        flags.staleNextLoad = false;
+        if (submission) {
+          submission = { ...submission, stale: true };
+        }
       }
-
-      if (connectedNetwork !== intent.network) {
-        return {
-          ok: false,
-          code: 'NETWORK_MISMATCH',
-          message: `Wallet network (${connectedNetwork}) does not match pact network (${intent.network}).`,
-          retryable: false,
-        };
-      }
-
-      if (scenario === 'disputed') {
-        return {
-          ok: false,
-          code: 'PACT_DISPUTED',
-          message: 'Pact was frozen by an active dispute before release could execute.',
-          retryable: false,
-        };
-      }
-
-      if (scenario === 'changed_on_release') {
-        return {
-          ok: false,
-          code: 'REVISION_CHANGED',
-          message: 'Seller submitted revision 3 while you were reviewing revision 2.',
-          retryable: false,
-          observedRevision: intent.revision + 1,
-          observedContentDigest: 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
-        };
-      }
-
-      if (scenario === 'user_rejected') {
-        return {
-          ok: false,
-          code: 'USER_REJECTED',
-          message: 'Wallet signature was declined by the user.',
+      if (!submission || submission.pactId !== pactId) return null;
+      return structuredClone(submission);
+    },
+    async uploadRevision(input: UploadRevisionInput, onProgress) {
+      if (flags.failNextUpload) {
+        flags.failNextUpload = false;
+        throw new DeliveryApiError('NETWORK', 'Upload failed. Check your connection and retry.', {
           retryable: true,
-        };
+        });
       }
-
-      if (scenario === 'fail_once_then_confirm' && attempts === 1) {
-        return {
-          ok: false,
-          code: 'TRANSIENT_RPC_ERROR',
-          message: 'Temporary Soroban RPC timeout. Safe to retry with the same idempotency key.',
-          retryable: true,
-        };
-      }
-
-      const idempotentReplay = seenKeys.has(intent.idempotencyKey);
-      seenKeys.add(intent.idempotencyKey);
-
-      return {
-        ok: true,
-        confirmation: {
-          txHash: `tx_${intent.intentDigest.slice(0, 24)}`,
-          pactId: intent.pactId,
-          revision: intent.revision,
-          contentDigest: intent.contentDigest,
-          netSellerPayout: intent.netSellerPayout,
-          assetKey: intent.assetKey,
-          confirmedAtMs: Date.now(),
-          idempotentReplay,
+      onProgress(35);
+      onProgress(100);
+      revisionSeq += 1;
+      const number = (submission?.revisions.length ?? 0) + 1;
+      const revision = {
+        id: `rev_fixture_${String(revisionSeq).padStart(4, '0')}`,
+        number,
+        createdAt: '2026-12-03T10:00:00.000Z',
+        createdBy: input.sellerAddress,
+        note: input.note,
+        evidence: {
+          evidenceId: `evd_fixture_${String(revisionSeq).padStart(4, '0')}`,
+          fileName: input.file.name,
+          contentType: input.file.type,
+          sizeBytes: input.file.size,
         },
+        status: 'draft' as const,
       };
+      const revisions = (submission?.revisions ?? []).map((r) =>
+        r.status === 'draft' ? { ...r, status: 'superseded' as const } : r,
+      );
+      revisions.push(revision);
+      submission = {
+        id: submission?.id ?? 'sub_fixture_0001',
+        pactId: input.pactId,
+        sellerAddress: input.sellerAddress,
+        status: 'draft',
+        revisions,
+        currentRevisionId: revision.id,
+        submittedAt: null,
+        confirmationReceipt: null,
+        updatedAt: revision.createdAt,
+        stale: false,
+      };
+      return structuredClone(submission);
+    },
+    async confirmSubmission(input) {
+      if (!submission || submission.pactId !== input.pactId) {
+        throw new DeliveryApiError('NOT_FOUND', 'Proof of delivery was not found.');
+      }
+      const target = submission.revisions.find((r) => r.id === input.revisionId);
+      if (!target) {
+        throw new DeliveryApiError('NOT_FOUND', 'Revision was not found.');
+      }
+      if (target.status !== 'draft') {
+        throw new DeliveryApiError('CONFLICT', 'Only a draft revision can be confirmed.', {
+          retryable: true,
+        });
+      }
+      if (flags.failNextConfirm) {
+        flags.failNextConfirm = false;
+        throw new DeliveryApiError('SERVER', 'The server could not confirm the submission.', {
+          retryable: true,
+        });
+      }
+      const revisions = submission.revisions.map((r) => ({
+        ...r,
+        status:
+          r.id === target.id ? ('submitted' as const) : r.status === 'draft' ? ('superseded' as const) : r.status,
+      }));
+      submission = {
+        ...submission,
+        status: 'submitted',
+        revisions,
+        currentRevisionId: target.id,
+        submittedAt: '2026-12-03T12:00:00.000Z',
+        confirmationReceipt: {
+          receiptId: `rcpt_fixture_${String(receiptSeq++).padStart(4, '0')}`,
+          revisionId: target.id,
+          confirmedAt: '2026-12-03T12:00:00.000Z',
+          confirmedBy: input.sellerAddress,
+        },
+        updatedAt: '2026-12-03T12:00:00.000Z',
+      };
+      return structuredClone(submission);
+    },
+    async openPrivateEvidence(input) {
+      return new Blob([`fixture evidence ${input.evidenceId}`], { type: 'text/plain' });
     },
   };
 }
