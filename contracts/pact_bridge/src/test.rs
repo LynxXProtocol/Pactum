@@ -1,235 +1,254 @@
 #![cfg(test)]
 
-use super::*;
-use registry::commitments::CommitmentStatus;
-use registry::reputation::PaidOutcomeKind;
+use crate::{types::BindingStatus, PactBridgeContract, PactBridgeContractClient};
 use registry::{RegistryContract, RegistryContractClient};
-use soroban_sdk::testutils::{Address as _, Ledger};
-use soroban_sdk::{vec, Address, BytesN, Env};
+use soroban_sdk::{
+    symbol_short,
+    testutils::{Address as _, Ledger},
+    vec, Address, BytesN, Env,
+};
 
-struct Fixture {
-    env: Env,
-    registry: RegistryContractClient<'static>,
-    bridge: PactBridgeContractClient<'static>,
-    admin: Address,
-    guardian: Address,
-    timelock: Address,
-    buyer: Address,
-    seller: Address,
-    escrow: Address,
-    arbitrator: Address,
-}
-
-fn setup() -> Fixture {
+fn setup_env() -> (
+    Env,
+    Address,
+    RegistryContractClient<'static>,
+    PactBridgeContractClient<'static>,
+    Address,
+    Address,
+    Address,
+    Address,
+    Address,
+    BytesN<32>,
+    BytesN<32>,
+) {
     let env = Env::default();
     env.mock_all_auths();
-    env.ledger().with_mut(|l| l.timestamp = 1_700_000_000);
+    env.ledger().with_mut(|l| {
+        l.timestamp = 1_000;
+    });
+
+    let admin = Address::generate(&env);
+    let arbitrator = Address::generate(&env);
+    let buyer = Address::generate(&env);
+    let seller = Address::generate(&env);
+    let asset = Address::generate(&env);
+    let provider = Address::generate(&env);
+    let escrow = Address::generate(&env);
 
     let registry_id = env.register(RegistryContract, ());
     let registry = RegistryContractClient::new(&env, &registry_id);
+    registry.initialize(&vec![&env, arbitrator.clone()], &admin);
 
     let bridge_id = env.register(PactBridgeContract, ());
     let bridge = PactBridgeContractClient::new(&env, &bridge_id);
+    bridge.initialize(&admin, &registry_id);
 
-    let admin = Address::generate(&env);
-    let guardian = Address::generate(&env);
-    let timelock = Address::generate(&env);
-    let buyer = Address::generate(&env);
-    let seller = Address::generate(&env);
-    let escrow = Address::generate(&env);
-    let arbitrator = Address::generate(&env);
+    let code_hash = BytesN::from_array(&env, &[0xAB; 32]);
+    let terms_digest = BytesN::from_array(&env, &[0x11; 32]);
 
-    registry.initialize(&vec![&env, arbitrator.clone()], &admin);
-    registry.init_upgrade_admin(&admin, &timelock);
-    registry.set_pact_bridge(&admin, &bridge_id);
-    registry.set_pause_guardian(&admin, &Some(guardian.clone()));
+    bridge.register_provider(&provider, &1, &code_hash, &true);
 
-    bridge.initialize(&admin, &registry_id, &timelock);
-    bridge.set_pause_guardian(&admin, &Some(guardian.clone()));
-
-    Fixture {
+    (
         env,
+        admin,
         registry,
         bridge,
-        admin,
-        guardian,
-        timelock,
         buyer,
         seller,
+        asset,
+        provider,
         escrow,
-        arbitrator,
-    }
-}
-
-fn create_test_commitment(f: &Fixture) -> u64 {
-    let terms = BytesN::from_array(&f.env, &[1u8; 32]);
-    f.registry.create_commitment(
-        &f.seller,
-        &f.buyer,
-        &terms,
-        &(f.env.ledger().timestamp() + 86_400),
-        &f.arbitrator,
-        &None,
-        &None,
-        &vec![&f.env],
-        &0,
+        code_hash,
+        terms_digest,
     )
 }
 
 #[test]
-fn test_intake_pause_allows_exits_and_settlement() {
-    let f = setup();
-    let cid = create_test_commitment(&f);
-    let pact_hash = BytesN::from_array(&f.env, &[2u8; 32]);
-    let settle_digest = BytesN::from_array(&f.env, &[3u8; 32]);
+fn binds_and_verifies_unique_escrow_to_registry_commitment() {
+    let (
+        env,
+        _admin,
+        registry,
+        bridge,
+        buyer,
+        seller,
+        asset,
+        provider,
+        escrow,
+        code_hash,
+        terms_digest,
+    ) = setup_env();
 
-    f.bridge.bind_pact_escrow(
-        &f.buyer,
-        &cid,
-        &pact_hash,
-        &f.escrow,
-        &f.buyer,
-        &f.seller,
-        &1_000_000,
-    );
-
-    // Pause guardian can pause intake without blocking exits/settlements.
-    f.bridge.pause_intake(&f.guardian);
-    assert!(f.bridge.is_intake_paused());
-    assert!(!f.bridge.is_exit_paused());
-
-    // New intake fails while paused.
-    let res = f.bridge.try_bind_pact_escrow(
-        &f.buyer,
-        &(cid + 1),
-        &pact_hash,
-        &f.escrow,
-        &f.buyer,
-        &f.seller,
-        &500_000,
-    );
-    assert!(res.is_err());
-
-    // Settlement finalization (exit path) still succeeds while intake is paused.
-    f.bridge.finalize_settlement(
-        &f.escrow,
-        &cid,
-        &settle_digest,
-        &1_000_000,
+    let arbitrator = registry.get_arbitrator();
+    let pact_id = registry.create_commitment(
+        &buyer,
+        &seller,
+        &terms_digest,
+        &5_000,
+        &arbitrator,
+        &None,
+        &None,
+        &vec![&env],
         &0,
-        &PaidOutcomeKind::Paid,
-        &1_700_001_000,
     );
 
-    let rep = f.registry.get_paid_reputation(&f.seller);
-    assert_eq!(rep.paid_count, 1);
-    assert_eq!(rep.total_paid_volume, 1_000_000);
+    let binding = bridge.bind_escrow(
+        &pact_id,
+        &symbol_short!("testnet"),
+        &escrow,
+        &buyer,
+        &seller,
+        &asset,
+        &100_000_000,
+        &terms_digest,
+        &provider,
+        &1,
+        &code_hash,
+    );
+
+    assert_eq!(binding.pact_id, pact_id);
+    assert_eq!(binding.status, BindingStatus::Bound);
+    assert_eq!(bridge.get_pact_by_escrow(&escrow), Some(pact_id));
+    assert!(bridge.verify_binding(
+        &pact_id,
+        &symbol_short!("testnet"),
+        &escrow,
+        &buyer,
+        &seller,
+        &asset,
+        &100_000_000,
+        &terms_digest,
+        &1,
+    ));
+
+    bridge.mark_funded(&pact_id, &escrow);
+    bridge.finalize_binding(&pact_id, &escrow);
+    assert_eq!(
+        bridge.get_binding(&pact_id).unwrap().status,
+        BindingStatus::Finalized
+    );
 }
 
 #[test]
-fn test_seller_self_attestation_rejected_for_paid_history() {
-    let f = setup();
-    let cid = create_test_commitment(&f);
-    let pact_hash = BytesN::from_array(&f.env, &[4u8; 32]);
-    let settle_digest = BytesN::from_array(&f.env, &[5u8; 32]);
-
-    f.bridge.bind_pact_escrow(
-        &f.buyer,
-        &cid,
-        &pact_hash,
-        &f.escrow,
-        &f.buyer,
-        &f.seller,
-        &1_000_000,
-    );
-
-    // Seller manual attestation on registry does not create paid-history record.
-    f.registry
-        .attest(&f.seller, &cid, &CommitmentStatus::Fulfilled);
-    assert!(f.registry.get_paid_outcome(&cid).is_none());
-    assert_eq!(f.registry.get_paid_reputation(&f.seller).paid_count, 0);
-
-    // Seller attempting to finalize settlement via bridge is rejected.
-    let err = f.bridge.try_finalize_settlement(
-        &f.seller,
-        &cid,
-        &settle_digest,
-        &1_000_000,
-        &0,
-        &PaidOutcomeKind::Paid,
-        &1_700_001_000,
-    );
-    assert!(err.is_err());
-
-    // Direct call to registry.finalize_paid_outcome by seller is also rejected.
-    let direct_err = f.registry.try_finalize_paid_outcome(
-        &f.seller,
-        &cid,
-        &pact_hash,
-        &settle_digest,
-        &f.escrow,
-        &f.buyer,
-        &f.seller,
-        &1_000_000,
-        &0,
-        &PaidOutcomeKind::Paid,
-        &1_700_001_000,
-    );
-    assert!(direct_err.is_err());
+#[should_panic(expected = "Error(Contract, #8)")]
+fn rejects_mutable_provider_registration() {
+    let (_env, _admin, _registry, bridge, _buyer, _seller, _asset, provider, _escrow, code_hash, _) =
+        setup_env();
+    bridge.register_provider(&provider, &2, &code_hash, &false);
 }
 
 #[test]
-fn test_idempotent_replay_and_conflict_rejection() {
-    let f = setup();
-    let cid = create_test_commitment(&f);
-    let pact_hash = BytesN::from_array(&f.env, &[6u8; 32]);
-    let settle_digest = BytesN::from_array(&f.env, &[7u8; 32]);
+#[should_panic(expected = "Error(Contract, #5)")]
+fn rejects_presenting_same_escrow_for_second_pact() {
+    let (
+        env,
+        _admin,
+        registry,
+        bridge,
+        buyer,
+        seller,
+        asset,
+        provider,
+        escrow,
+        code_hash,
+        terms_digest,
+    ) = setup_env();
 
-    f.bridge.bind_pact_escrow(
-        &f.buyer,
-        &cid,
-        &pact_hash,
-        &f.escrow,
-        &f.buyer,
-        &f.seller,
-        &1_000_000,
-    );
-
-    f.bridge.finalize_settlement(
-        &f.buyer,
-        &cid,
-        &settle_digest,
-        &600_000,
-        &400_000,
-        &PaidOutcomeKind::SplitResolved,
-        &1_700_001_000,
-    );
-
-    // Exact replay is idempotent (no double-count).
-    f.bridge.finalize_settlement(
-        &f.buyer,
-        &cid,
-        &settle_digest,
-        &600_000,
-        &400_000,
-        &PaidOutcomeKind::SplitResolved,
-        &1_700_001_000,
-    );
-
-    let rep = f.registry.get_paid_reputation(&f.seller);
-    assert_eq!(rep.split_resolved_count, 1);
-    assert_eq!(rep.total_paid_volume, 600_000);
-    assert_eq!(rep.total_refunded_volume, 400_000);
-
-    // Conflicting replay is rejected.
-    let conflict = f.bridge.try_finalize_settlement(
-        &f.buyer,
-        &cid,
-        &BytesN::from_array(&f.env, &[8u8; 32]),
-        &1_000_000,
+    let arbitrator = registry.get_arbitrator();
+    let pact_1 = registry.create_commitment(
+        &buyer,
+        &seller,
+        &terms_digest,
+        &5_000,
+        &arbitrator,
+        &None,
+        &None,
+        &vec![&env],
         &0,
-        &PaidOutcomeKind::Paid,
-        &1_700_001_000,
     );
-    assert!(conflict.is_err());
+    let pact_2 = registry.create_commitment(
+        &buyer,
+        &seller,
+        &terms_digest,
+        &6_000,
+        &arbitrator,
+        &None,
+        &None,
+        &vec![&env],
+        &0,
+    );
+
+    bridge.bind_escrow(
+        &pact_1,
+        &symbol_short!("testnet"),
+        &escrow,
+        &buyer,
+        &seller,
+        &asset,
+        &100_000_000,
+        &terms_digest,
+        &provider,
+        &1,
+        &code_hash,
+    );
+
+    bridge.bind_escrow(
+        &pact_2,
+        &symbol_short!("testnet"),
+        &escrow,
+        &buyer,
+        &seller,
+        &asset,
+        &100_000_000,
+        &terms_digest,
+        &provider,
+        &1,
+        &code_hash,
+    );
+}
+
+#[test]
+#[should_panic(expected = "Error(Contract, #14)")]
+fn rejects_binding_when_terms_digest_mismatches_registry() {
+    let (
+        env,
+        _admin,
+        registry,
+        bridge,
+        buyer,
+        seller,
+        asset,
+        provider,
+        escrow,
+        code_hash,
+        terms_digest,
+    ) = setup_env();
+
+    let arbitrator = registry.get_arbitrator();
+    let pact_id = registry.create_commitment(
+        &buyer,
+        &seller,
+        &terms_digest,
+        &5_000,
+        &arbitrator,
+        &None,
+        &None,
+        &vec![&env],
+        &0,
+    );
+    let wrong_digest = BytesN::from_array(&env, &[0x99; 32]);
+
+    bridge.bind_escrow(
+        &pact_id,
+        &symbol_short!("testnet"),
+        &escrow,
+        &buyer,
+        &seller,
+        &asset,
+        &100_000_000,
+        &wrong_digest,
+        &provider,
+        &1,
+        &code_hash,
+    );
 }

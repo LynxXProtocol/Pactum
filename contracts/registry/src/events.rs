@@ -191,54 +191,10 @@ pub fn fee_oracle_updated(env: &Env, recommended_fee: i128, ledger: u32) {
         .publish((symbol_short!("fee_upd"), ledger), recommended_fee);
 }
 
-/// Publishes an event when new risk intake is paused without halting exits.
-pub fn intake_paused(env: &Env, caller: &Address) {
-    env.events()
-        .publish((symbol_short!("intkpause"),), caller.clone());
-}
-
-/// Publishes an event when new risk intake is resumed.
-pub fn intake_unpaused(env: &Env, caller: &Address) {
-    env.events()
-        .publish((symbol_short!("intkunp"),), caller.clone());
-}
-
-/// Publishes an event when money-exit / settlement-finalization paths are paused.
-pub fn exit_paused(env: &Env, caller: &Address) {
-    env.events()
-        .publish((symbol_short!("exitpause"),), caller.clone());
-}
-
-/// Publishes an event when money-exit / settlement-finalization paths are resumed.
-pub fn exit_unpaused(env: &Env, caller: &Address) {
-    env.events()
-        .publish((symbol_short!("exitunp"),), caller.clone());
-}
-
-/// Publishes an event when the intake pause guardian is updated.
-pub fn pause_guardian_changed(env: &Env, old: Option<&Address>, new: Option<&Address>) {
-    env.events()
-        .publish((symbol_short!("pguard"),), (old.cloned(), new.cloned()));
-}
-
-/// Publishes an event when the authorized `pact_bridge` contract is updated.
-pub fn pact_bridge_changed(env: &Env, old: Option<&Address>, new: &Address) {
-    env.events()
-        .publish((symbol_short!("pbridge"), new.clone()), old.cloned());
-}
-
-/// Publishes an event when a verified settlement finalizes a paid-history record.
-pub fn paid_outcome_finalized(
-    env: &Env,
-    commitment_id: u64,
-    seller: &Address,
-    kind: crate::reputation::PaidOutcomeKind,
-    paid_amount: i128,
-    refund_amount: i128,
-    settlement_digest: &BytesN<32>,
-) {
+/// Publishes an event when an external escrow binding is verified against a commitment.
+pub fn escrow_binding_verified(env: &Env, pact_id: u64, escrow: &Address, terms_hash: &BytesN<32>) {
     env.events().publish(
-        (symbol_short!("paidfin"), commitment_id, seller.clone()),
-        (kind, paid_amount, refund_amount, settlement_digest.clone()),
+        (symbol_short!("esc_bind"), pact_id, escrow.clone()),
+        terms_hash.clone(),
     );
 }

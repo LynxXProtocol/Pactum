@@ -20,7 +20,7 @@ env:
 jobs:
   lint:
     name: Format & Clippy
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -28,8 +28,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: rustfmt, clippy
           targets: wasm32v1-none
@@ -51,19 +51,19 @@ jobs:
 
       - name: Run Clippy
         working-directory: contracts
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
-      - name: Set up Node.js for ID validation
+      - name: Set up Node.js for ID validation (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Verify contract error code uniqueness (Issue #232)
         run: node scripts/ci/check-numeric-ids.mjs --contracts-only
 
   test:
     name: Contract Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -74,8 +74,8 @@ jobs:
       # The upgrade tests embed a fixture via contractimport! from
       # target/wasm32-unknown-unknown, so that target is what the suite needs,
       # not the wasm32v1-none one the deployable artifact is built for.
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32-unknown-unknown
 
@@ -100,7 +100,7 @@ jobs:
 
   build:
     name: Optimized Wasm Build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -108,8 +108,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32v1-none
 
@@ -130,7 +130,7 @@ jobs:
       # codegen-units = 1, panic = "abort", stripped.
       - name: Build optimized Soroban Wasm contract
         working-directory: contracts
-        run: cargo build --target wasm32v1-none --release -p registry -p timelock
+        run: cargo build --target wasm32v1-none --release -p registry -p timelock --locked
 
       - name: Report Wasm size
         id: size

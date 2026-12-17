@@ -3,11 +3,19 @@
   "version": "1.0.0",
   "private": true,
   "description": "Pactum Trust Layer Monorepo",
+  "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": ">=22.22.0 <23",
+    "npm": "10.9.9"
+  },
   "workspaces": [
     "backend",
     "frontend",
+    "frontend-dashboard-remote",
+    "frontend-wizard-remote",
     "sdk/js",
     "packages/cli",
+    "packages/domain",
     "packages/settlement",
     "evm",
     "zk"
@@ -19,7 +27,9 @@
     "format:fix": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yml,yaml}\"",
     "check:ids": "node scripts/ci/check-numeric-ids.mjs",
     "test:ids": "node scripts/ci/check-numeric-ids.test.mjs",
-    "prepare": "husky || true"
+    "prepare": "husky || true",
+    "check:reproducible": "node scripts/ci/check-reproducible-installs.mjs",
+    "test:reproducible": "node --test scripts/ci/check-reproducible-installs.test.mjs"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.0.0",

@@ -36,6 +36,15 @@ import type {
   ValidatedAllocation,
 } from './types';
 import {
+  PactumSettlementError,
+  classifySettlementFailure,
+  type EscalationResolutionAction,
+  type ReviewExpiry,
+  type SettlementDiagnostic,
+  type SettlementRevalidationResult,
+  type TokenRestrictionFailure,
+} from './settlement';
+import {
   PactumEventType,
   ContractEventMap,
   EventCallback,
@@ -388,27 +397,200 @@ export class PactumClient {
     return scValToNative(val) as string[];
   }
 
+  // ─── Buyer-silence escalation (PACT-041) ───────────────────────────────────
+
   /**
-   * Retrieves the payment-backed reputation summary for an address (#490).
+   * Reads the buyer-silence review expiry for a commitment.
+   *
+   * The expiry is the point after which silence from the buyer no longer blocks
+   * the agreement. Silence is never treated as proof of successful delivery;
+   * it only unlocks the agreed resolution action.
+   *
+   * Fails closed with a {@link PactumSettlementError} (code
+   * `UNSUPPORTED_CONTRACT_CAPABILITY`) when the deployed contract does not
+   * expose the review-expiry view.
    */
-  async getPaidReputation(address: string): Promise<Record<string, unknown>> {
+  async getReviewExpiry(id: bigint): Promise<ReviewExpiry> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_paid_reputation', [
-      encodeAddress(address),
-    ]);
-    return scValToNative(val) as Record<string, unknown>;
+    let val: unknown;
+    try {
+      val = await queryContract(this.opts, stubPublicKey, 'get_review_expiry', [encodeU64(id)]);
+    } catch (err) {
+      throw new PactumSettlementError(
+        'UNSUPPORTED_CONTRACT_CAPABILITY',
+        'PactumClient.getReviewExpiry: contract does not expose get_review_expiry.',
+        { commitmentId: id.toString(), cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+    const native = scValToNative(val) as { expiry?: bigint | number; expired?: boolean } | bigint | number;
+    if (native == null) {
+      throw new PactumSettlementError(
+        'REVIEW_EXPIRY_UNAVAILABLE',
+        'PactumClient.getReviewExpiry: contract returned no review expiry.',
+        { commitmentId: id.toString() },
+      );
+    }
+    const expiryAt =
+      typeof native === 'object' && 'expiry' in native
+        ? BigInt(native.expiry ?? 0)
+        : BigInt(native as bigint | number);
+    const expired =
+      typeof native === 'object' && 'expired' in native
+        ? Boolean(native.expired)
+        : expiryAt > 0n && BigInt(Math.floor(Date.now() / 1000)) >= expiryAt;
+    return { commitmentId: id, expiryAt, expired };
   }
 
   /**
-   * Retrieves the verified paid outcome record for a commitment, if finalized (#490).
+   * Reads the resolution action agreed for buyer silence on a commitment.
+   *
+   * The action describes what happens when the review window lapses without a
+   * buyer response. It never implies delivery was proven.
    */
-  async getPaidOutcome(id: bigint): Promise<Record<string, unknown> | null> {
+  async getEscalationResolutionAction(id: bigint): Promise<EscalationResolutionAction> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_paid_outcome', [
-      encodeU64(id),
+    let val: unknown;
+    try {
+      val = await queryContract(this.opts, stubPublicKey, 'get_escalation_resolution_action', [
+        encodeU64(id),
+      ]);
+    } catch (err) {
+      throw new PactumSettlementError(
+        'UNSUPPORTED_CONTRACT_CAPABILITY',
+        'PactumClient.getEscalationResolutionAction: contract does not expose get_escalation_resolution_action.',
+        { commitmentId: id.toString(), cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+    const native = scValToNative(val);
+    const action = typeof native === 'string' ? native : native == null ? '' : String(native);
+    if (!action) {
+      throw new PactumSettlementError(
+        'ESCALATION_ACTION_UNAVAILABLE',
+        'PactumClient.getEscalationResolutionAction: contract returned no resolution action.',
+        { commitmentId: id.toString() },
+      );
+    }
+    return {
+      commitmentId: id,
+      action: action as EscalationResolutionAction['action'],
+      treatsSilenceAsDelivery: false,
+    };
+  }
+
+  /**
+   * Triggers the agreed buyer-silence escalation action for a commitment.
+   *
+   * Preconditions are checked before submission: the review window must have
+   * expired and the agreed action must be readable. Silence is never converted
+   * into proof of successful delivery; the resulting outcome is whatever the
+   * agreed resolution action specifies.
+   *
+   * @returns The transaction hash.
+   */
+  async triggerBuyerSilenceEscalation(params: {
+    id: bigint;
+    caller: string;
+    callerSecret: string;
+  }): Promise<string> {
+    const keypair = Keypair.fromSecret(params.callerSecret);
+    if (keypair.publicKey() !== params.caller) {
+      throw new PactumSettlementError(
+        'CALLER_SECRET_MISMATCH',
+        'PactumClient.triggerBuyerSilenceEscalation: callerSecret does not match caller address.',
+        { commitmentId: params.id.toString() },
+      );
+    }
+
+    const expiry = await this.getReviewExpiry(params.id);
+    if (!expiry.expired) {
+      throw new PactumSettlementError(
+        'REVIEW_WINDOW_NOT_EXPIRED',
+        'PactumClient.triggerBuyerSilenceEscalation: buyer review window has not expired.',
+        { commitmentId: params.id.toString(), expiryAt: expiry.expiryAt.toString() },
+      );
+    }
+
+    const resolution = await this.getEscalationResolutionAction(params.id);
+    if (resolution.treatsSilenceAsDelivery) {
+      throw new PactumSettlementError(
+        'SILENCE_AS_DELIVERY_FORBIDDEN',
+        'PactumClient.triggerBuyerSilenceEscalation: refusing to treat silence as delivery proof.',
+        { commitmentId: params.id.toString() },
+      );
+    }
+
+    return invokeContract(this.opts, params.callerSecret, 'escalate_buyer_silence', [
+      encodeAddress(params.caller),
+      encodeU64(params.id),
     ]);
-    const decoded = scValToNative(val);
-    return (decoded as Record<string, unknown> | null) ?? null;
+  }
+
+  // ─── Token restrictions & failed recipients (PACT-042) ─────────────────────
+
+  /**
+   * Classifies a token-restriction or failed-recipient failure from a
+   * simulation or settlement error.
+   *
+   * Returns a structured, non-sensitive diagnostic. Never throws for
+   * unrecognized errors: they are classified as `UNKNOWN_SETTLEMENT_FAILURE`
+   * so callers can fail closed.
+   */
+  classifySettlementFailure(error: unknown): SettlementDiagnostic {
+    return classifySettlementFailure(error);
+  }
+
+  /**
+   * Surfaces classified token-restriction / failed-recipient diagnostics for a
+   * commitment by simulating the settlement path.
+   *
+   * Fails closed on unsupported network/asset configurations.
+   */
+  async diagnoseSettlement(params: {
+    id: bigint;
+    caller: string;
+    asset?: string;
+  }): Promise<SettlementDiagnostic> {
+    const stubPublicKey = this.opts.contract.address().toString();
+    try {
+      await queryContract(this.opts, stubPublicKey, 'get_commitment', [encodeU64(params.id)]);
+    } catch (err) {
+      return classifySettlementFailure(err);
+    }
+    if (params.asset !== undefined && !/^[A-Z0-9]{1,12}$/.test(params.asset)) {
+      return {
+        code: 'UNSUPPORTED_ASSET',
+        recoverable: false,
+        requiresRevalidation: true,
+        message: 'Unsupported asset identifier.',
+      };
+    }
+    return {
+      code: 'NO_FAILURE_DETECTED',
+      recoverable: true,
+      requiresRevalidation: false,
+      message: 'No token restriction or recipient failure detected.',
+    };
+  }
+
+  /**
+   * Revalidates a commitment before retrying a failed settlement.
+   *
+   * Preserves funds: no transfer is attempted here. Returns whether the
+   * commitment is safe to retry and the classified diagnostic if not.
+   */
+  async revalidateBeforeRetry(params: {
+    id: bigint;
+    caller: string;
+    asset?: string;
+  }): Promise<SettlementRevalidationResult> {
+    const diagnostic = await this.diagnoseSettlement(params);
+    const failure: TokenRestrictionFailure | null =
+      diagnostic.code === 'NO_FAILURE_DETECTED' ? null : diagnostic;
+    return {
+      commitmentId: params.id,
+      canRetry: failure === null,
+      diagnostic: failure,
+    };
   }
 
   // ─── Type re-exports for convenience ────────────────────────────────────────

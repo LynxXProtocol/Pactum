@@ -27,43 +27,45 @@ Have an idea for a new feature or improvement? We'd love to hear it! Open an iss
 ## Development Setup
 
 - Clone the repository.
-- Install dependencies using `npm install` in the relevant directories (e.g., `frontend`).
+- Use the pinned toolchains: Node.js 22.24.0 (`.nvmrc` — `nvm use`) and the
+  Rust version in `rust-toolchain.toml` (rustup picks it up automatically).
+- Install dependencies **once, from the repository root**: `npm ci`. Every
+  package (backend, frontend host, both remotes, sdk, cli, evm, zk) is a
+  member of the root npm workspace with a single root `package-lock.json`;
+  never run `npm install` inside a package directory or add a nested
+  lockfile. See [`docs/reproducible-installs.md`](./docs/reproducible-installs.md).
 - Run the development server or local node as specified in the README.
 
 ## Testing Soroban Contracts
 
 ### Environment Setup
 
-- **Install Rust toolchain** (stable, ≥1.74 for Soroban):
+- **Install Rust via rustup** — the exact pinned toolchain, components and
+  WASM targets in `rust-toolchain.toml` are installed automatically on the
+  first `cargo` invocation in the repository. Do not override it with a
+  floating `stable`.
+- **Install Stellar CLI** (pinned to the version CI uses):
   ```bash
-  rustup update stable
-  ```
-- **Add the WASM target**:
-  ```bash
-  rustup target add wasm32-unknown-unknown
-  ```
-- **Install Soroban CLI**:
-  ```bash
-  cargo install --locked soroban-cli
+  cargo install --locked --version 27.1.0 stellar-cli
   ```
 
 ### Running Tests
 
 - **Run the full test suite**:
   ```bash
-  cd contracts/registry
-  cargo test
+  cd contracts
+  cargo test --workspace --locked
   ```
 - **Run a specific test**:
   ```bash
-  cargo test test_dispute_window_expired
+  cargo test --locked test_dispute_window_expired
   ```
 
 ### Troubleshooting
 
 - `error: no such target 'wasm32-unknown-unknown'` → Step 2 is missing.
-- `soroban: command not found` → Step 3 is missing.
-- **Toolchain mismatch** → Run `rustup override set stable`.
+- `stellar: command not found` → Step 2 is missing.
+- **Toolchain mismatch** → Remove any `rustup override` for this repo; `rust-toolchain.toml` pins the exact version.
 
 ## Code of Conduct
 

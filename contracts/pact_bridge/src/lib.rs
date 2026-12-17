@@ -1,495 +1,475 @@
-//! Non-custodial binding and settlement-finalization adapter (`pact_bridge`).
-//!
-//! # Security & Ownership Boundaries
-//! * **Non-custodial**: This contract holds zero tokens and has no token-transfer
-//!   or seizure authority. Escrow funds remain solely in the bound escrow account.
-//! * **Intake vs Exit Pause (#489)**: `pause_intake` (callable by `admin` or
-//!   `PauseGuardian`) halts new `bind_pact_escrow` intake without blocking
-//!   `finalize_settlement` or participant refunds/exits. `pause_exit` is
-//!   restricted exclusively to `admin`.
-//! * **Paid-History Finalization (#490)**: Only a verified bound escrow or the
-//!   buyer may finalize settlement evidence; seller self-attestation is rejected
-//!   (`Error::SelfAttestationForbidden`).
-
 #![no_std]
+#![allow(clippy::too_many_arguments)]
 
-use registry::reputation::PaidOutcomeKind;
-use registry::RegistryContractClient;
+pub mod errors;
+pub mod events;
+pub mod types;
+
+#[cfg(test)]
+mod test;
+
+use errors::BridgeError;
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, panic_with_error, symbol_short, Address,
-    BytesN, Env,
+    contract, contractimpl, panic_with_error, vec, xdr::ToXdr, Address, Bytes, BytesN, Env,
+    IntoVal, Map, Symbol, TryFromVal, Val,
 };
+use types::{BindingStatus, DataKey, EscrowBinding, ProviderSpec};
 
-pub const SCHEMA_VERSION_V1: u32 = 1;
-pub const TTL_THRESHOLD_LEDGERS: u32 = 14 * 17280;
-pub const TTL_EXTEND_LEDGERS: u32 = 30 * 17280;
-
-#[contracterror]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum BridgeError {
-    AlreadyInitialized = 1,
-    NotInitialized = 2,
-    NotAdmin = 3,
-    NotPauseGuardian = 4,
-    NotUpgradeAdmin = 5,
-    IntakePaused = 6,
-    ExitPaused = 7,
-    Unauthorized = 8,
-    SelfAttestationForbidden = 9,
-    InvalidBinding = 10,
-    BindingNotFound = 11,
-    BindingConflict = 12,
-    InvalidSettlementEvidence = 13,
-    SettlementAlreadyFinalized = 14,
-    SchemaDowngrade = 15,
-    UnsupportedSchemaVersion = 16,
-    Overflow = 17,
+fn enter_reentrancy(env: &Env) {
+    if env.storage().instance().has(&DataKey::ReentrancyLock) {
+        panic_with_error!(env, BridgeError::ReentrantCall);
+    }
+    env.storage().instance().set(&DataKey::ReentrancyLock, &true);
 }
 
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PactBinding {
-    pub commitment_id: u64,
-    pub pact_id_hash: BytesN<32>,
-    pub escrow_address: Address,
-    pub buyer: Address,
-    pub seller: Address,
-    pub total_amount: i128,
-    pub bound_at: u64,
+fn exit_reentrancy(env: &Env) {
+    env.storage().instance().remove(&DataKey::ReentrancyLock);
 }
 
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct SettlementEvidence {
-    pub commitment_id: u64,
-    pub settlement_digest: BytesN<32>,
-    pub paid_amount: i128,
-    pub refund_amount: i128,
-    pub kind: PaidOutcomeKind,
-    pub settled_at: u64,
-    pub finalized_by: Address,
+fn require_admin(env: &Env) -> Address {
+    let admin: Address = env
+        .storage()
+        .instance()
+        .get(&DataKey::Admin)
+        .unwrap_or_else(|| panic_with_error!(env, BridgeError::NotInitialized));
+    admin.require_auth();
+    admin
 }
 
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum BridgeKey {
-    Admin,
-    Registry,
-    UpgradeAdmin,
-    SchemaVersion,
-    IntakePaused,
-    ExitPaused,
-    PauseGuardian,
-    Binding(u64),
-    Settlement(u64),
+fn require_registry(env: &Env) -> Address {
+    env.storage()
+        .instance()
+        .get(&DataKey::Registry)
+        .unwrap_or_else(|| panic_with_error!(env, BridgeError::NotInitialized))
 }
 
+fn binding_tuple_digest(
+    env: &Env,
+    network: &Symbol,
+    escrow_address: &Address,
+    buyer: &Address,
+    seller: &Address,
+    asset: &Address,
+    amount: i128,
+    terms_digest: &BytesN<32>,
+    provider_version: u32,
+) -> BytesN<32> {
+    let mut payload = Bytes::new(env);
+    payload.append(&network.clone().to_xdr(env));
+    payload.append(&escrow_address.clone().to_xdr(env));
+    payload.append(&buyer.clone().to_xdr(env));
+    payload.append(&seller.clone().to_xdr(env));
+    payload.append(&asset.clone().to_xdr(env));
+    payload.append(&amount.to_xdr(env));
+    payload.append(&terms_digest.clone().to_xdr(env));
+    payload.append(&provider_version.to_xdr(env));
+    env.crypto().sha256(&payload).into()
+}
+
+fn verify_registry_commitment(
+    env: &Env,
+    registry: &Address,
+    pact_id: u64,
+    buyer: &Address,
+    seller: &Address,
+    terms_digest: &BytesN<32>,
+) {
+    let fn_name = Symbol::new(env, "get_commitment");
+    let args = vec![env, pact_id.into_val(env)];
+    let raw: Map<Symbol, Val> = env.invoke_contract(registry, &fn_name, args);
+
+    let issuer_val = raw
+        .get(Symbol::new(env, "issuer"))
+        .unwrap_or_else(|| panic_with_error!(env, BridgeError::CommitmentMismatch));
+    let counterparty_val = raw
+        .get(Symbol::new(env, "counterparty"))
+        .unwrap_or_else(|| panic_with_error!(env, BridgeError::CommitmentMismatch));
+    let terms_val = raw
+        .get(Symbol::new(env, "terms_hash"))
+        .unwrap_or_else(|| panic_with_error!(env, BridgeError::CommitmentMismatch));
+
+    let issuer = Address::try_from_val(env, &issuer_val)
+        .unwrap_or_else(|_| panic_with_error!(env, BridgeError::CommitmentMismatch));
+    let counterparty = Address::try_from_val(env, &counterparty_val)
+        .unwrap_or_else(|_| panic_with_error!(env, BridgeError::CommitmentMismatch));
+    let on_chain_terms = BytesN::<32>::try_from_val(env, &terms_val)
+        .unwrap_or_else(|_| panic_with_error!(env, BridgeError::CommitmentMismatch));
+
+    if &on_chain_terms != terms_digest {
+        panic_with_error!(env, BridgeError::CommitmentMismatch);
+    }
+
+    let parties_match = (&issuer == buyer && &counterparty == seller)
+        || (&issuer == seller && &counterparty == buyer);
+    if !parties_match {
+        panic_with_error!(env, BridgeError::CommitmentMismatch);
+    }
+}
+
+/// Non-custodial binding and finalization adapter for Payment Pacts.
+///
+/// Binds accepted registry terms to a unique, immutable escrow implementation so
+/// unrelated or duplicate escrows can never be presented as a funded pact.
 #[contract]
 pub struct PactBridgeContract;
 
 #[contractimpl]
 impl PactBridgeContract {
-    /// Initializes the non-custodial `pact_bridge` adapter.
-    pub fn initialize(env: Env, admin: Address, registry: Address, upgrade_admin: Address) {
-        if env.storage().instance().has(&BridgeKey::Admin) {
+    /// Initializes the bridge with an admin and the canonical Pactum registry contract.
+    pub fn initialize(env: Env, admin: Address, registry: Address) {
+        if env.storage().instance().has(&DataKey::Admin) {
             panic_with_error!(&env, BridgeError::AlreadyInitialized);
         }
         admin.require_auth();
-
-        env.storage().instance().set(&BridgeKey::Admin, &admin);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::Registry, &registry);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::UpgradeAdmin, &upgrade_admin);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::SchemaVersion, &SCHEMA_VERSION_V1);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::IntakePaused, &false);
-        env.storage().instance().set(&BridgeKey::ExitPaused, &false);
-        extend_instance_ttl(&env);
-
-        env.events()
-            .publish((symbol_short!("brg_init"), admin), (registry, upgrade_admin));
+        env.storage().instance().set(&DataKey::Admin, &admin);
+        env.storage().instance().set(&DataKey::Registry, &registry);
     }
 
-    pub fn get_admin(env: Env) -> Address {
-        require_admin_addr(&env)
-    }
-
-    pub fn get_registry(env: Env) -> Address {
-        env.storage()
-            .instance()
-            .get(&BridgeKey::Registry)
-            .unwrap_or_else(|| panic_with_error!(&env, BridgeError::NotInitialized))
-    }
-
-    pub fn get_upgrade_admin(env: Env) -> Address {
-        env.storage()
-            .instance()
-            .get(&BridgeKey::UpgradeAdmin)
-            .unwrap_or_else(|| panic_with_error!(&env, BridgeError::NotInitialized))
-    }
-
-    pub fn schema_version(env: Env) -> u32 {
-        env.storage()
-            .instance()
-            .get(&BridgeKey::SchemaVersion)
-            .unwrap_or(SCHEMA_VERSION_V1)
-    }
-
-    pub fn is_intake_paused(env: Env) -> bool {
-        env.storage()
-            .instance()
-            .get(&BridgeKey::IntakePaused)
-            .unwrap_or(false)
-    }
-
-    pub fn is_exit_paused(env: Env) -> bool {
-        env.storage()
-            .instance()
-            .get(&BridgeKey::ExitPaused)
-            .unwrap_or(false)
-    }
-
-    pub fn get_pause_guardian(env: Env) -> Option<Address> {
-        env.storage().instance().get(&BridgeKey::PauseGuardian)
-    }
-
-    pub fn set_pause_guardian(env: Env, admin: Address, guardian: Option<Address>) {
-        admin.require_auth();
-        if admin != require_admin_addr(&env) {
-            panic_with_error!(&env, BridgeError::NotAdmin);
-        }
-        let old: Option<Address> = env.storage().instance().get(&BridgeKey::PauseGuardian);
-        match &guardian {
-            Some(addr) => env.storage().instance().set(&BridgeKey::PauseGuardian, addr),
-            None => env.storage().instance().remove(&BridgeKey::PauseGuardian),
-        }
-        extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("pguard"),), (old, guardian));
-    }
-
-    /// Pauses new pact-escrow bindings without halting settlement finalization or exits.
-    pub fn pause_intake(env: Env, caller: Address) {
-        caller.require_auth();
-        require_admin_or_guardian(&env, &caller);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::IntakePaused, &true);
-        extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("intkpause"),), caller);
-    }
-
-    /// Resumes new pact-escrow bindings.
-    pub fn unpause_intake(env: Env, caller: Address) {
-        caller.require_auth();
-        require_admin_or_guardian(&env, &caller);
-        env.storage()
-            .instance()
-            .set(&BridgeKey::IntakePaused, &false);
-        extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("intkunp"),), caller);
-    }
-
-    /// Pauses settlement finalization / exit paths (admin only).
-    pub fn pause_exit(env: Env, admin: Address) {
-        admin.require_auth();
-        if admin != require_admin_addr(&env) {
-            panic_with_error!(&env, BridgeError::NotAdmin);
-        }
-        env.storage().instance().set(&BridgeKey::ExitPaused, &true);
-        extend_instance_ttl(&env);
-        env.events().publish((symbol_short!("exitpause"),), admin);
-    }
-
-    /// Resumes settlement finalization / exit paths (admin only).
-    pub fn unpause_exit(env: Env, admin: Address) {
-        admin.require_auth();
-        if admin != require_admin_addr(&env) {
-            panic_with_error!(&env, BridgeError::NotAdmin);
-        }
-        env.storage().instance().set(&BridgeKey::ExitPaused, &false);
-        extend_instance_ttl(&env);
-        env.events().publish((symbol_short!("exitunp"),), admin);
-    }
-
-    /// Transfers upgrade authority (must be authorized by current `UpgradeAdmin`, i.e. Timelock).
-    pub fn set_upgrade_admin(env: Env, new_admin: Address) {
-        let current = Self::get_upgrade_admin(env.clone());
-        current.require_auth();
-        env.storage()
-            .instance()
-            .set(&BridgeKey::UpgradeAdmin, &new_admin);
-        extend_instance_ttl(&env);
-        env.events()
-            .publish((symbol_short!("upgadmin"), new_admin), current);
-    }
-
-    /// Upgrades this bridge contract's Wasm in-place (Timelock / `UpgradeAdmin` only).
-    pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
-        let current_admin = Self::get_upgrade_admin(env.clone());
-        current_admin.require_auth();
-
-        let current_version = Self::schema_version(env.clone());
-        if new_schema_version < current_version {
-            panic_with_error!(&env, BridgeError::SchemaDowngrade);
-        }
-        if new_schema_version > SCHEMA_VERSION_V1 {
-            panic_with_error!(&env, BridgeError::UnsupportedSchemaVersion);
-        }
-        env.storage()
-            .instance()
-            .set(&BridgeKey::SchemaVersion, &new_schema_version);
-        extend_instance_ttl(&env);
-
-        env.events().publish(
-            (symbol_short!("upgraded"), new_wasm_hash.clone()),
-            (current_version, new_schema_version),
-        );
-        env.deployer().update_current_contract_wasm(new_wasm_hash);
-    }
-
-    /// Binds a registry commitment to a non-custodial escrow account and participants.
+    /// Registers an approved, immutable escrow provider implementation.
     ///
-    /// Gated by intake pause; idempotent on exact replay.
-    #[allow(clippy::too_many_arguments)]
-    pub fn bind_pact_escrow(
+    /// Rejects mutable implementations (`immutable == false`) fail-closed.
+    pub fn register_provider(
         env: Env,
-        caller: Address,
-        commitment_id: u64,
-        pact_id_hash: BytesN<32>,
+        provider: Address,
+        version: u32,
+        code_hash: BytesN<32>,
+        immutable: bool,
+    ) {
+        require_admin(&env);
+        if !immutable {
+            panic_with_error!(&env, BridgeError::MutableImplementation);
+        }
+
+        let spec = ProviderSpec {
+            provider: provider.clone(),
+            version,
+            code_hash: code_hash.clone(),
+            immutable: true,
+            active: true,
+        };
+        env.storage()
+            .persistent()
+            .set(&DataKey::Provider(provider.clone(), version), &spec);
+        events::provider_registered(&env, &provider, version, &code_hash);
+    }
+
+    /// Revokes a previously registered provider implementation so no new pacts can bind to it.
+    pub fn revoke_provider(env: Env, provider: Address, version: u32) {
+        require_admin(&env);
+        let key = DataKey::Provider(provider.clone(), version);
+        let mut spec: ProviderSpec = env
+            .storage()
+            .persistent()
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(&env, BridgeError::UnknownProvider));
+        spec.active = false;
+        env.storage().persistent().set(&key, &spec);
+        events::provider_revoked(&env, &provider, version);
+    }
+
+    /// Binds accepted pact terms to a unique, immutable escrow instance.
+    ///
+    /// Enforces:
+    /// - Both `buyer` and `seller` authorize the binding.
+    /// - `pact_id` exists in the configured `RegistryContract` with matching
+    ///   parties and `terms_digest`.
+    /// - `provider` + `provider_version` + `provider_code_hash` matches an active,
+    ///   immutable registered provider.
+    /// - Neither `pact_id`, `escrow_address`, nor the canonical binding tuple has
+    ///   already been bound.
+    pub fn bind_escrow(
+        env: Env,
+        pact_id: u64,
+        network: Symbol,
         escrow_address: Address,
         buyer: Address,
         seller: Address,
-        total_amount: i128,
-    ) {
-        if Self::is_intake_paused(env.clone()) {
-            panic_with_error!(&env, BridgeError::IntakePaused);
-        }
-        caller.require_auth();
+        asset: Address,
+        amount: i128,
+        terms_digest: BytesN<32>,
+        provider: Address,
+        provider_version: u32,
+        provider_code_hash: BytesN<32>,
+    ) -> EscrowBinding {
+        enter_reentrancy(&env);
 
-        if caller != buyer && caller != seller {
-            panic_with_error!(&env, BridgeError::Unauthorized);
+        if buyer == seller {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::SameParty);
         }
-        if buyer == seller
-            || escrow_address == buyer
-            || escrow_address == seller
-            || total_amount <= 0
-            || pact_id_hash == BytesN::from_array(&env, &[0u8; 32])
-        {
-            panic_with_error!(&env, BridgeError::InvalidBinding);
+        if amount <= 0 {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::InvalidAmount);
         }
 
-        let key = BridgeKey::Binding(commitment_id);
-        if let Some(existing) = env
+        buyer.require_auth();
+        seller.require_auth();
+
+        let provider_key = DataKey::Provider(provider.clone(), provider_version);
+        let spec: ProviderSpec = env
             .storage()
             .persistent()
-            .get::<BridgeKey, PactBinding>(&key)
-        {
-            if existing.pact_id_hash == pact_id_hash
-                && existing.escrow_address == escrow_address
-                && existing.buyer == buyer
-                && existing.seller == seller
-                && existing.total_amount == total_amount
-            {
-                return;
-            }
-            panic_with_error!(&env, BridgeError::BindingConflict);
+            .get(&provider_key)
+            .unwrap_or_else(|| {
+                exit_reentrancy(&env);
+                panic_with_error!(&env, BridgeError::UnknownProvider)
+            });
+
+        if !spec.active {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::UnknownProvider);
+        }
+        if !spec.immutable {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::MutableImplementation);
+        }
+        if spec.code_hash != provider_code_hash || spec.version != provider_version {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::ProviderVersionMismatch);
         }
 
-        let binding = PactBinding {
-            commitment_id,
-            pact_id_hash: pact_id_hash.clone(),
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::BindingByPact(pact_id))
+        {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::DuplicatePactBinding);
+        }
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::PactByEscrow(escrow_address.clone()))
+        {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::DuplicateEscrowBinding);
+        }
+
+        let tuple_digest = binding_tuple_digest(
+            &env,
+            &network,
+            &escrow_address,
+            &buyer,
+            &seller,
+            &asset,
+            amount,
+            &terms_digest,
+            provider_version,
+        );
+        if env
+            .storage()
+            .persistent()
+            .has(&DataKey::TermsBinding(tuple_digest.clone()))
+        {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::DuplicateTermsBinding);
+        }
+
+        let registry = require_registry(&env);
+        verify_registry_commitment(&env, &registry, pact_id, &buyer, &seller, &terms_digest);
+
+        let binding = EscrowBinding {
+            pact_id,
+            network: network.clone(),
             escrow_address: escrow_address.clone(),
-            buyer,
-            seller,
-            total_amount,
+            buyer: buyer.clone(),
+            seller: seller.clone(),
+            asset: asset.clone(),
+            amount,
+            terms_digest: terms_digest.clone(),
+            provider,
+            provider_version,
+            provider_code_hash,
+            status: BindingStatus::Bound,
             bound_at: env.ledger().timestamp(),
         };
-        env.storage().persistent().set(&key, &binding);
+
         env.storage()
             .persistent()
-            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-
-        env.events().publish(
-            (symbol_short!("pactbind"), commitment_id),
-            (pact_id_hash, escrow_address, total_amount),
-        );
-    }
-
-    /// Finalizes a payment-backed outcome in the registry from verified bound escrow
-    /// settlement evidence.
-    ///
-    /// Gated by exit pause (NOT intake pause, so participant exits remain open when
-    /// intake is halted). Rejects seller self-attestation (`Error::SelfAttestationForbidden`).
-    #[allow(clippy::too_many_arguments)]
-    pub fn finalize_settlement(
-        env: Env,
-        caller: Address,
-        commitment_id: u64,
-        settlement_digest: BytesN<32>,
-        paid_amount: i128,
-        refund_amount: i128,
-        kind: PaidOutcomeKind,
-        settled_at: u64,
-    ) {
-        if Self::is_exit_paused(env.clone()) {
-            panic_with_error!(&env, BridgeError::ExitPaused);
-        }
-        caller.require_auth();
-
-        let binding: PactBinding = env
-            .storage()
-            .persistent()
-            .get(&BridgeKey::Binding(commitment_id))
-            .unwrap_or_else(|| panic_with_error!(&env, BridgeError::BindingNotFound));
-
-        // Seller self-attestation can never finalize paid-completion history.
-        if caller == binding.seller {
-            panic_with_error!(&env, BridgeError::SelfAttestationForbidden);
-        }
-        if caller != binding.escrow_address && caller != binding.buyer {
-            panic_with_error!(&env, BridgeError::Unauthorized);
-        }
-
-        if paid_amount < 0 || refund_amount < 0 {
-            panic_with_error!(&env, BridgeError::InvalidSettlementEvidence);
-        }
-        let total_allocated = paid_amount
-            .checked_add(refund_amount)
-            .unwrap_or_else(|| panic_with_error!(&env, BridgeError::Overflow));
-        if total_allocated > binding.total_amount {
-            panic_with_error!(&env, BridgeError::InvalidSettlementEvidence);
-        }
-
-        let valid_kind = match kind {
-            PaidOutcomeKind::Paid | PaidOutcomeKind::Late => paid_amount > 0 && refund_amount == 0,
-            PaidOutcomeKind::SplitResolved => paid_amount > 0 && refund_amount > 0,
-            PaidOutcomeKind::Refunded => refund_amount > 0,
-            PaidOutcomeKind::Cancelled => paid_amount == 0 && refund_amount == 0,
-        };
-        if !valid_kind || settlement_digest == BytesN::from_array(&env, &[0u8; 32]) {
-            panic_with_error!(&env, BridgeError::InvalidSettlementEvidence);
-        }
-
-        let s_key = BridgeKey::Settlement(commitment_id);
-        if let Some(existing) = env
-            .storage()
-            .persistent()
-            .get::<BridgeKey, SettlementEvidence>(&s_key)
-        {
-            if existing.settlement_digest == settlement_digest
-                && existing.paid_amount == paid_amount
-                && existing.refund_amount == refund_amount
-                && existing.kind == kind
-            {
-                return;
-            }
-            panic_with_error!(&env, BridgeError::SettlementAlreadyFinalized);
-        }
-
-        let effective_settled_at = if settled_at > 0 {
-            settled_at
-        } else {
-            env.ledger().timestamp()
-        };
-
-        let evidence = SettlementEvidence {
-            commitment_id,
-            settlement_digest: settlement_digest.clone(),
-            paid_amount,
-            refund_amount,
-            kind,
-            settled_at: effective_settled_at,
-            finalized_by: caller,
-        };
-        env.storage().persistent().set(&s_key, &evidence);
+            .set(&DataKey::BindingByPact(pact_id), &binding);
         env.storage()
             .persistent()
-            .extend_ttl(&s_key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+            .set(&DataKey::PactByEscrow(escrow_address.clone()), &pact_id);
+        env.storage()
+            .persistent()
+            .set(&DataKey::TermsBinding(tuple_digest), &pact_id);
 
-        let registry_addr = Self::get_registry(env.clone());
-        let registry = RegistryContractClient::new(&env, &registry_addr);
-        registry.finalize_paid_outcome(
-            &env.current_contract_address(),
-            &commitment_id,
-            &binding.pact_id_hash,
-            &settlement_digest,
-            &binding.escrow_address,
-            &binding.buyer,
-            &binding.seller,
-            &paid_amount,
-            &refund_amount,
-            &kind,
-            &effective_settled_at,
+        events::escrow_bound(
+            &env,
+            pact_id,
+            &network,
+            &escrow_address,
+            &buyer,
+            &seller,
+            &asset,
+            amount,
+            &terms_digest,
+            provider_version,
         );
 
-        env.events().publish(
-            (symbol_short!("settlefin"), commitment_id),
-            (kind, paid_amount, refund_amount, settlement_digest),
-        );
-    }
-
-    pub fn get_binding(env: Env, commitment_id: u64) -> Option<PactBinding> {
-        let key = BridgeKey::Binding(commitment_id);
-        let binding = env.storage().persistent().get(&key);
-        if binding.is_some() {
-            env.storage()
-                .persistent()
-                .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-        }
+        exit_reentrancy(&env);
         binding
     }
 
-    pub fn get_settlement_evidence(env: Env, commitment_id: u64) -> Option<SettlementEvidence> {
-        let key = BridgeKey::Settlement(commitment_id);
-        let evidence = env.storage().persistent().get(&key);
-        if evidence.is_some() {
-            env.storage()
-                .persistent()
-                .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+    /// Marks a bound escrow as funded. Only the bound `escrow_address` may authorize this transition.
+    pub fn mark_funded(env: Env, pact_id: u64, escrow_address: Address) {
+        enter_reentrancy(&env);
+        escrow_address.require_auth();
+
+        let mut binding: EscrowBinding = env
+            .storage()
+            .persistent()
+            .get(&DataKey::BindingByPact(pact_id))
+            .unwrap_or_else(|| {
+                exit_reentrancy(&env);
+                panic_with_error!(&env, BridgeError::BindingNotFound)
+            });
+
+        if binding.escrow_address != escrow_address {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::BindingMismatch);
         }
-        evidence
-    }
-}
-
-fn require_admin_addr(env: &Env) -> Address {
-    env.storage()
-        .instance()
-        .get(&BridgeKey::Admin)
-        .unwrap_or_else(|| panic_with_error!(env, BridgeError::NotInitialized))
-}
-
-fn require_admin_or_guardian(env: &Env, caller: &Address) {
-    let admin = require_admin_addr(env);
-    if caller == &admin {
-        return;
-    }
-    if let Some(guardian) = env
-        .storage()
-        .instance()
-        .get::<BridgeKey, Address>(&BridgeKey::PauseGuardian)
-    {
-        if caller == &guardian {
+        if binding.status == BindingStatus::Funded {
+            exit_reentrancy(&env);
             return;
         }
+        if binding.status != BindingStatus::Bound {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::InvalidBindingState);
+        }
+
+        binding.status = BindingStatus::Funded;
+        env.storage()
+            .persistent()
+            .set(&DataKey::BindingByPact(pact_id), &binding);
+        events::escrow_funded(&env, pact_id, &escrow_address);
+        exit_reentrancy(&env);
     }
-    panic_with_error!(env, BridgeError::NotPauseGuardian);
-}
 
-fn extend_instance_ttl(env: &Env) {
-    env.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
-}
+    /// Finalizes a funded binding. Only the bound `escrow_address` may authorize finalization.
+    pub fn finalize_binding(env: Env, pact_id: u64, escrow_address: Address) {
+        enter_reentrancy(&env);
+        escrow_address.require_auth();
 
-#[cfg(test)]
-mod test;
+        let mut binding: EscrowBinding = env
+            .storage()
+            .persistent()
+            .get(&DataKey::BindingByPact(pact_id))
+            .unwrap_or_else(|| {
+                exit_reentrancy(&env);
+                panic_with_error!(&env, BridgeError::BindingNotFound)
+            });
+
+        if binding.escrow_address != escrow_address {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::BindingMismatch);
+        }
+        if binding.status == BindingStatus::Finalized {
+            exit_reentrancy(&env);
+            return;
+        }
+        if binding.status != BindingStatus::Funded {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::InvalidBindingState);
+        }
+
+        binding.status = BindingStatus::Finalized;
+        env.storage()
+            .persistent()
+            .set(&DataKey::BindingByPact(pact_id), &binding);
+        events::escrow_finalized(&env, pact_id, &escrow_address);
+        exit_reentrancy(&env);
+    }
+
+    /// Cancels an unfunded binding with mutual buyer + seller authorization.
+    pub fn cancel_binding(env: Env, pact_id: u64) {
+        enter_reentrancy(&env);
+        let mut binding: EscrowBinding = env
+            .storage()
+            .persistent()
+            .get(&DataKey::BindingByPact(pact_id))
+            .unwrap_or_else(|| {
+                exit_reentrancy(&env);
+                panic_with_error!(&env, BridgeError::BindingNotFound)
+            });
+
+        binding.buyer.require_auth();
+        binding.seller.require_auth();
+
+        if binding.status == BindingStatus::Cancelled {
+            exit_reentrancy(&env);
+            return;
+        }
+        if binding.status != BindingStatus::Bound {
+            exit_reentrancy(&env);
+            panic_with_error!(&env, BridgeError::InvalidBindingState);
+        }
+
+        binding.status = BindingStatus::Cancelled;
+        env.storage()
+            .persistent()
+            .set(&DataKey::BindingByPact(pact_id), &binding);
+        events::escrow_cancelled(&env, pact_id, &binding.escrow_address);
+        exit_reentrancy(&env);
+    }
+
+    /// Verifies that every binding field matches the stored, non-cancelled binding for `pact_id`.
+    pub fn verify_binding(
+        env: Env,
+        pact_id: u64,
+        network: Symbol,
+        escrow_address: Address,
+        buyer: Address,
+        seller: Address,
+        asset: Address,
+        amount: i128,
+        terms_digest: BytesN<32>,
+        provider_version: u32,
+    ) -> bool {
+        let Some(binding) = Self::get_binding(env.clone(), pact_id) else {
+            return false;
+        };
+        if binding.status == BindingStatus::Cancelled {
+            return false;
+        }
+        let Some(spec) = env
+            .storage()
+            .persistent()
+            .get::<DataKey, ProviderSpec>(&DataKey::Provider(
+                binding.provider.clone(),
+                binding.provider_version,
+            ))
+        else {
+            return false;
+        };
+        if !spec.immutable || !spec.active {
+            return false;
+        }
+        binding.network == network
+            && binding.escrow_address == escrow_address
+            && binding.buyer == buyer
+            && binding.seller == seller
+            && binding.asset == asset
+            && binding.amount == amount
+            && binding.terms_digest == terms_digest
+            && binding.provider_version == provider_version
+    }
+
+    pub fn get_binding(env: Env, pact_id: u64) -> Option<EscrowBinding> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::BindingByPact(pact_id))
+    }
+
+    pub fn get_pact_by_escrow(env: Env, escrow_address: Address) -> Option<u64> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::PactByEscrow(escrow_address))
+    }
+
+    pub fn get_provider(env: Env, provider: Address, version: u32) -> Option<ProviderSpec> {
+        env.storage()
+            .persistent()
+            .get(&DataKey::Provider(provider, version))
+    }
+}

@@ -27,6 +27,132 @@ export interface SorobanClientConfig {
 }
 
 /**
+ * Non-sensitive diagnostic codes surfaced for token-restriction and
+ * failed-recipient conditions.  These are stable identifiers only — never
+ * include addresses, amounts, or raw host error payloads.
+ */
+export type TokenRestrictionCode =
+  | 'TRUSTLINE_MISSING'
+  | 'UNAUTHORIZED'
+  | 'TRANSFER_FAILED'
+  | 'ISSUER_REJECTED'
+  | 'DESTINATION_INVALID'
+  | 'UNKNOWN';
+
+export interface TokenRestrictionReport {
+  /** Stable, non-sensitive diagnostic code. */
+  code: TokenRestrictionCode;
+  /** True when the failure is attributable to a token restriction. */
+  restricted: boolean;
+  /** True when the failure is attributable to the recipient/destination. */
+  recipientFailed: boolean;
+  /** True when funds were preserved (no partial settlement occurred). */
+  fundsPreserved: boolean;
+  /** Retry is blocked until revalidation succeeds. */
+  retryBlocked: boolean;
+  /** Human-readable, non-sensitive summary. */
+  message: string;
+}
+
+/**
+ * Buyer-silence escalation state derived from the canonical due time plus the
+ * accepted policy grace window.  Silence is never treated as proof of
+ * successful delivery.
+ */
+export interface BuyerSilenceReview {
+  /** Canonical due time (unix seconds) from the agreement. */
+  dueAt: number;
+  /** Accepted policy grace window in seconds. */
+  graceSeconds: number;
+  /** Unix seconds when buyer silence becomes reviewable. */
+  reviewExpiresAt: number;
+  /** Unix seconds at which the agreed resolution action may be applied. */
+  resolutionAt: number;
+  /** Agreed resolution action for unresolved silence. */
+  resolutionAction: 'escalate' | 'refund' | 'release' | 'none';
+  /** True once the review window has expired. */
+  expired: boolean;
+  /** Silence is never proof of successful delivery. */
+  proofOfDelivery: false;
+}
+
+export interface BuyerSilencePolicy {
+  /** Accepted policy grace window in seconds (must be >= 0). */
+  graceSeconds: number;
+  /** Agreed resolution action applied when the review window expires. */
+  resolutionAction: 'escalate' | 'refund' | 'release' | 'none';
+}
+
+const TOKEN_RESTRICTION_PATTERNS: Array<{ code: TokenRestrictionCode; pattern: RegExp }> = [
+  { code: 'TRUSTLINE_MISSING', pattern: /trustline|trust_line|no trust/i },
+  { code: 'UNAUTHORIZED', pattern: /unauthori[sz]ed|not authorized|auth_required|authorization/i },
+  { code: 'ISSUER_REJECTED', pattern: /issuer.*(reject|denied|refus)|asset.*not.*issued/i },
+  { code: 'DESTINATION_INVALID', pattern: /destination.*(invalid|missing|not.*exist)|invalid.*destination/i },
+  { code: 'TRANSFER_FAILED', pattern: /transfer.*(fail|error)|insufficient.*balance|underfunded/i },
+];
+
+/**
+ * Classifies a simulation or settlement error into a token-restriction /
+ * failed-recipient report.  Only stable diagnostic codes are surfaced; raw
+ * error payloads are never echoed to callers.
+ */
+export function classifyTokenRestrictionError(error: unknown): TokenRestrictionReport {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  const matched = TOKEN_RESTRICTION_PATTERNS.find(({ pattern }) => pattern.test(raw));
+
+  if (!matched) {
+    return {
+      code: 'UNKNOWN',
+      restricted: false,
+      recipientFailed: false,
+      fundsPreserved: true,
+      retryBlocked: true,
+      message: 'Unclassified settlement failure; retry blocked until revalidation.',
+    };
+  }
+
+  const recipientFailed =
+    matched.code === 'DESTINATION_INVALID' || matched.code === 'TRUSTLINE_MISSING';
+
+  return {
+    code: matched.code,
+    restricted: true,
+    recipientFailed,
+    fundsPreserved: true,
+    retryBlocked: true,
+    message: `Settlement blocked (${matched.code}); funds preserved pending revalidation.`,
+  };
+}
+
+/**
+ * Derives the buyer-silence review window from the canonical due time and the
+ * accepted policy grace.  Silence never converts into proof of delivery.
+ */
+export function deriveBuyerSilenceReview(
+  dueAt: number,
+  policy: BuyerSilencePolicy,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): BuyerSilenceReview {
+  if (!Number.isFinite(dueAt) || dueAt < 0) {
+    throw new Error('Invalid canonical due time for buyer-silence review');
+  }
+  if (!Number.isFinite(policy.graceSeconds) || policy.graceSeconds < 0) {
+    throw new Error('Invalid policy grace window for buyer-silence review');
+  }
+
+  const reviewExpiresAt = dueAt + policy.graceSeconds;
+  return {
+    dueAt,
+    graceSeconds: policy.graceSeconds,
+    reviewExpiresAt,
+    resolutionAt: reviewExpiresAt,
+    resolutionAction: policy.resolutionAction,
+    expired: nowSeconds >= reviewExpiresAt,
+    proofOfDelivery: false,
+  };
+}
+
+/**
  * Result of a trust-score query that honours the new Option<u32> contract
  * return type.  `null` means the entry is archived; a number is the live score.
  */
@@ -373,88 +499,24 @@ export class SorobanClient {
   }
 
   /**
-   * Validates resolver identity, participant-only recipients, fixed fee, and
-   * exact sum of buyer/seller allocations (#487).
+   * Classifies a simulation or settlement failure into a token-restriction /
+   * failed-recipient report.  Never echoes raw host payloads.
    */
-  validateResolverAllocation(
-    input: ResolverAllocationInput,
-    onChainResolver?: string,
-  ): void {
-    const signerAddress = this.keypair.publicKey();
-    if (input.resolverAddress !== signerAddress) {
-      throw new Error(
-        `Resolver identity mismatch: expected ${input.resolverAddress}, signer is ${signerAddress}.`,
-      );
-    }
-    if (
-      input.resolverAddress === input.expectedSeller ||
-      input.resolverAddress === input.expectedBuyer
-    ) {
-      throw new Error('Resolver cannot be a party (buyer or seller) to the commitment.');
-    }
-    if (onChainResolver && input.resolverAddress !== onChainResolver) {
-      throw new Error(
-        `On-chain resolver mismatch: expected ${onChainResolver}, got ${input.resolverAddress}.`,
-      );
-    }
-    if (input.sellerRecipient !== input.expectedSeller) {
-      throw new Error('Seller payout recipient does not match the agreed seller.');
-    }
-    if (input.buyerRecipient !== input.expectedBuyer) {
-      throw new Error('Buyer refund recipient does not match the agreed buyer.');
-    }
-    if (input.sellerAmount < 0n || input.buyerAmount < 0n || input.fixedFee < 0n) {
-      throw new Error('Allocation amounts and fixed fee must be non-negative.');
-    }
-    if (input.fixedFee !== input.expectedFixedFee) {
-      throw new Error(
-        `Fixed fee mismatch: expected ${input.expectedFixedFee}, got ${input.fixedFee}.`,
-      );
-    }
-    if (input.fixedFee > 0n) {
-      if (!input.feeRecipient) {
-        throw new Error('Fee recipient is required when fixedFee > 0.');
-      }
-      if (
-        input.expectedFeeRecipient !== undefined &&
-        input.expectedFeeRecipient !== null &&
-        input.feeRecipient !== input.expectedFeeRecipient
-      ) {
-        throw new Error('Fee recipient does not match the agreed fee recipient.');
-      }
-    }
-    const sum = input.sellerAmount + input.buyerAmount + input.fixedFee;
-    if (sum !== input.totalEscrowAmount) {
-      throw new Error(
-        `Allocation sum (${sum}) must equal total escrowed amount (${input.totalEscrowAmount}).`,
-      );
-    }
+  classifySettlementError(error: unknown): TokenRestrictionReport {
+    return classifyTokenRestrictionError(error);
   }
 
   /**
-   * Enforces resolver allocation invariants and submits `resolve_dispute` (#487).
+   * Revalidates a previously blocked settlement by re-simulating the canonical
+   * transaction.  Submission/retry remains blocked until this succeeds.
+   *
+   * @returns `{ ok: true }` when revalidation passes, otherwise the report.
    */
-  async resolveDisputeWithAllocation(input: ResolverAllocationInput): Promise<string> {
+  async revalidateSettlement(
+    commitmentId: number,
+    outcome: CommitmentStatus,
+  ): Promise<{ ok: boolean; report?: TokenRestrictionReport }> {
     try {
-      const commitment = await this.getCommitment(input.commitmentId);
-      const onChainResolver =
-        commitment && typeof commitment === 'object' && 'resolver_address' in commitment
-          ? String(commitment.resolver_address)
-          : undefined;
-      this.validateResolverAllocation(input, onChainResolver);
-
-      const outcomeSymbol =
-        input.finalOutcome === CommitmentStatus.Fulfilled
-          ? 'Fulfilled'
-          : input.finalOutcome === CommitmentStatus.Late
-            ? 'Late'
-            : input.finalOutcome === CommitmentStatus.Breached
-              ? 'Breached'
-              : null;
-      if (!outcomeSymbol) {
-        throw new Error(`Invalid finalOutcome for resolution: ${input.finalOutcome}`);
-      }
-
       const account = await this.rpc.getAccount(this.keypair.publicKey());
       const transaction = new TransactionBuilder(account, {
         fee: BASE_FEE,
@@ -462,10 +524,9 @@ export class SorobanClient {
       })
         .addOperation(
           this.contract.call(
-            'resolve_dispute',
-            Address.fromString(input.resolverAddress).toScVal(),
-            nativeToScVal(input.commitmentId, { type: 'u64' }),
-            nativeToScVal(outcomeSymbol, { type: 'symbol' }),
+            'attest',
+            nativeToScVal(commitmentId, { type: 'u64' }),
+            nativeToScVal(outcome, { type: 'u32' }),
           ),
         )
         .setTimeout(30)
@@ -473,87 +534,29 @@ export class SorobanClient {
 
       const simResult = await this.rpc.simulateTransaction(transaction);
       if (rpc.Api.isSimulationError(simResult)) {
-        throw new Error(`Simulation error: ${simResult.error}`);
+        return { ok: false, report: classifyTokenRestrictionError(simResult.error) };
       }
-
-      const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
-      preparedTransaction.sign(this.keypair);
-
-      const sendResult = await this.rpc.sendTransaction(preparedTransaction);
-      if (sendResult.errorResult) {
-        throw new Error(`Send error: ${sendResult.errorResult}`);
-      }
-
-      const result = await this.rpc.pollTransaction(sendResult.hash);
-      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
-        return sendResult.hash;
-      }
-      throw new Error(`Transaction failed with status: ${result.status}`);
+      return { ok: true };
     } catch (error) {
-      throw new Error(
-        `Failed to resolve dispute with allocation: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      return { ok: false, report: classifyTokenRestrictionError(error) };
     }
   }
 
   /**
-   * Queries payment-backed reputation counters for an address (#490).
+   * Exposes the buyer-silence review expiry and agreed resolution action for a
+   * commitment, derived from the canonical due time plus accepted policy grace.
    */
-  async getPaidReputation(address: string): Promise<any> {
-    try {
-      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
-        fee: BASE_FEE,
-        networkPassphrase: this.networkPassphrase,
-      })
-        .addOperation(
-          this.contract.call('get_paid_reputation', Address.fromString(address).toScVal()),
-        )
-        .setTimeout(30)
-        .build();
-
-      const simResult = await this.rpc.simulateTransaction(transaction);
-      if (rpc.Api.isSimulationError(simResult)) {
-        throw new Error(`Simulation error: ${simResult.error}`);
-      }
-      if (simResult.result) {
-        return scValToNative(simResult.result.retval);
-      }
-      throw new Error('No result returned from simulation');
-    } catch (error) {
-      throw new Error(
-        `Failed to get paid reputation: ${error instanceof Error ? error.message : String(error)}`,
-      );
+  async getBuyerSilenceReview(
+    commitmentId: number,
+    policy: BuyerSilencePolicy,
+    nowSeconds?: number,
+  ): Promise<BuyerSilenceReview> {
+    const commitment = await this.getCommitment(commitmentId);
+    const dueAt = Number(commitment?.due_at ?? commitment?.dueAt);
+    if (!Number.isFinite(dueAt)) {
+      throw new Error('Commitment is missing a canonical due time');
     }
-  }
-
-  /**
-   * Queries the finalized paid outcome record for a commitment (#490).
-   */
-  async getPaidOutcome(commitmentId: number): Promise<any | null> {
-    try {
-      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
-        fee: BASE_FEE,
-        networkPassphrase: this.networkPassphrase,
-      })
-        .addOperation(
-          this.contract.call('get_paid_outcome', nativeToScVal(commitmentId, { type: 'u64' })),
-        )
-        .setTimeout(30)
-        .build();
-
-      const simResult = await this.rpc.simulateTransaction(transaction);
-      if (rpc.Api.isSimulationError(simResult)) {
-        throw new Error(`Simulation error: ${simResult.error}`);
-      }
-      if (simResult.result) {
-        return scValToNative(simResult.result.retval) ?? null;
-      }
-      return null;
-    } catch (error) {
-      throw new Error(
-        `Failed to get paid outcome: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
+    return deriveBuyerSilenceReview(dueAt, policy, nowSeconds);
   }
 
   /**

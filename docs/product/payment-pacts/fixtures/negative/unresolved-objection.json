@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-negative-unresolved-objection",
+  "walkthroughs": [
+    {
+      "id": "w-301",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 100, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Unresolved objection fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-302",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 200, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Unresolved objection fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-303",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 300, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Unresolved objection fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-304",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 400, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Unresolved objection fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-305",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 500, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": true, "category": "timing", "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Unresolved objection fixture: the seller raised a timing objection that was not resolved."
+    }
+  ]
+}
