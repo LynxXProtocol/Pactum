@@ -1,0 +1,10 @@
+{
+  "PACTUM_NETWORK": "testnet",
+  "SOROBAN_RPC_URL": "https://user:super-secret-rpc-password@soroban-testnet.stellar.org:443?token=secret-query-token",
+  "SOROBAN_NETWORK_PASSPHRASE": "Test SDF Network ; September 2015",
+  "SOROBAN_CONTRACT_ID": "not-a-contract-id",
+  "PACTUM_API_ID": "Bad API Id!",
+  "PACTUM_API_BASE_URL": "ftp://api.pactum.example",
+  "PACTUM_ASSET_IDENTIFIERS": "native,USDC:NOT_A_VALID_ISSUER",
+  "PACTUM_PROVIDERS": "soroban-rpc,unknown-provider"
+}
