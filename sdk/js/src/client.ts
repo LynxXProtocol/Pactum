@@ -32,6 +32,8 @@ import type {
   PactumClientConfig,
   Reputation,
   ResolveDisputeParams,
+  ResolvePayoutAllocationParams,
+  ValidatedAllocation,
 } from './types';
 import {
   PactumSettlementError,
@@ -249,6 +251,91 @@ export class PactumClient {
     ]);
   }
 
+  /**
+   * Validates resolver identity, participant-only recipients, fixed fee, and
+   * exact sum of buyer/seller allocations against the escrowed amount (#487).
+   */
+  validateResolverAllocation(
+    params: ResolvePayoutAllocationParams,
+    expectedResolver?: string,
+  ): ValidatedAllocation {
+    if (
+      params.arbitrator === params.expectedSeller ||
+      params.arbitrator === params.expectedBuyer
+    ) {
+      throw new Error('Resolver cannot be a party (buyer or seller) to the commitment.');
+    }
+    if (expectedResolver && params.arbitrator !== expectedResolver) {
+      throw new Error(
+        `Resolver identity mismatch: expected ${expectedResolver}, got ${params.arbitrator}.`,
+      );
+    }
+    if (params.sellerRecipient !== params.expectedSeller) {
+      throw new Error('Seller payout recipient does not match the agreed seller.');
+    }
+    if (params.buyerRecipient !== params.expectedBuyer) {
+      throw new Error('Buyer refund recipient does not match the agreed buyer.');
+    }
+    if (params.sellerAmount < 0n || params.buyerAmount < 0n || params.fixedFee < 0n) {
+      throw new Error('Allocation amounts and fixed fee must be non-negative.');
+    }
+    if (params.fixedFee !== params.expectedFixedFee) {
+      throw new Error(
+        `Fixed fee mismatch: expected ${params.expectedFixedFee}, got ${params.fixedFee}.`,
+      );
+    }
+    const feeRecipient = params.feeRecipient ?? null;
+    if (params.fixedFee > 0n) {
+      if (!feeRecipient) {
+        throw new Error('Fee recipient is required when fixedFee > 0.');
+      }
+      if (
+        params.expectedFeeRecipient !== undefined &&
+        params.expectedFeeRecipient !== null &&
+        feeRecipient !== params.expectedFeeRecipient
+      ) {
+        throw new Error('Fee recipient does not match the agreed fee recipient.');
+      }
+    }
+    const sum = params.sellerAmount + params.buyerAmount + params.fixedFee;
+    if (sum !== params.totalEscrowAmount) {
+      throw new Error(
+        `Allocation sum (${sum}) must equal total escrowed amount (${params.totalEscrowAmount}).`,
+      );
+    }
+
+    return {
+      sellerRecipient: params.sellerRecipient,
+      buyerRecipient: params.buyerRecipient,
+      sellerAmount: params.sellerAmount,
+      buyerAmount: params.buyerAmount,
+      fixedFee: params.fixedFee,
+      feeRecipient,
+      totalEscrowAmount: params.totalEscrowAmount,
+    };
+  }
+
+  /**
+   * Enforces resolver identity and allocation invariants before submitting
+   * `resolve_dispute` on-chain (#487).
+   */
+  async resolveDisputeWithAllocation(
+    params: ResolvePayoutAllocationParams,
+  ): Promise<{ txHash: string; allocation: ValidatedAllocation }> {
+    const commitment = await this.getCommitment(params.id);
+    if (commitment.status !== CommitmentStatus.Disputed) {
+      throw new Error(`Commitment ${params.id} is not in Disputed status.`);
+    }
+    const allocation = this.validateResolverAllocation(params, commitment.resolverAddress);
+    const txHash = await this.resolveDispute({
+      arbitrator: params.arbitrator,
+      arbitratorSecret: params.arbitratorSecret,
+      id: params.id,
+      finalOutcome: params.finalOutcome,
+    });
+    return { txHash, allocation };
+  }
+
   // ─── Read methods ───────────────────────────────────────────────────────────
 
   /**
@@ -325,7 +412,7 @@ export class PactumClient {
    */
   async getReviewExpiry(id: bigint): Promise<ReviewExpiry> {
     const stubPublicKey = this.opts.contract.address().toString();
-    let val: unknown;
+    let val: Awaited<ReturnType<typeof queryContract>>;
     try {
       val = await queryContract(this.opts, stubPublicKey, 'get_review_expiry', [encodeU64(id)]);
     } catch (err) {
@@ -362,7 +449,7 @@ export class PactumClient {
    */
   async getEscalationResolutionAction(id: bigint): Promise<EscalationResolutionAction> {
     const stubPublicKey = this.opts.contract.address().toString();
-    let val: unknown;
+    let val: Awaited<ReturnType<typeof queryContract>>;
     try {
       val = await queryContract(this.opts, stubPublicKey, 'get_escalation_resolution_action', [
         encodeU64(id),
@@ -478,10 +565,10 @@ export class PactumClient {
       };
     }
     return {
-      code: 'NO_FAILURE_DETECTED',
-      recoverable: true,
-      requiresRevalidation: false,
-      message: 'No token restriction or recipient failure detected.',
+      code: 'REVALIDATION_UNAVAILABLE',
+      recoverable: false,
+      requiresRevalidation: true,
+      message: 'Settlement preconditions cannot be verified by this client.',
     };
   }
 

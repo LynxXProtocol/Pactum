@@ -15,7 +15,7 @@
     "@openzeppelin/contracts": "^5.0.2"
   },
   "devDependencies": {
-    "hardhat": "^2.22.0",
+    "hardhat": "^2.30.0",
     "@nomicfoundation/hardhat-toolbox": "^5.0.0"
   }
 }

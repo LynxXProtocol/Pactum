@@ -25,7 +25,7 @@ jobs:
       #   error[E0463]: can't find crate for `core`
       #   = note: the wasm32v1-none target may not be installed
       - name: Install Rust wasm32v1-none target
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: wasm32v1-none
 
@@ -105,13 +105,17 @@ jobs:
       - name: Dump backend/indexer logs on failure
         if: failure()
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.e2e.yml logs backend indexer postgres
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml logs backend indexer postgres || true
 
       - name: Dump commitment_outcomes table on failure
         if: failure()
         run: |
-          docker compose -f docker-compose.yml -f docker-compose.e2e.yml exec -T postgres \
-            psql -U postgres -d pactum_timeseries -c "SELECT * FROM commitment_outcomes ORDER BY time DESC LIMIT 20;"
+          if [ -n "$(docker compose -f docker-compose.yml -f docker-compose.e2e.yml ps -q postgres)" ]; then
+            docker compose -f docker-compose.yml -f docker-compose.e2e.yml exec -T postgres \
+              psql -U postgres -d pactum_timeseries -c "SELECT * FROM commitment_outcomes ORDER BY time DESC LIMIT 20;" || true
+          else
+            echo "postgres service is not running; skipping commitment_outcomes dump"
+          fi
 
       - name: Tear down
         if: always()

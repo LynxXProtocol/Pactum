@@ -22,7 +22,7 @@
   "license": "MIT",
   "dependencies": {
     "circomlibjs": "^0.1.7",
-    "snarkjs": "^0.7.6"
+    "snarkjs": "^0.8.0"
   },
   "devDependencies": {
     "@stellar/stellar-sdk": "^16.2.0",

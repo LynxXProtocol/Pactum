@@ -29,6 +29,9 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
+import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
+import { fetchArbitrator } from './lib/soroban';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -251,6 +254,7 @@ export default function App() {
     'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -322,9 +326,22 @@ export default function App() {
     }
   };
 
+  const handleNavigateDemo = (role: DemoRole) => {
+    setDemoRole(role);
+    setActivePage('demo');
+    setIsMobileMenuOpen(false);
+    window.history.pushState({}, '', `/demo/pacts/${role}`);
+  };
+
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      const demoRoleFromPath = parseDemoRoute(path);
+      if (demoRoleFromPath) {
+        setDemoRole(demoRoleFromPath);
+        setActivePage('demo');
+        return;
+      }
       if (path.startsWith('/reputation/')) {
         const addr = path.replace('/reputation/', '').trim();
         if (addr) {
@@ -364,6 +381,7 @@ export default function App() {
         <LandingPage
           onLaunchApp={() => setActivePage('dashboard')}
           onOpenDocs={() => setActivePage('docs')}
+          onOpenDemo={handleNavigateDemo}
         />
       </>
     );
@@ -378,6 +396,19 @@ export default function App() {
           onLaunchApp={() => setActivePage('dashboard')}
         />
       </>
+    );
+  }
+
+  if (activePage === 'demo') {
+    return (
+      <PactsDemoMode
+        role={demoRole}
+        onSelectRole={handleNavigateDemo}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
     );
   }
 
@@ -622,6 +653,27 @@ export default function App() {
             <span className="nav-section-label">System</span>
 
             <button
+              className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
+              id="nav-demo"
+              onClick={() => handleNavigateDemo('buyer')}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M6.5 5.5l4 2.5-4 2.5z" />
+                </svg>
+              </span>
+              Demo Mode
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'docs' ? 'active' : ''}`}
               id="nav-docs"
               onClick={() => {
@@ -775,7 +827,9 @@ export default function App() {
                                 ? 'BFT Mesh Network'
                                 : activePage === 'initialize'
                                   ? 'Initialize'
-                                  : 'Dashboard'}
+                                  : activePage === 'demo'
+                                    ? 'Demo Mode'
+                                    : 'Dashboard'}
               </span>
             </div>
             <div
@@ -878,6 +932,11 @@ export default function App() {
                 </div>
                 <div className="stat-change">Not fulfilled</div>
               </div>
+            </div>
+
+            {/* PACT-057: device authority, second-device enrollment, and recovery */}
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
             </div>
 
             <div className="two-col">
@@ -1097,7 +1156,9 @@ export default function App() {
                     { label: 'All', value: undefined as CommitmentStatus | undefined },
                     { label: 'Pending', value: 'Pending' as CommitmentStatus },
                     { label: 'Fulfilled', value: 'Fulfilled' as CommitmentStatus },
+                    { label: 'Late', value: 'Late' as CommitmentStatus },
                     { label: 'Breached', value: 'Breached' as CommitmentStatus },
+                    { label: 'Disputed', value: 'Disputed' as CommitmentStatus },
                   ].map((tab) => (
                     <button
                       key={tab.label}
@@ -1388,6 +1449,18 @@ export default function App() {
                     </div>
                   </div>
 
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="dispute-reason">
+                      Dispute Reason &amp; Evidence Reference
+                    </label>
+                    <textarea
+                      className="form-textarea"
+                      id="dispute-reason"
+                      rows={3}
+                      placeholder="Describe the disagreement or reference delivery evidence digest..."
+                    />
+                  </div>
+
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
@@ -1486,6 +1559,15 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              viewerAddress={wallet.address}
+              onRaiseDispute={async (commitmentId, reason) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect a Stellar wallet to raise a dispute.');
+                }
+                await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1613,7 +1695,18 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ marginTop: '14px' }}>
-                    <button className="btn btn-secondary btn-full" onClick={() => {}}>
+                    <button
+                      className="btn btn-secondary btn-full"
+                      onClick={async () => {
+                        try {
+                          const arb = await fetchArbitrator();
+                          const el = document.getElementById('resolve-arbitrator') as HTMLInputElement | null;
+                          if (el) el.value = arb;
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');
+                        }
+                      }}
+                    >
                       <svg
                         viewBox="0 0 16 16"
                         fill="none"
@@ -1631,6 +1724,17 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              commitmentStatus="Disputed"
+              viewerAddress={wallet.address}
+              resolverAddress={wallet.address ?? ''}
+              onResolveDispute={async (commitmentId, outcome) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect the designated resolver wallet to execute.');
+                }
+                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────

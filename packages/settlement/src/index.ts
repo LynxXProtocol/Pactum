@@ -72,22 +72,34 @@ export {
 
 export {
   BuyerSilenceEscalation,
+  resolveResolutionAction,
   type BuyerSilenceAssessment,
-  type BuyerSilenceEscalationDeps,
+  type BuyerSilenceEvent,
   type EscalationResolutionAction,
-  type OpenBuyerSilenceEscalationInput,
-  type OpenBuyerSilenceEscalationResult,
-  type ResolveBuyerSilenceEscalationInput,
-  type ResolveBuyerSilenceEscalationResult,
-} from './buyer-silence.js';
+  type ResolveSilenceInput,
+  type ResolveSilenceResult,
+} from './escalation.js';
 
 export {
-  classifyTokenFailure,
-  revalidateTokenPreconditions,
-  type RevalidationResult,
-  type TokenFailureKind,
+  classifyTokenRestriction,
+  type TokenRestrictionKind,
   type TokenRestrictionReport,
-} from './token-restrictions.js';
+  type TokenPreconditionRevalidation,
+  type RevalidateTokenPreconditionsInput,
+} from './execution.js';
+
+export {
+  TokenRestrictionGuard,
+  type RecordTokenFailureInput,
+  type RecordTokenFailureResult,
+  type RevalidateTokenInput,
+  type TokenFailureRecord,
+  type TokenFailureSource,
+  type TokenRestrictionGuardDeps,
+  type TokenRestrictionState,
+  type TokenRevalidation,
+  type TokenRevalidationOutcome,
+} from './tokenRestrictions.js';
 
 export {
   DeliveryLedger,
@@ -108,6 +120,55 @@ export {
   type FundPactInput,
   type FundPactResult,
 } from './funding.js';
+
+export {
+  assertNoSecretMaterial,
+  expectedNetworkPassphrase,
+  isValidAccountAddress,
+  isValidContractAddress,
+  isValidEscrowAddress,
+  isValidSecretSeed,
+  STELLAR_NETWORK_PASSPHRASES,
+} from './strkey.js';
+
+export {
+  computePreparedReleasePayloadDigest,
+  InMemoryReleaseStore,
+  ReleaseAuthorizer,
+  validateProviderRoleMapping,
+  type AuthorizationInvalidationReason,
+  type AuthorizationStatus,
+  type AuthorizeReleaseInput,
+  type AuthorizeReleaseResult,
+  type DisputeSnapshot,
+  type DisputeStateReader,
+  type ExecuteReleaseInput,
+  type ExecuteReleaseResult,
+  type ExecutionReservationStatus,
+  type FundingReceiptReader,
+  type PreparedReleaseTransaction,
+  type PrepareReleaseTxInput,
+  type ProviderEscrowState,
+  type ProviderReleaseEvent,
+  type ProviderReleaseSubmission,
+  type ProviderRoleMapping,
+  type ProviderSubmissionStatus,
+  type ReconcileReleaseInput,
+  type ReconcileReleaseResult,
+  type ReleaseAuthorization,
+  type ReleaseAuthorizerConfig,
+  type ReleaseAuthorizerDeps,
+  type ReleaseDeliveryReader,
+  type ReleaseEnvelopeVerifier,
+  type ReleaseEscrowProvider,
+  type ReleaseEvent,
+  type ReleaseReceipt,
+  type ReleaseReservation,
+  type ReleaseSigner,
+  type ReleaseStateSummary,
+  type ReleaseStore,
+  type SignedReleaseTransaction,
+} from './release.js';
 
 export {
   computePreparedSettlementEnvelopeDigest,

@@ -134,7 +134,7 @@ export function assertReviewExpiryValid(pact: PactSnapshot, policy: SettlementPo
     fail(
       'REVIEW_EXPIRY_INVALID',
       `Pact ${pact.pactId} has an invalid review window (${String(window)}); escalation requires a positive integer number of seconds.`,
-      { pactId: pact.pactId, reviewWindowSeconds: window },
+      { pactId: pact.pactId, reviewWindowSeconds: window ?? null },
     );
   }
   const deadline = pact.reviewExpiresAt;
@@ -142,7 +142,7 @@ export function assertReviewExpiryValid(pact: PactSnapshot, policy: SettlementPo
     fail(
       'REVIEW_EXPIRY_INVALID',
       `Pact ${pact.pactId} has an invalid review expiry (${String(deadline)}); escalation requires a concrete expiry timestamp.`,
-      { pactId: pact.pactId, reviewExpiresAt: deadline },
+      { pactId: pact.pactId, reviewExpiresAt: deadline ?? null },
     );
   }
   if (typeof pact.reviewStartedAt === 'number' && Number.isFinite(pact.reviewStartedAt)) {

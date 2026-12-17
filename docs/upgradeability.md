@@ -371,3 +371,19 @@ for this change.
 The upgrade tests work around this by upgrading to `upgrade-fixture`, a binary small
 enough to avoid the offending construct, which is enough to exercise a genuine
 executable swap end to end.
+
+## Component Upgrade & Recovery Authority Matrix
+
+Every deployed Pactum component separates **operational intake pause**, **money-exit pause**, **upgrade authority**, and **custody** so that no single operational key can seize user funds or bypass timelocked governance:
+
+| Component | Upgrade Authority | Intake Pause Authority | Exit / Settlement Pause Authority | Custody / Seizure Power | Recovery Procedure |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `RegistryContract` (`contracts/registry`) | `TimelockContract` (`UpgradeAdmin`, 7-day delay) | `Admin` or `PauseGuardian` (`pause_intake`) | `Admin` only (`pause_exit` / `pause`) | **None** (holds only dispute/attestor stakes governed by contract rules) | Forward-only Wasm upgrade via `TimelockContract`; `unpause_intake` / `unpause_exit`; `restore_reputation` for archived TTLs |
+| `PactBridgeContract` (`contracts/pact_bridge`) | `TimelockContract` (`UpgradeAdmin`, 7-day delay) | `Admin` or `PauseGuardian` (`pause_intake`) | `Admin` only (`pause_exit`) | **None** (strictly non-custodial; holds zero tokens) | Forward-only Wasm upgrade via `TimelockContract`; `unpause_intake` / `unpause_exit` |
+| `TimelockContract` (`contracts/timelock`) | Immutable (redeploy & rotate `UpgradeAdmin` to migrate) | N/A | Guardian veto (`cancel` during 7-day window) | **None** | Cancel bad proposal via guardian; queue new proposal |
+| `StateChannelContract` (`contracts/state_channel`) | Immutable | N/A | N/A (party-signed cooperative close / challenge timeout) | Party-authorized channel balances only; no admin seizure | Cooperative close or challenge-period expiration |
+| `FraudVerifierContract` (`contracts/fraud_verifier`) | Immutable (stateless verifier) | N/A | N/A | **None** | Deploy new verifier if proof circuit changes |
+| `ValidationContract` (`contracts/validation`) | Immutable (stateless AST/Wasm rules) | N/A | N/A | **None** | Deploy new rule bundle |
+| `MockResolverContract` (`contracts/mock_resolver`) | Testnet/dev only (never deployed to mainnet) | N/A | N/A | Testnet only | Redeploy |
+| Backend / Relayer / Frontend | CI/CD & multisig release signers | Config/feature flags | Non-custodial (cannot move escrow without participant signatures) | **None** | Rollback container/static bundle; replay idempotent settlement jobs |
+

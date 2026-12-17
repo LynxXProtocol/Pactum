@@ -1,0 +1,4 @@
+{
+  "PACTUM_NETWORK": "testnet",
+  "SOROBAN_RPC_URL": "https://soroban-testnet.stellar.org:443"
+}

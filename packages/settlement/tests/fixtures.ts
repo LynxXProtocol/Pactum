@@ -66,12 +66,6 @@ export const FIXTURE_TERMS_DIGEST = sha256Hex(toBytes('pactum-accepted-terms-fix
  * (2026-12-23T00:00:00Z). The clock instants below sit one second either side
  * of that boundary so tests never depend on wall-clock time.
  */
-export const FIXTURE_REVIEW_EXPIRES_AT =
-  FIXTURE_DUE_AT + DEFAULT_POLICY.deadlineGraceSeconds;
-/** Fixed clock one second before the review window closes. */
-export const FIXTURE_NOW_PRE_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT - 1;
-/** Fixed clock one second after the review window closes. */
-export const FIXTURE_NOW_POST_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT + 1;
 
 /**
  * Agreed resolution action carried by the accepted policy. Silence never
@@ -89,6 +83,13 @@ export const DEFAULT_POLICY: SettlementPolicy = Object.freeze({
   supportedAssets: Object.freeze(['native']),
   remedies: Object.freeze(['refund', 'dispute'] as const),
 });
+
+export const FIXTURE_REVIEW_EXPIRES_AT =
+  FIXTURE_DUE_AT + DEFAULT_POLICY.deadlineGraceSeconds;
+/** Fixed clock one second before the review window closes. */
+export const FIXTURE_NOW_PRE_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT - 1;
+/** Fixed clock one second after the review window closes. */
+export const FIXTURE_NOW_POST_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT + 1;
 
 /** Policy variant that pins the agreed buyer-silence resolution action. */
 export const REVIEW_EXPIRY_POLICY: SettlementPolicy = Object.freeze({
