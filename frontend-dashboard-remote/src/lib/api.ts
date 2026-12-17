@@ -1,4 +1,4 @@
-export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached';
+export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
 
 export interface Reputation {
   address: string;

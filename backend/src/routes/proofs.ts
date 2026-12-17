@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { RelayerService } from '../relayer/relayerService';
+import { SponsorshipExhaustedError } from '../sponsorship/sponsorshipBudget';
 
 export function createProofsRouter(relayerService: RelayerService): Router {
   const router = Router();
@@ -44,6 +45,10 @@ export function createProofsRouter(relayerService: RelayerService): Router {
         proof,
       });
     } catch (error) {
+      if (error instanceof SponsorshipExhaustedError) {
+        res.status(error.status).json(error.body);
+        return;
+      }
       console.error(`Failed to generate state proof for ${address}:`, error);
       res.status(500).json({
         error: 'Failed to generate zero-trust state proof',
@@ -89,6 +94,10 @@ export function createProofsRouter(relayerService: RelayerService): Router {
       const batch = await relayerService.getBatchProof(addresses, { targetLedgerSeq });
       res.status(200).json({ success: true, batch });
     } catch (error) {
+      if (error instanceof SponsorshipExhaustedError) {
+        res.status(error.status).json(error.body);
+        return;
+      }
       console.error('Failed to generate batched state proof:', error);
       res.status(500).json({
         error: 'Failed to generate batched zero-trust state proof',

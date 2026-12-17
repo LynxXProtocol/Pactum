@@ -1,62 +1,53 @@
+export { default as PactsDemoMode } from './PactsDemoMode';
 export {
-  buildCanonicalReleaseIntent,
-  buildIdempotencyKey,
-  canonicalSerialize,
-  derivePayoutPreview,
-  formatAssetKey,
-  formatTokenAmount,
-  sha256Hex,
-} from './canonicalIntent';
-
-export {
-  approvalJourneyReducer,
-  createInitialJourneyState,
-  DEFAULT_MAX_STALENESS_MS,
-  MAX_DIAGNOSTIC_EVENTS,
-  type JourneyAction,
-  type JourneyState,
-  type JourneyStatus,
-} from './stateMachine';
-
-export {
-  buildFixtureApprovalView,
-  createFixtureDataSource,
-  createFixtureReleaseGateway,
-  FIXTURE_BUYER,
-  FIXTURE_ESCROW,
-  FIXTURE_SELLER,
-  type FixtureScenario,
-} from './fixtures';
-
-export {
-  useApprovalReleaseJourney,
-  type UseApprovalReleaseJourneyOptions,
-  type UseApprovalReleaseJourneyReturn,
-} from './useApprovalReleaseJourney';
-
-export {
-  ApprovalReleaseJourney,
-  type ApprovalReleaseJourneyProps,
-} from './components/ApprovalReleaseJourney';
-
+  DEMO_DISCLAIMER,
+  DEMO_EMPTY_MESSAGE,
+  DEMO_LOADING_MESSAGE,
+  DEMO_ROUTE_PREFIX,
+  DEMO_SAFETY_CONTRACT,
+  DEMO_WALKTHROUGH_LINKS,
+  DEMO_WALLET_STATUS,
+  applyDemoAction,
+  createInitialDemoState,
+  createReadyDemoState,
+  dismissDemoError,
+  getAvailableActions,
+  getDemoSummary,
+  getRoleGuidance,
+  getStatusMeta,
+  getWalkthroughLinks,
+  parseDemoRoute,
+  resetDemoState,
+  selectDemoAgreement,
+} from './demoEngine';
 export type {
-  ApprovalPactView,
-  AssetRef,
-  CanonicalReleaseIntent,
-  DeliveryApproval,
-  DeliveryRevision,
-  DiagnosticEvent,
-  FundingState,
-  Network,
-  PactApprovalDataSource,
-  PactLifecycle,
-  PactSnapshot,
-  PayoutPreview,
-  PayoutReleaseGateway,
-  PayoutWarning,
-  PayoutWarningSeverity,
-  ReleaseConfirmation,
-  ReleaseGatewayErrorCode,
-  ReleaseGatewayResult,
-  SettlementApprovalState,
+  DemoAction,
+  DemoActionId,
+  DemoAgreement,
+  DemoAgreementStatus,
+  DemoRole,
+  DemoRoleGuidance,
+  DemoState,
+  DemoStatusMeta,
+  DemoWalkthroughLinks,
+} from './demoEngine';
+export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
+export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  deriveEvidencePermissions,
+  deriveMoneyStatus,
+  deriveParticipantRole,
+  formatStroops,
+  redactDiagnosticError,
+  validateAllocationInput,
+} from './disputeJourney';
+export type {
+  EvidencePermission,
+  JourneyTimelineEntry,
+  MoneyStatus,
+  MutualCancellationState,
+  PactDisputeJourneyState,
+  ParticipantRole,
+  ResolutionRuleSummary,
+  ResolvedAllocationView,
 } from './types';

@@ -12,8 +12,7 @@ import {
   scValToNative,
 } from '@stellar/stellar-sdk';
 import type { Reputation } from './api';
-import { signTransaction } from '@stellar/freighter-api';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
+import { signTransactionWithProvider } from 'host/walletSigning';
 import type { WalletProvider } from './wallet';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
@@ -303,19 +302,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot
@@ -462,36 +450,17 @@ export async function submitCreateCommitment({
 
   const unsignedXdr = preparedTx.toXDR();
 
-  // 5. Prompt the connected wallet for a signature
-  let signedXdr = '';
-
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device (confirm on-screen)...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
-      networkPassphrase,
-      address: issuerAddress,
-    });
-
-    if (typeof signResult === 'string') {
-      signedXdr = signResult;
-    } else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error) {
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      }
-      signedXdr =
-        (signResult as any).signedTxXdr ||
-        (signResult as any).signedXdr ||
-        (signResult as any).signedTransaction ||
-        '';
-    }
-  }
-
-  if (!signedXdr) {
-    throw new Error('Transaction signing was cancelled or denied.');
-  }
+  // 5. Prompt the connected wallet for a signature through the host's shared
+  // capability-aware signer (Freighter, Albedo, Ledger, Web3Auth). It rejects
+  // Albedo/Ledger/mobile fallthroughs and verifies the signed envelope before
+  // submission.
+  const signedXdr = await signTransactionWithProvider({
+    provider: walletProvider,
+    unsignedXdr,
+    signerAddress: issuerAddress,
+    networkPassphrase,
+    onStatusUpdate,
+  });
 
   // 6. Submit Signed Transaction Envelope to RPC
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');

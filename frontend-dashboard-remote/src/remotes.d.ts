@@ -22,6 +22,7 @@ declare module 'host/WalletContext' {
     isConnecting: boolean;
     error: string | null;
     errorCode: WalletErrorCode | null;
+    capabilities?: { transaction: boolean; authEntry: boolean; message: boolean } | null;
     connectWallet: (provider?: WalletProviderName) => Promise<void>;
     disconnectWallet: () => void;
     clearError: () => void;
