@@ -86,6 +86,9 @@ export interface PactSnapshot {
   readonly termsDigest: string;
   /** Canonical due time as unix seconds, sourced from the registry commitment. */
   readonly dueAt: number;
+  readonly reviewWindowSeconds?: number;
+  readonly reviewExpiresAt?: number;
+  readonly reviewStartedAt?: number;
   /** Funding state produced by the escrow binding boundary. */
   readonly fundingState: FundingState;
   readonly lifecycle: PactLifecycle;
@@ -185,6 +188,9 @@ export type TokenFailureKind =
   | 'transfer_failed'
   | 'issuer_rejected'
   | 'destination_invalid';
+
+/** Alias used by the token-restriction guard for the failure classification. */
+export type TokenFailureClass = TokenFailureKind;
 
 /**
  * Report of a token restriction or failed recipient (PACT-042).
