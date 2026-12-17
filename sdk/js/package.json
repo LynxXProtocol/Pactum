@@ -28,6 +28,7 @@
   },
   "sideEffects": false,
   "dependencies": {
+    "@pactum/domain": "*",
     "@stellar/stellar-sdk": "^16.2.0"
   },
   "devDependencies": {

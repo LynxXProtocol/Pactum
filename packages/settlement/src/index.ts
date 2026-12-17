@@ -46,6 +46,10 @@ export {
 
 export {
   assertFundedAndOpen,
+  assertFundsPreserved,
+  assertRevalidated,
+  assertReviewExpired,
+  assertReviewExpiryValid,
   assertSupportedAsset,
   assertSupportedNetwork,
   resolveAcceptedPolicy,
@@ -65,6 +69,37 @@ export {
   type OpenEscalationResult,
   type WithdrawEscalationInput,
 } from './escalation.js';
+
+export {
+  BuyerSilenceEscalation,
+  resolveResolutionAction,
+  type BuyerSilenceAssessment,
+  type BuyerSilenceEvent,
+  type EscalationResolutionAction,
+  type ResolveSilenceInput,
+  type ResolveSilenceResult,
+} from './escalation.js';
+
+export {
+  classifyTokenRestriction,
+  type TokenRestrictionKind,
+  type TokenRestrictionReport,
+  type TokenPreconditionRevalidation,
+  type RevalidateTokenPreconditionsInput,
+} from './execution.js';
+
+export {
+  TokenRestrictionGuard,
+  type RecordTokenFailureInput,
+  type RecordTokenFailureResult,
+  type RevalidateTokenInput,
+  type TokenFailureRecord,
+  type TokenFailureSource,
+  type TokenRestrictionGuardDeps,
+  type TokenRestrictionState,
+  type TokenRevalidation,
+  type TokenRevalidationOutcome,
+} from './tokenRestrictions.js';
 
 export {
   DeliveryLedger,

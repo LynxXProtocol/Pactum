@@ -2,8 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import { WebRtcMeshTransport } from '../lib/mesh/webrtcTransport.ts';
 import { MeshServiceWorkerCoordinator } from '../lib/mesh/meshServiceWorker.ts';
 import type { SorobanIndexedEvent, MeshTopologyStats } from '../lib/mesh/types.ts';
+import {
+  experimentalFeatureDisabledMessage,
+  isExperimentalFeatureEnabled,
+} from '../lib/experimentalFeatures';
 
 export function useMeshNetwork() {
+  // Experimental entrypoint (Issue #401): fail closed when not explicitly
+  // enabled — no WebRTC transport, no service worker registration.
+  const enabled = isExperimentalFeatureEnabled('mesh');
   const [events, setEvents] = useState<SorobanIndexedEvent[]>([]);
   const [stats, setStats] = useState<MeshTopologyStats>({
     peerId: 'initializing...',
@@ -21,6 +28,10 @@ export function useMeshNetwork() {
   const coordinatorRef = useRef<MeshServiceWorkerCoordinator | null>(null);
 
   useEffect(() => {
+    if (!enabled) {
+      console.info(`[mesh] ${experimentalFeatureDisabledMessage('mesh')}`);
+      return;
+    }
     const coordinator = new MeshServiceWorkerCoordinator();
     coordinatorRef.current = coordinator;
 
@@ -63,7 +74,7 @@ export function useMeshNetwork() {
       clearInterval(interval);
       coordinator.destroy();
     };
-  }, []);
+  }, [enabled]);
 
   const publishEvent = (event: SorobanIndexedEvent) => {
     if (coordinatorRef.current) {
@@ -73,6 +84,8 @@ export function useMeshNetwork() {
   };
 
   return {
+    /** False in production-default builds: nothing was started. */
+    enabled,
     events,
     stats,
     publishEvent,

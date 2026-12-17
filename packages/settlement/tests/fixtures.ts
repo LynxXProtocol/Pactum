@@ -55,6 +55,25 @@ export const FIXTURE_DIGESTS = Object.freeze({
 
 export const FIXTURE_TERMS_DIGEST = sha256Hex(toBytes('pactum-accepted-terms-fixture'));
 
+/**
+ * Buyer-silence escalation fixtures (PACT-041 / #411).
+ *
+ * The review window is derived from the pact's canonical `dueAt` plus the
+ * accepted policy's `deadlineGraceSeconds`, so the expiry instant is a pure
+ * function of fixture data and can be re-derived by hand:
+ *   reviewExpiresAt = FIXTURE_DUE_AT + DEFAULT_POLICY.deadlineGraceSeconds
+ *                   = 1_797_446_400 + 259_200 = 1_797_705_600
+ * (2026-12-23T00:00:00Z). The clock instants below sit one second either side
+ * of that boundary so tests never depend on wall-clock time.
+ */
+
+/**
+ * Agreed resolution action carried by the accepted policy. Silence never
+ * resolves to a delivery-success outcome; the only permitted escalation is the
+ * policy's agreed remedy.
+ */
+export const FIXTURE_RESOLUTION_ACTION = 'refund' as const;
+
 export const DEFAULT_POLICY: SettlementPolicy = Object.freeze({
   policyId: 'policy.testnet.launch',
   version: 3,
@@ -63,6 +82,177 @@ export const DEFAULT_POLICY: SettlementPolicy = Object.freeze({
   supportedNetworks: Object.freeze(['testnet'] as const),
   supportedAssets: Object.freeze(['native']),
   remedies: Object.freeze(['refund', 'dispute'] as const),
+});
+
+export const FIXTURE_REVIEW_EXPIRES_AT =
+  FIXTURE_DUE_AT + DEFAULT_POLICY.deadlineGraceSeconds;
+/** Fixed clock one second before the review window closes. */
+export const FIXTURE_NOW_PRE_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT - 1;
+/** Fixed clock one second after the review window closes. */
+export const FIXTURE_NOW_POST_EXPIRY = FIXTURE_REVIEW_EXPIRES_AT + 1;
+
+/** Policy variant that pins the agreed buyer-silence resolution action. */
+export const REVIEW_EXPIRY_POLICY: SettlementPolicy = Object.freeze({
+  ...DEFAULT_POLICY,
+  policyId: 'policy.testnet.review-expiry',
+  version: 4,
+  resolutionAction: FIXTURE_RESOLUTION_ACTION,
+});
+
+/**
+ * Policy variant that advertises an asset/network the fixture pact does not
+ * use, for unsupported-asset / unsupported-network failure coverage.
+ */
+export const UNSUPPORTED_ASSET_POLICY: SettlementPolicy = Object.freeze({
+  ...DEFAULT_POLICY,
+  policyId: 'policy.testnet.unsupported-asset',
+  version: 5,
+  supportedAssets: Object.freeze(['USDC'] as const),
+});
+
+export const UNSUPPORTED_NETWORK_POLICY: SettlementPolicy = Object.freeze({
+  ...DEFAULT_POLICY,
+  policyId: 'policy.testnet.unsupported-network',
+  version: 6,
+  supportedNetworks: Object.freeze(['public'] as const),
+});
+
+/** Pact whose accepted policy pins the review-expiry resolution action. */
+export function makeReviewExpiryPact(
+  overrides: Partial<PactSnapshot> = {},
+): PactSnapshot {
+  return makePact({
+    pactId: 'pact-fixture-review-expiry',
+    acceptedPolicyId: REVIEW_EXPIRY_POLICY.policyId,
+    acceptedPolicyVersion: REVIEW_EXPIRY_POLICY.version,
+    ...overrides,
+  });
+}
+
+/** Pact bound to a policy that does not support its asset. */
+export function makeUnsupportedAssetPact(
+  overrides: Partial<PactSnapshot> = {},
+): PactSnapshot {
+  return makePact({
+    pactId: 'pact-fixture-unsupported-asset',
+    acceptedPolicyId: UNSUPPORTED_ASSET_POLICY.policyId,
+    acceptedPolicyVersion: UNSUPPORTED_ASSET_POLICY.version,
+    ...overrides,
+  });
+}
+
+/** Pact bound to a policy that does not support its network. */
+export function makeUnsupportedNetworkPact(
+  overrides: Partial<PactSnapshot> = {},
+): PactSnapshot {
+  return makePact({
+    pactId: 'pact-fixture-unsupported-network',
+    acceptedPolicyId: UNSUPPORTED_NETWORK_POLICY.policyId,
+    acceptedPolicyVersion: UNSUPPORTED_NETWORK_POLICY.version,
+    ...overrides,
+  });
+}
+
+/**
+ * Token-restriction / failed-recipient fixtures (PACT-042 / #412).
+ *
+ * Each entry is a deterministic, network-free simulation/settlement response
+ * shape. `stage` records where the failure was observed (`simulation` or
+ * `settlement`), `code` is the stable machine-readable classification, and
+ * `retryable` records whether a revalidation-gated retry is permitted. Funds
+ * must be preserved on every failure, so `fundsPreserved` is always true.
+ */
+export type TokenFailureKind =
+  | 'trustline-missing'
+  | 'unauthorized'
+  | 'transfer-failed'
+  | 'issuer-rejected'
+  | 'invalid-destination';
+
+export interface TokenFailureFixture {
+  readonly kind: TokenFailureKind;
+  readonly stage: 'simulation' | 'settlement';
+  readonly code: string;
+  readonly message: string;
+  readonly retryable: boolean;
+  readonly fundsPreserved: true;
+  readonly requiresRevalidation: true;
+}
+
+export const TOKEN_FAILURE_FIXTURES: Readonly<
+  Record<TokenFailureKind, TokenFailureFixture>
+> = Object.freeze({
+  'trustline-missing': Object.freeze({
+    kind: 'trustline-missing',
+    stage: 'simulation',
+    code: 'TOKEN_TRUSTLINE_MISSING',
+    message: 'destination account has no trustline for the settlement asset',
+    retryable: true,
+    fundsPreserved: true,
+    requiresRevalidation: true,
+  }),
+  unauthorized: Object.freeze({
+    kind: 'unauthorized',
+    stage: 'simulation',
+    code: 'TOKEN_UNAUTHORIZED',
+    message: 'issuer has not authorized the destination trustline',
+    retryable: true,
+    fundsPreserved: true,
+    requiresRevalidation: true,
+  }),
+  'transfer-failed': Object.freeze({
+    kind: 'transfer-failed',
+    stage: 'settlement',
+    code: 'TOKEN_TRANSFER_FAILED',
+    message: 'asset transfer failed during settlement submission',
+    retryable: true,
+    fundsPreserved: true,
+    requiresRevalidation: true,
+  }),
+  'issuer-rejected': Object.freeze({
+    kind: 'issuer-rejected',
+    stage: 'settlement',
+    code: 'TOKEN_ISSUER_REJECTED',
+    message: 'issuer rejected the transfer (asset frozen or clawed back)',
+    retryable: false,
+    fundsPreserved: true,
+    requiresRevalidation: true,
+  }),
+  'invalid-destination': Object.freeze({
+    kind: 'invalid-destination',
+    stage: 'simulation',
+    code: 'TOKEN_INVALID_DESTINATION',
+    message: 'destination account does not exist or cannot receive the asset',
+    retryable: false,
+    fundsPreserved: true,
+    requiresRevalidation: true,
+  }),
+});
+
+export function makeTokenFailure(
+  kind: TokenFailureKind,
+  overrides: Partial<TokenFailureFixture> = {},
+): TokenFailureFixture {
+  return Object.freeze({ ...TOKEN_FAILURE_FIXTURES[kind], ...overrides });
+}
+
+/**
+ * Deterministic revalidation-success fixture: the same destination after the
+ * trustline/authorization issue is fixed. A retry is only allowed once this
+ * revalidation succeeds, and the digest is a known-answer vector so tests can
+ * assert the revalidated intent matches the canonical transaction.
+ */
+export const REVALIDATION_SUCCESS_BYTES = 'pactum-revalidation-success-v1';
+export const REVALIDATION_SUCCESS_DIGEST = sha256Hex(
+  toBytes(REVALIDATION_SUCCESS_BYTES),
+);
+
+export const REVALIDATION_SUCCESS_FIXTURE = Object.freeze({
+  kind: 'revalidation-success' as const,
+  destination: FIXTURE_SELLER,
+  asset: Object.freeze({ code: 'XLM', issuer: null }),
+  revalidated: true as const,
+  digest: REVALIDATION_SUCCESS_DIGEST,
 });
 
 export function makePolicy(overrides: Partial<SettlementPolicy> = {}): SettlementPolicy {
@@ -124,4 +314,20 @@ export class FixturePolicyReader implements PolicyReader {
 
 export function policyKey(policyId: string, version: number): string {
   return `${policyId}@${version}`;
+}
+
+/** Readers preloaded with the review-expiry and unsupported-asset fixtures. */
+export function makeReviewExpiryReaders(): {
+  pacts: FixturePactReader;
+  policies: FixturePolicyReader;
+} {
+  return {
+    pacts: new FixturePactReader([makeReviewExpiryPact()]),
+    policies: new FixturePolicyReader([
+      DEFAULT_POLICY,
+      REVIEW_EXPIRY_POLICY,
+      UNSUPPORTED_ASSET_POLICY,
+      UNSUPPORTED_NETWORK_POLICY,
+    ]),
+  };
 }
