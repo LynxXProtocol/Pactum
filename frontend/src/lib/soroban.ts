@@ -13,6 +13,7 @@ import {
 } from '@stellar/stellar-sdk';
 import type { Reputation } from './api';
 import { Buffer } from 'buffer';
+import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import type { WalletProvider } from './wallet';
 import { signTransactionWithProvider } from './walletSigning';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
@@ -34,6 +35,14 @@ export const DEFAULT_SOROBAN_RPC_URLS: string[] = ['https://soroban-testnet.stel
 export const DEFAULT_SOROBAN_RPC_URL = DEFAULT_SOROBAN_RPC_URLS[0];
 export const DEFAULT_CONTRACT_ID = 'CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E';
 export const DEFAULT_NETWORK_PASSPHRASE = Networks.TESTNET;
+
+/** Per-provider signing prompt, shown while the capability boundary requests a signature. */
+const SIGNING_STATUS: Record<WalletProvider, string> = {
+  freighter: 'Awaiting signature in Freighter wallet...',
+  albedo: 'Awaiting signature in Albedo wallet...',
+  ledger: 'Awaiting signature on Ledger device (confirm on-screen)...',
+  web3auth: 'Signing with your social-login Stellar key...',
+};
 
 /**
  * Enhanced error class that carries decoded Soroban XDR information.
@@ -492,19 +501,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot
@@ -660,16 +658,16 @@ export async function submitCreateCommitment({
   // reaching this point. This prepareTransaction call is still required
   // to get the final prepared XDR with correct footprint for signing.
 
-  // 5. Prompt the connected wallet for a signature through the shared
-  // capability-aware signer. It handles Freighter, Albedo, Ledger, and
-  // Web3Auth, and verifies the signed envelope before submission.
-  const signedXdr = await signTransactionWithProvider({
-    provider: walletProvider,
-    unsignedXdr,
-    signerAddress: issuerAddress,
+  // 5. Prompt the connected wallet for a signature
+  onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
+  const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
+    address: issuerAddress,
     networkPassphrase,
-    onStatusUpdate,
   });
+
+  if (!signedXdr) {
+    throw new Error('Transaction signing was cancelled or denied.');
+  }
 
   // 6. Submit Signed Transaction Envelope to RPC
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');

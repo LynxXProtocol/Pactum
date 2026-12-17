@@ -73,6 +73,28 @@ export interface WalletConnectionResult {
 }
 
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
+export {
+  MAX_OPERATIONS_PER_TX,
+  MAX_SCVAL_DEPTH,
+  MAX_SCVAL_ITEMS,
+  MAX_XDR_BASE64_LENGTH,
+  TransactionExplanationError,
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type ExpectedTransactionIntent,
+  type ExplainTransactionOptions,
+  type ExplainedAssetAmount,
+  type ExplainedFeeBump,
+  type ExplainedOperation,
+  type ExplainedPaymentOperation,
+  type ExplainedSorobanCall,
+  type ExplainedUnsupportedOperation,
+  type KnownAssetInfo,
+  type SignerRole,
+  type SignerRoleEntry,
+  type TransactionExplanation,
+  type TransactionExplanationErrorCode,
+} from './wallet-adapters/transaction-explanation';
 
 export function isFreighterInstalled(): boolean {
   return Boolean(
@@ -195,6 +217,10 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
  */
 export async function connectWithAlbedo(): Promise<WalletConnectionResult> {
   try {
+    // Loaded at the point of use: the Albedo intent SDK is a browser-only UMD bundle that
+    // throws at import time when no global object exists to attach to. Importing it at module
+    // top level would break the Node test runner and SSR just by importing this module, so it
+    // is loaded lazily here (mirrors how the Ledger transports are imported).
     const { default: albedo } = await import('@albedo-link/intent');
     const res = await albedo.publicKey({});
     if (!res || !res.pubkey) {

@@ -19,12 +19,35 @@ import { PostgresReputationRepository } from '../reputation/repository';
 import { PostgresAttestorRepository } from '../attestor/repository';
 import { AttestorCache } from '../attestor/cache';
 import { insertCommitmentOutcome, updateCommitmentOutcome } from './timescaleSnapshot';
+import {
+  loadNetworkManifest,
+  formatManifestError,
+  formatRedactedManifest,
+  type NetworkManifest,
+} from '../config/networks';
 
+/**
+ * The indexer cannot run without a valid chain manifest, so it validates at
+ * startup and exits non-zero with redacted diagnostics on any mismatch.
+ */
+function loadIndexerManifest(): NetworkManifest {
+  try {
+    const manifest = loadNetworkManifest({ env: process.env });
+    console.log(`[config] Indexer environment manifest\n${formatRedactedManifest(manifest)}`);
+    return manifest;
+  } catch (error) {
+    console.error('[config] Environment manifest validation failed; refusing to start.');
+    console.error(formatManifestError(error));
+    process.exit(1);
+  }
+}
+
+const manifest = loadIndexerManifest();
 const finalityDepth = Number(process.env.INDEXER_FINALITY_DEPTH ?? 2);
 const pollInterval = Number(process.env.INDEXER_POLL_INTERVAL_MS ?? 1000);
-const rpcUrl = process.env.SOROBAN_RPC_URL ?? 'https://soroban-testnet.stellar.org:443';
-const contractId = process.env.SOROBAN_CONTRACT_ID;
-const networkPassphrase = process.env.SOROBAN_NETWORK_PASSPHRASE;
+const rpcUrl = manifest.rpcUrl;
+const contractId: string | undefined = manifest.contractId;
+const networkPassphrase: string | undefined = manifest.networkPassphrase;
 const server = new rpc.Server(rpcUrl, { allowHttp: true });
 const source = new SorobanLedgerSource(createSorobanRpcLedgerClient(server));
 const redis = createRedisClientFromEnv();

@@ -12,7 +12,7 @@ To ensure the transition remains compatible, the on-chain native verification st
 
 ### CI compilation
 
-The CI job strictly compiles these circuits (`npm install -g circom`) on every push to ensure they remain valid and do not bitrot, even though their `.wasm` and `.zkey` artifacts are currently bypassed in the active dispute resolution flow.
+The CI job strictly compiles these circuits (pinned circom 2.2.3 release binary, checksum-verified — see `docs/reproducible-installs.md`) on every push to ensure they remain valid and do not bitrot, even though their `.wasm` and `.zkey` artifacts are currently bypassed in the active dispute resolution flow.
 
 ### Cross-Check Testing
 

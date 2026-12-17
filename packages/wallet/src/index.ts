@@ -1,48 +1,19 @@
 /**
- * @pactum/wallet
+ * `@pactum/wallet` — PACT-057.
  *
- * Shared wallet capability and signing-intent contract for Pactum.
+ * Passkey-backed account authority for Pactum: enrolling a second device,
+ * revoking a lost/tampered credential, and recovering an account after a loss —
+ * all with replay-safe, idempotent, auditable state transitions and a single
+ * enforcement boundary that a revoked credential can never cross.
  *
- * The package is browser- and dependency-agnostic: callers inject the
- * provider signer, transaction fingerprint, and signature verifier. That keeps
- * the fail-closed rules deterministic and testable without a live wallet or
- * network.
+ * See `docs/wallet-recovery.md` for the threat model, invariants, and the
+ * PACT-056 integration seam.
  */
-export {
-  DEFAULT_WALLET_ENVIRONMENT,
-  WALLET_PROVIDERS,
-  WALLET_PROVIDER_IDS,
-  detectWalletEnvironment,
-  explainWalletMethod,
-  getSigningFallbacks,
-  getWalletCapabilities,
-  isProviderAvailableInEnvironment,
-  isWalletProviderId,
-  type WalletCapabilities,
-  type WalletEnvironment,
-  type WalletMethod,
-  type WalletMethodExplanation,
-  type WalletMethodExplanationCode,
-  type WalletProviderId,
-  type WalletProviderInfo,
-} from './capabilities.ts';
-
-export {
-  WalletSigningError,
-  isUserRejectionMessage,
-  isWalletSigningError,
-  type WalletErrorDetails,
-  type WalletSigningErrorCode,
-} from './errors.ts';
-
-export {
-  WalletSigningGuard,
-  type SignedTransactionCheck,
-  type SignedTransactionResult,
-  type SigningAttemptSnapshot,
-  type SigningAttemptStatus,
-  type SigningDependencies,
-  type SigningOutcome,
-  type SigningRequest,
-  type TransactionSigner,
-} from './signing.ts';
+export * from './types';
+export * from './errors';
+export * from './crypto';
+export * from './persistence';
+export * from './provider';
+export * from './chain';
+export * from './authority';
+export * from './soroban';

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-negative-sensitive-data",
+  "walkthroughs": [
+    {
+      "id": "w-601",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 100, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Sensitive data fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-602",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 200, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Sensitive data fixture: contact buyer@example.invalid for follow-up."
+    },
+    {
+      "id": "w-603",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 300, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Sensitive data fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-604",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 400, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Sensitive data fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-605",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 500, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Sensitive data fixture: baseline walkthrough."
+    }
+  ]
+}
