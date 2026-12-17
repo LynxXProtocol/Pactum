@@ -12,7 +12,13 @@ import { DeliveryLedger } from '../src/delivery.js';
 import { DeadlineEscalation, type EscalationEvent } from '../src/escalation.js';
 import { SettlementError, isSettlementError } from '../src/errors.js';
 import { FixedClock } from '../src/types.js';
-import type { Remedy, SettlementApprovalState, SettlementPolicy } from '../src/types.js';
+import type {
+  Remedy,
+  SettlementApprovalState,
+  SettlementPolicy,
+  TokenFailureClass,
+} from '../src/types.js';
+import { TokenRestrictionGuard } from '../src/tokenRestrictions.js';
 import {
   DEFAULT_POLICY,
   DELIVERY_V1,
@@ -614,5 +620,281 @@ describe('escalation and delivery interoperability', () => {
     });
     expect(ledger.assertSettlementApproved('pact-fixture-0001').revision).toBe(1);
     expect(escalation.getOpenEscalation('pact-fixture-0001')).not.toBeNull();
+  });
+});
+
+/**
+ * PACT-041 / issue #411 — "Implement buyer-silence escalation".
+ *
+ * Buyer silence past the review expiry must trigger the agreed resolution
+ * action (refund/dispute) without ever being converted into proof of
+ * successful delivery or a paid settlement.
+ */
+describe('buyer-silence escalation (#411)', () => {
+  it('rejects escalation before the review expiry elapses', () => {
+    const { escalation } = makeHarness({ now: DEADLINE - 1 });
+    const error = expectCode(
+      () =>
+        escalation.open({
+          pactId: 'pact-fixture-0001',
+          actor: FIXTURE_BUYER,
+          remedy: 'refund',
+        }),
+      'DEADLINE_NOT_ELAPSED',
+    );
+    expect(error.status).toBe(409);
+    expect(escalation.getEscalations('pact-fixture-0001')).toHaveLength(0);
+  });
+
+  it('triggers the agreed resolution action once review expiry is reached', () => {
+    const { escalation } = makeHarness({ now: DEADLINE });
+    const assessment = escalation.assess('pact-fixture-0001');
+    expect(assessment.eligibility).toBe('eligible');
+    expect(assessment.remedies).toEqual(['refund', 'dispute']);
+
+    const { escalation: record } = escalation.open({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      remedy: 'refund',
+    });
+    expect(record.remedy).toBe('refund');
+    expect(record.status).toBe('open');
+    expect(record.escalatedAt).toBe(DEADLINE);
+  });
+
+  it('never treats buyer silence as proof of delivery or settlement', () => {
+    const { escalation, delivery, clock } = makeHarness({ now: FIXTURE_NOW });
+    const ledger = delivery as DeliveryLedger;
+    ledger.submitDelivery({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_SELLER,
+      expectedRevision: 1,
+      content: DELIVERY_V1,
+      evidence: EVIDENCE_V1,
+      idempotencyKey: 'silence',
+    });
+
+    clock.set(DEADLINE + 60);
+    const { escalation: record } = escalation.open({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      remedy: 'refund',
+    });
+
+    // Silence is not approval: the ledger still refuses settlement.
+    expect(record.reputationEffect).toBe('none');
+    expectCode(() => ledger.assertSettlementApproved('pact-fixture-0001'), 'APPROVAL_REQUIRED');
+    expect(escalation.assess('pact-fixture-0001').deliveryState).toBe('awaiting_approval');
+  });
+
+  it('is idempotent for duplicate escalation submissions', () => {
+    const { escalation, events } = makeHarness();
+    const first = escalation.open({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      remedy: 'dispute',
+    });
+    const second = escalation.open({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      remedy: 'dispute',
+    });
+
+    expect(first.duplicate).toBe(false);
+    expect(second.duplicate).toBe(true);
+    expect(second.escalation.attempt).toBe(first.escalation.attempt);
+    expect(escalation.getEscalations('pact-fixture-0001')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'escalation.opened')).toHaveLength(1);
+  });
+
+  it('rejects a stale escalation after it was withdrawn', () => {
+    const { escalation, clock } = makeHarness();
+    escalation.open({ pactId: 'pact-fixture-0001', actor: FIXTURE_BUYER, remedy: 'refund' });
+    clock.advance(10);
+    escalation.withdraw({ pactId: 'pact-fixture-0001', actor: FIXTURE_BUYER });
+
+    expect(escalation.getOpenEscalation('pact-fixture-0001')).toBeNull();
+    const error = expectCode(
+      () => escalation.withdraw({ pactId: 'pact-fixture-0001', actor: FIXTURE_BUYER }),
+      'ESCALATION_NOT_AVAILABLE',
+    );
+    expect(error.details.reason).toBe('no_open_escalation');
+  });
+
+  it('fails closed on invalid expiry data', () => {
+    const pact = makePact({ dueAt: Number.NaN });
+    const { escalation } = makeHarness({ pact, delivery: new StubDelivery() });
+    const assessment = escalation.assess(pact.pactId);
+    expect(assessment.eligibility).toBe('invalid_due_time');
+    expect(assessment.nextEvaluationAt).toBeNull();
+    expectCode(
+      () => escalation.open({ pactId: pact.pactId, actor: FIXTURE_BUYER, remedy: 'refund' }),
+      'ESCALATION_NOT_AVAILABLE',
+    );
+  });
+});
+
+/**
+ * PACT-042 / issue #412 — "Handle token restrictions and failed recipients".
+ *
+ * Trustline/authorization/transfer failures surfaced from simulation and
+ * settlement must keep funds in escrow and require a fresh revalidation
+ * before any retry is allowed.
+ */
+describe('token restrictions and failed recipients (#412)', () => {
+  const FAILURE_CLASSES: readonly TokenFailureClass[] = [
+    'trustline_missing',
+    'not_authorized',
+    'transfer_failed',
+  ];
+
+  function makeGuard(now = DEADLINE + 1) {
+    const clock = new FixedClock(now);
+    const pacts = new FixturePactReader([makePact()]);
+    const policies = new FixturePolicyReader([makePolicy()]);
+    const guard = new TokenRestrictionGuard({ pacts, policies, clock });
+    return { clock, guard };
+  }
+
+  it('recognizes each token failure class from simulation', () => {
+    for (const failureClass of FAILURE_CLASSES) {
+      const { guard } = makeGuard();
+      const record = guard.recordFailure({
+        pactId: 'pact-fixture-0001',
+        source: 'simulation',
+        failureClass,
+        actor: FIXTURE_BUYER,
+      });
+      expect(record.failureClass).toBe(failureClass);
+      expect(record.source).toBe('simulation');
+      expect(record.fundsPreserved).toBe(true);
+      expect(record.status).toBe('blocked');
+    }
+  });
+
+  it('recognizes each token failure class from settlement', () => {
+    for (const failureClass of FAILURE_CLASSES) {
+      const { guard } = makeGuard();
+      const record = guard.recordFailure({
+        pactId: 'pact-fixture-0001',
+        source: 'settlement',
+        failureClass,
+        actor: FIXTURE_BUYER,
+      });
+      expect(record.failureClass).toBe(failureClass);
+      expect(record.source).toBe('settlement');
+      expect(record.fundsPreserved).toBe(true);
+    }
+  });
+
+  it('preserves funds on failure and blocks retry until revalidation', () => {
+    const { guard } = makeGuard();
+    guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'settlement',
+      failureClass: 'trustline_missing',
+      actor: FIXTURE_BUYER,
+    });
+
+    const error = expectCode(
+      () => guard.assertRetryAllowed('pact-fixture-0001'),
+      'REVALIDATION_REQUIRED',
+    );
+    expect(error.status).toBe(409);
+    expect(guard.getState('pact-fixture-0001').fundsPreserved).toBe(true);
+  });
+
+  it('allows retry after a fresh revalidation succeeds', () => {
+    const { guard, clock } = makeGuard();
+    guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'simulation',
+      failureClass: 'not_authorized',
+      actor: FIXTURE_BUYER,
+    });
+
+    clock.advance(5);
+    const revalidation = guard.revalidate({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      outcome: 'ok',
+    });
+    expect(revalidation.status).toBe('revalidated');
+    expect(() => guard.assertRetryAllowed('pact-fixture-0001')).not.toThrow();
+  });
+
+  it('keeps retry blocked when revalidation still reports a failure', () => {
+    const { guard } = makeGuard();
+    guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'settlement',
+      failureClass: 'transfer_failed',
+      actor: FIXTURE_BUYER,
+    });
+    guard.revalidate({
+      pactId: 'pact-fixture-0001',
+      actor: FIXTURE_BUYER,
+      outcome: 'transfer_failed',
+    });
+
+    expectCode(() => guard.assertRetryAllowed('pact-fixture-0001'), 'REVALIDATION_REQUIRED');
+  });
+
+  it('is idempotent for duplicate failure submissions', () => {
+    const { guard } = makeGuard();
+    const first = guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'settlement',
+      failureClass: 'trustline_missing',
+      actor: FIXTURE_BUYER,
+    });
+    const second = guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'settlement',
+      failureClass: 'trustline_missing',
+      actor: FIXTURE_BUYER,
+    });
+
+    expect(second.duplicate).toBe(true);
+    expect(second.record.attempt).toBe(first.record.attempt);
+    expect(guard.getHistory('pact-fixture-0001')).toHaveLength(1);
+  });
+
+  it('rejects a stale revalidation issued before the latest failure', () => {
+    const { guard, clock } = makeGuard();
+    guard.revalidate({ pactId: 'pact-fixture-0001', actor: FIXTURE_BUYER, outcome: 'ok' });
+    clock.advance(10);
+    guard.recordFailure({
+      pactId: 'pact-fixture-0001',
+      source: 'settlement',
+      failureClass: 'not_authorized',
+      actor: FIXTURE_BUYER,
+    });
+
+    const error = expectCode(
+      () => guard.assertRetryAllowed('pact-fixture-0001'),
+      'REVALIDATION_REQUIRED',
+    );
+    expect(error.details.reason).toBe('stale_revalidation');
+  });
+
+  it('fails closed for unsupported network and asset cases', () => {
+    const networkPact = makePact({ network: 'mainnet' });
+    const networkHarness = makeHarness({ pact: networkPact, delivery: new StubDelivery() });
+    expect(
+      expectCode(
+        () => networkHarness.escalation.assess(networkPact.pactId),
+        'UNSUPPORTED_NETWORK',
+      ).status,
+    ).toBe(422);
+
+    const assetPact = makePact({
+      asset: { code: 'USDC', issuer: 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN' },
+    });
+    const assetHarness = makeHarness({ pact: assetPact, delivery: new StubDelivery() });
+    expect(
+      expectCode(() => assetHarness.escalation.assess(assetPact.pactId), 'UNSUPPORTED_ASSET')
+        .status,
+    ).toBe(422);
   });
 });
