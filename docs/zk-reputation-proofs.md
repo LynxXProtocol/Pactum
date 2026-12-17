@@ -42,7 +42,13 @@ The registry contract stores only outcome counts per address
 `fulfilled_count`, `late_count`, `breached_count`. There was no Trust Score and no
 Merkle tree before this change; both are defined here.
 
-**Trust Score** ([`zk/src/score.ts`](../zk/src/score.ts)) — a 0..1000 integer:
+**Legacy Trust Score** ([`zk/src/score.ts`](../zk/src/score.ts)) — a 0..1000 integer.
+This model (`legacy-contract-outcomes-v0`) summarizes only the legacy fulfilled / late /
+breached counters. It is **not** the PACT-005 paid-history completion policy
+(`pact-005.v1`, see [`docs/paid-history-reputation.md`](paid-history-reputation.md)):
+paid receipts, refunds, split resolutions, cancellations, self-dealing exclusion,
+minimum history, and repeated-counterparty limits are not represented by this score.
+Keep presenting it as a legacy score and do not equate it with paid-history eligibility.
 
 ```
 total = fulfilled + late + breached
