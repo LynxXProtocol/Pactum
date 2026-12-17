@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.120.0
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           components: rustfmt, clippy
           targets: wasm32v1-none
@@ -75,7 +75,7 @@ jobs:
       # target/wasm32-unknown-unknown, so that target is what the suite needs,
       # not the wasm32v1-none one the deployable artifact is built for.
       - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.120.0
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32-unknown-unknown
 
@@ -109,7 +109,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.120.0
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32v1-none
 

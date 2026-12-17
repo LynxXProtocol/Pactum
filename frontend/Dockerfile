@@ -21,6 +21,7 @@ COPY frontend-wizard-remote/package.json ./frontend-wizard-remote/
 COPY sdk/js/package.json ./sdk/js/
 COPY packages/cli/package.json ./packages/cli/
 COPY packages/wallet/package.json ./packages/wallet/
+COPY packages/domain/package.json ./packages/domain/
 COPY packages/settlement/package.json ./packages/settlement/
 COPY evm/package.json ./evm/
 COPY zk/package.json ./zk/

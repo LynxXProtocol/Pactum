@@ -37,6 +37,7 @@ export const EXPECTED_WORKSPACES = [
   'sdk/js',
   'packages/cli',
   'packages/wallet',
+  'packages/domain',
   'packages/settlement',
   'evm',
   'zk',
