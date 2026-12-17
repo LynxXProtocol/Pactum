@@ -28,7 +28,7 @@
     "@types/node": "^20.19.10",
     "tsup": "^8.5.0",
     "typescript": "^5.4.0",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=20"
