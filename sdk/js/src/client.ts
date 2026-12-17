@@ -26,15 +26,37 @@ import {
 import type {
   AttestParams,
   Commitment,
-  CommitmentStatus,
   CreateCommitmentParams,
   DisputeParams,
   PactumClientConfig,
   Reputation,
   ResolveDisputeParams,
-  ResolvePayoutAllocationParams,
-  ValidatedAllocation,
 } from './types';
+import { CommitmentStatus } from './types';
+
+export interface ResolvePayoutAllocationParams extends ResolveDisputeParams {
+  buyerAmount: bigint;
+  sellerAmount: bigint;
+  fixedFee: bigint;
+  totalEscrowAmount: bigint;
+  buyerRecipient: string;
+  sellerRecipient: string;
+  expectedBuyer: string;
+  expectedSeller: string;
+  expectedFixedFee: bigint;
+  feeRecipient?: string | null;
+  expectedFeeRecipient?: string;
+}
+
+export interface ValidatedAllocation {
+  sellerRecipient: string;
+  buyerRecipient: string;
+  sellerAmount: bigint;
+  buyerAmount: bigint;
+  fixedFee: bigint;
+  feeRecipient?: string | null;
+  totalEscrowAmount: bigint;
+}
 import {
   PactumSettlementError,
   classifySettlementFailure,
@@ -259,10 +281,7 @@ export class PactumClient {
     params: ResolvePayoutAllocationParams,
     expectedResolver?: string,
   ): ValidatedAllocation {
-    if (
-      params.arbitrator === params.expectedSeller ||
-      params.arbitrator === params.expectedBuyer
-    ) {
+    if (params.arbitrator === params.expectedSeller || params.arbitrator === params.expectedBuyer) {
       throw new Error('Resolver cannot be a party (buyer or seller) to the commitment.');
     }
     if (expectedResolver && params.arbitrator !== expectedResolver) {
@@ -326,7 +345,10 @@ export class PactumClient {
     if (commitment.status !== CommitmentStatus.Disputed) {
       throw new Error(`Commitment ${params.id} is not in Disputed status.`);
     }
-    const allocation = this.validateResolverAllocation(params, commitment.resolverAddress);
+    const allocation = this.validateResolverAllocation(
+      params,
+      (commitment as Commitment & { resolverAddress?: string | null }).resolverAddress ?? undefined,
+    );
     const txHash = await this.resolveDispute({
       arbitrator: params.arbitrator,
       arbitratorSecret: params.arbitratorSecret,
@@ -422,7 +444,8 @@ export class PactumClient {
         { commitmentId: id.toString(), cause: err instanceof Error ? err.message : String(err) },
       );
     }
-    const native = scValToNative(val) as { expiry?: bigint | number; expired?: boolean } | bigint | number;
+    const native = scValToNative(val) as
+      { expiry?: bigint | number; expired?: boolean } | bigint | number;
     if (native == null) {
       throw new PactumSettlementError(
         'REVIEW_EXPIRY_UNAVAILABLE',
