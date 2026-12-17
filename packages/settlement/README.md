@@ -8,6 +8,18 @@ every rule is reproducible against a fixed testnet fixture.
 This package implements PACT-034 ([#409](https://github.com/LynxXProtocol/Pactum/issues/409)),
 _Submit delivery commitments with immutable versions_.
 
+It also exposes `ExactAmountFunding` for PACT-032 ([#408](https://github.com/LynxXProtocol/Pactum/issues/408)).
+The command requires both parties' accepted-terms record to match the pact's
+canonical digest, resolves the pinned policy, reserves an idempotency key, checks
+that the bound escrow starts empty, deposits the pact's exact smallest-unit
+amount, and verifies the credited escrow balance before returning a receipt.
+The receipt store must be durable and atomic across workers. An ambiguous chain
+submission intentionally leaves its reservation in place for reconciliation;
+retrying cannot submit a second deposit. The escrow interface is the agreed
+PACT-031 boundary: it must bind address and asset to the pact, honor the supplied
+idempotency key on the chain, and return only after transaction success. This
+package does not independently sign transactions or infer accepted terms.
+
 ## Why it exists
 
 Before this change the repo could create a commitment with a `terms_hash` and a
