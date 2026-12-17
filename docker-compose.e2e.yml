@@ -11,7 +11,7 @@
 #
 services:
   soroban:
-    image: stellar/quickstart:testing
+    image: stellar/quickstart:v696-b1691.1-testing
     container_name: pactum-e2e-soroban
     command: ['--local', '--enable-soroban-rpc']
     ports:

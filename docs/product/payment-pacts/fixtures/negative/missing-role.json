@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-negative-missing-role",
+  "walkthroughs": [
+    {
+      "id": "w-701",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 100, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Missing role fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-702",
+      "roles": ["buyer"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 200, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Missing role fixture: this walkthrough omits the seller role."
+    },
+    {
+      "id": "w-703",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 300, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Missing role fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-704",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 400, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Missing role fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-705",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 500, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Missing role fixture: baseline walkthrough."
+    }
+  ]
+}

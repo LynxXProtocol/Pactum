@@ -11,7 +11,7 @@ permissions:
 jobs:
   npm-audit:
     name: 'NPM Audit (${{ matrix.directory }})'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         directory: [frontend, backend, sdk/js]
@@ -44,49 +44,44 @@ jobs:
             echo "::notice title=Skipped::${{ matrix.directory }}/package.json has no production dependencies. Skipping audit."
           fi
 
-      - name: Set up Node.js 20.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         if: steps.check.outputs.has_deps == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
         if: steps.check.outputs.has_deps == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-npm-audit-${{ matrix.directory }}-${{ hashFiles(format('{0}/package-lock.json', matrix.directory)) }}
+          key: ${{ runner.os }}-npm-audit-${{ matrix.directory }}-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-npm-audit-${{ matrix.directory }}-
 
+      # One root lockfile: install and audit the workspace scope from the
+      # root. No `npm install` fallback — a drifted lockfile must fail.
       - name: Install dependencies
         if: steps.check.outputs.has_deps == 'true'
-        working-directory: ${{ matrix.directory }}
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci --ignore-scripts --omit=dev
-          else
-            npm install --ignore-scripts --omit=dev
-          fi
+        run: npm ci -w ${{ matrix.directory }} --include-workspace-root=false --ignore-scripts --omit=dev
 
       - name: Run npm audit
         if: steps.check.outputs.has_deps == 'true'
-        working-directory: ${{ matrix.directory }}
         run: |
-          echo "🔍 Running npm audit in ${{ matrix.directory }}..."
-          npm audit --omit=dev --audit-level=high
+          echo "🔍 Running npm audit for workspace ${{ matrix.directory }}..."
+          npm audit -w ${{ matrix.directory }} --omit=dev --audit-level=high
         continue-on-error: false
 
   cargo-audit:
     name: Cargo Security Audit
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache Cargo registry
         uses: actions/cache@v4
@@ -99,7 +94,7 @@ jobs:
             ${{ runner.os }}-cargo-audit-
 
       - name: Install cargo-audit
-        run: cargo install cargo-audit
+        run: cargo install --locked --version 0.23.0 cargo-audit
 
       - name: Run cargo audit
         working-directory: contracts
