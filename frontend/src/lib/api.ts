@@ -1,3 +1,5 @@
+import { formatOnChainId, type OnChainId } from '@pactum/domain';
+
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
 
 export interface Reputation {
@@ -9,7 +11,7 @@ export interface Reputation {
 }
 
 export interface Commitment {
-  id: number;
+  id: OnChainId;
   issuer: string;
   counterparty: string;
   terms_hash: string;
@@ -131,8 +133,11 @@ export async function fetchCommitments(
  * id has been indexed (a 404 from the backend), rather than throwing -- callers treat "not
  * found" as a normal, expected outcome of a user-entered id, not an error state.
  */
-export async function fetchCommitmentById(id: number): Promise<Commitment | null> {
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(String(id))}`);
+export async function fetchCommitmentById(
+  id: OnChainId | bigint | number,
+): Promise<Commitment | null> {
+  const canonicalId = formatOnChainId(id);
+  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
   if (res.status === 404) {
     return null;
   }
@@ -150,8 +155,8 @@ export function createCommitment(payload: {
   counterparty: string;
   termsHash: string;
   dueAt: number;
-}): Promise<{ id: number; status: string }> {
-  return request<{ id: number; status: string }>('/commitments', {
+}): Promise<{ id: OnChainId; status: string }> {
+  return request<{ id: OnChainId; status: string }>('/commitments', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

@@ -260,9 +260,11 @@ export default function App() {
   const [lookupLoading, setLookupLoading] = useState(false);
 
   const handleLookup = async () => {
-    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value;
-    const id = Number(raw);
-    if (!raw || !Number.isInteger(id) || id < 0) {
+    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value?.trim();
+    let id: string;
+    try {
+      id = formatOnChainId(raw ?? '');
+    } catch {
       setLookupError('Enter a valid commitment id.');
       setLookupResult(null);
       return;
