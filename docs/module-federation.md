@@ -117,7 +117,10 @@ ships in production builds.
 
 ## Running it locally
 
-Each package needs its own `npm install`. Then, three terminals:
+The host and both remotes are members of the one root npm workspace, so a
+single `npm ci` at the repository root installs all three from the same
+locked graph (including identical shared-singleton versions — see
+[`reproducible-installs.md`](./reproducible-installs.md)). Then, three terminals:
 
 ```bash
 cd frontend-dashboard-remote && npm run dev   # http://localhost:5174

@@ -11,7 +11,7 @@ _Submit delivery commitments with immutable versions_.
 It also exposes:
 
 - `ExactAmountFunding` for PACT-032 ([#408](https://github.com/LynxXProtocol/Pactum/issues/408)).
-- `ReleaseAuthorizer` for PACT-035 ([#483](https://github.com/LynxXProtocol/Pactum/issues/483)), binding buyer approval to accepted terms (`termsDigest`), the latest immutable delivery revision, and verified provider role mapping before releasing funds.
+- `IdempotentSettlementExecutor` for PACT-036 ([#484](https://github.com/LynxXProtocol/Pactum/issues/484)), persisting every transaction attempt, inspecting canonical ledger status before retry, and enforcing confirmed transfer + fee accounting before marking a settlement `paid`.
 
 For PACT-032, `ExactAmountFunding` requires both parties' accepted-terms record to match the pact's
 canonical digest, resolves the pinned policy, reserves an idempotency key, checks
@@ -166,45 +166,36 @@ Rejections are fail-closed (`DEADLINE_NOT_ELAPSED`, `ESCALATION_NOT_AVAILABLE`,
 escalation is open, and a withdrawal keeps the attempt in history so a reopen
 appends attempt 2 rather than rewriting attempt 1.
 
-## Buyer approval and release authorization (PACT-035 / #483)
+## Idempotent settlement execution (PACT-036 / #484)
 
-`ReleaseAuthorizer` enforces the trust boundary between PACT-032/PACT-034 state and on-chain escrow release:
+`IdempotentSettlementExecutor` consumes a PACT-035 `SettlementAuthorization` and executes settlement with durable attempt tracking and strict payout/fee verification:
 
 ```ts
-const authorizer = new ReleaseAuthorizer({
+const executor = new IdempotentSettlementExecutor({
   pacts,
   policies,
-  acceptedTerms,
+  authorizations,
   delivery,
-  disputes,
-  provider,
+  adapter,
   signer,
   clock,
 });
 
-const { authorization } = await authorizer.authorizeRelease({
+const result = await executor.execute({
   pactId,
   actor: buyerAddress,
-  termsDigest,
-  revision,
-  contentDigest,
-  idempotencyKey: 'auth-1',
-});
-
-const { receipt } = await authorizer.executeRelease({
-  pactId,
-  actor: buyerAddress,
-  authorizationId: authorization.authorizationId,
+  authorizationId,
   idempotencyKey: 'exec-1',
+  protocolFeeAmount: 500_000n,
+  feeCollector: collectorAddress,
+  maxNetworkFeeStroops: 100_000n,
 });
 ```
 
-### Invariants & failure/recovery semantics
+### Invariants & recovery rules
 
-- **Terms + delivery + role binding:** `authorizeRelease` binds `termsDigest`, `revision`, `contentDigest`, `evidenceDigest`, `policyId@version`, `escrowAddress`, `network`, `asset`, `amount`, and `ProviderRoleMapping` (`buyerAddress`, `sellerAddress`, `releaseAuthority`, `roleMap`). Swapped, colliding, or missing provider roles fail closed (`PROVIDER_ROLE_MISMATCH`, 403).
-- **Disputed / changed delivery invalidation:** Submitting a newer revision (`STALE_REVISION`) or opening a dispute (`PACT_FROZEN` / `DELIVERY_DISPUTED`) permanently invalidates any unconsumed `ReleaseAuthorization` (`APPROVAL_INVALIDATED`, 409) so old approvals can never release changed or disputed work.
-- **Pre-sign transaction checks:** Before calling `ReleaseSigner.signRelease`, `executeRelease` verifies network passphrase, contract address, asset/issuer, exact funded balance (`PARTIAL_FUNDING` rejected), buyer-only signer authority, monotonic unconsumed sequence (`SEQUENCE_MISMATCH` / `REPLAY_DETECTED`), bounded timebounds (`TRANSACTION_TIMEOUT`), `payloadDigest` integrity (`MALFORMED_TRANSACTION`), and zero secret-seed leakage (`SECRET_MATERIAL_REJECTED`).
-- **Outage recovery & fund conservation:** An ambiguous submission outage retains the `pending_submission` reservation and throws `PROVIDER_OUTAGE` (503). Callers invoke `reconcileRelease({ pactId, idempotencyKey })` to either confirm and complete the receipt (verifying event consistency and `postBalance === 0n`) or reset a definitively failed attempt to `failed_recoverable` for safe retry. Contradictory events or non-zero post-release balances quarantine the attempt (`CONTRADICTORY_PROVIDER_STATE` / `FUND_CONSERVATION_VIOLATION`).
+- **Persisted attempts & canonical inspection before retry:** Every attempt (`prepared` → `submitted` → `timed_out` / `confirmed` / `failed_retryable` / `quarantined`) is persisted with its `sequence`, `minTime`, `maxTime`, and `envelopeDigest` before broadcast. Any retry inspects `adapter.inspectCanonicalTransaction` first: an already-confirmed attempt recovers `paid` without a second submission, an in-flight/unexpired attempt fails closed (`ATTEMPT_IN_FLIGHT`, 409), and a new attempt is only created once canonical inspection confirms failure or `currentLedgerCloseTime > attempt.maxTime`.
+- **Never mark `paid` before confirmed transfer and fee accounting:** Transitioning `paymentStatus` to `paid` requires closed-ledger confirmation, confirmed transfer proof(s) matching `netPayeeAmount` (and `protocolFeeAmount` if non-zero), bounded `chargedNetworkFeeStroops <= maxNetworkFeeStroops` (never drawn from escrow principal), and exact escrow conservation (`escrowBalanceBefore - escrowBalanceAfter === pact.amount`, `escrowBalanceAfter === 0n`).
 
 ## Dependency boundaries
 
