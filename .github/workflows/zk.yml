@@ -14,12 +14,12 @@ on:
 jobs:
   soroban-verifier:
     name: Soroban Fraud Verifier (cargo test)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32-unknown-unknown
 
@@ -43,32 +43,34 @@ jobs:
 
   zk-crosscheck:
     name: ZK TypeScript Cross-Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node.js 22.x
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
           cache: 'npm'
-          cache-dependency-path: zk/package.json
+          cache-dependency-path: package-lock.json
 
-      - name: Install Rust (for hash_helper)
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 (for hash_helper)
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Build Poseidon hash helper for cross-check test
         working-directory: contracts/fraud_verifier
-        run: cargo build --bin hash_helper
+        run: cargo build --bin hash_helper --locked
 
       - name: Install dependencies (strict, no scripts)
-        working-directory: zk
-        run: npm ci --ignore-scripts
+        run: npm ci -w zk --include-workspace-root=false --ignore-scripts
 
       - name: Compile Circom circuits (verify they remain valid)
         working-directory: zk
         run: |
-          wget -qO circom https://github.com/iden3/circom/releases/download/v2.1.5/circom-linux-amd64
+          # Same pinned circom as ci.yml's zk-tests job; keep version and
+          # checksum in sync between the two workflows.
+          curl -sSL -o circom https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
+          echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom" | sha256sum --check -
           chmod +x circom
           sudo mv circom /usr/local/bin/
           mkdir -p artifacts

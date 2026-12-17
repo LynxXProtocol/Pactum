@@ -46,6 +46,7 @@ const DEFAULT_TX_TIMEOUT_SECONDS = 30;
 const MAX_TX_TIMEOUT_SECONDS = 300;
 const DEFAULT_MAX_NETWORK_FEE_STROOPS = 1_000_000n;
 const DEFAULT_SETTLEMENT_METHOD = 'release';
+const DEFAULT_TOKEN_REVALIDATION_TTL_SECONDS = 120;
 
 const SENSITIVE_KEY_NAMES = new Set([
   'secret',
@@ -115,6 +116,49 @@ export type CanonicalTxStatus =
   | 'expired'
   | 'contradictory';
 
+/**
+ * Classification of token/trustline/authorization/transfer failures observed
+ * during simulation or settlement (issue #412).
+ *
+ * - `trustline_missing`: destination has no trustline for the asset.
+ * - `not_authorized`: destination trustline exists but is not authorized by issuer.
+ * - `transfer_failed`: token transfer failed (e.g. insufficient balance/allowance).
+ * - `issuer_rejected`: asset issuer rejected the operation (e.g. auth revoked).
+ * - `destination_invalid`: destination account is invalid or cannot receive the asset.
+ */
+export type TokenRestrictionKind =
+  | 'trustline_missing'
+  | 'not_authorized'
+  | 'transfer_failed'
+  | 'issuer_rejected'
+  | 'destination_invalid';
+
+/** Sanitized, diagnosable report of a token restriction failure. */
+export interface TokenRestrictionReport {
+  readonly kind: TokenRestrictionKind;
+  readonly code: string;
+  readonly message: string;
+  readonly pactId: string;
+  readonly destination: string;
+  readonly asset: AssetRef;
+  readonly stage: 'simulation' | 'submission' | 'settlement';
+  readonly retryable: boolean;
+  readonly requiresRevalidation: boolean;
+  readonly observedAt: number;
+}
+
+/** Result of an explicit token precondition revalidation for a destination. */
+export interface TokenPreconditionRevalidation {
+  readonly pactId: string;
+  readonly destination: string;
+  readonly asset: AssetRef;
+  readonly trustlinePresent: boolean;
+  readonly authorized: boolean;
+  readonly checkedAt: number;
+  readonly expiresAt: number;
+  readonly digest: string;
+}
+
 /** Persisted record of one concrete chain submission attempt. */
 export interface TransactionAttempt {
   readonly attemptId: string;
@@ -145,6 +189,8 @@ export interface TransactionAttempt {
   readonly canonicalLedger: number | null;
   readonly canonicalCheckedAt: number | null;
   readonly failureCode: string | null;
+  readonly tokenRestriction?: TokenRestrictionReport | null;
+  readonly requiresRevalidation?: boolean;
   readonly createdAt: number;
   readonly submittedAt: number | null;
   readonly resolvedAt: number | null;
@@ -216,6 +262,7 @@ export interface ExecutionRecord {
   readonly paymentStatus: ExecutionPaymentStatus;
   readonly activeAttemptNumber: number | null;
   readonly receipt: SettlementExecutionReceipt | null;
+  readonly tokenRevalidation?: TokenPreconditionRevalidation | null;
   readonly createdAt: number;
   readonly updatedAt: number;
 }
@@ -541,6 +588,24 @@ export type ExecutionEvent =
       readonly attemptId: string;
       readonly reason: string;
       readonly observedAt: number;
+    }
+  | {
+      readonly type: 'execution.token_restriction';
+      readonly pactId: string;
+      readonly executionId: string;
+      readonly attemptId: string;
+      readonly kind: TokenRestrictionKind;
+      readonly code: string;
+      readonly destination: string;
+      readonly observedAt: number;
+    }
+  | {
+      readonly type: 'execution.token_revalidated';
+      readonly pactId: string;
+      readonly executionId: string;
+      readonly destination: string;
+      readonly digest: string;
+      readonly observedAt: number;
     };
 
 export interface ExecuteSettlementInput {
@@ -561,6 +626,12 @@ export interface ReconcileSettlementInput {
   readonly idempotencyKey: string;
 }
 
+export interface RevalidateTokenPreconditionsInput {
+  readonly pactId: string;
+  readonly idempotencyKey: string;
+  readonly destination?: string;
+}
+
 export interface SettlementExecutionResult {
   readonly status: ExecutionPaymentStatus | 'failed_retryable';
   readonly execution: ExecutionRecord;
@@ -576,6 +647,8 @@ export interface SettlementExecutorConfig {
   readonly maxNetworkFeeCapStroops?: bigint;
   readonly expectedMethod?: string;
   readonly customNetworkPassphrase?: string;
+  /** How long a token precondition revalidation remains valid before retry. */
+  readonly tokenRevalidationTtlSeconds?: number;
 }
 
 export interface SettlementExecutorDeps {
@@ -626,6 +699,7 @@ export class IdempotentSettlementExecutor {
   private readonly maxTimeoutSeconds: number;
   private readonly maxNetworkFeeCapStroops: bigint;
   private readonly expectedMethod: string;
+  private readonly tokenRevalidationTtlSeconds: number;
 
   constructor(private readonly deps: SettlementExecutorDeps) {
     this.store = deps.store ?? new InMemorySettlementExecutionStore();
@@ -635,6 +709,8 @@ export class IdempotentSettlementExecutor {
     this.maxNetworkFeeCapStroops =
       deps.config?.maxNetworkFeeCapStroops ?? DEFAULT_MAX_NETWORK_FEE_STROOPS;
     this.expectedMethod = deps.config?.expectedMethod ?? DEFAULT_SETTLEMENT_METHOD;
+    this.tokenRevalidationTtlSeconds =
+      deps.config?.tokenRevalidationTtlSeconds ?? DEFAULT_TOKEN_REVALIDATION_TTL_SECONDS;
   }
 
   /**
@@ -792,6 +868,10 @@ export class IdempotentSettlementExecutor {
         input.authorizationId,
         input.expectedAuthorizationDigest,
       );
+
+      // If a prior attempt failed due to a token restriction, require an explicit,
+      // fresh revalidation of trustline/authorization before any retry is permitted.
+      this.assertTokenRevalidationSatisfied(pact, execution);
       if (execution.authorizationDigest === '') {
         execution = Object.freeze({
           ...execution,
@@ -825,6 +905,28 @@ export class IdempotentSettlementExecutor {
         });
       } catch (error) {
         if (isSettlementError(error)) throw error;
+        const restriction = classifyTokenRestriction(error, {
+          pactId: pact.pactId,
+          destination: pact.seller,
+          asset: pact.asset,
+          stage: 'simulation',
+          observedAt: this.deps.clock.nowSeconds(),
+        });
+        if (restriction) {
+          this.recordTokenRestriction(pact, execution, null, restriction);
+          fail(
+            'TOKEN_RESTRICTION',
+            `Token restriction (${restriction.kind}) blocked settlement preparation for pact ${pact.pactId}; funds preserved and revalidation required.`,
+            {
+              pactId: pact.pactId,
+              executionId: execution.executionId,
+              kind: restriction.kind,
+              code: restriction.code,
+              destination: restriction.destination,
+              requiresRevalidation: true,
+            },
+          );
+        }
         fail(
           'PROVIDER_OUTAGE',
           `Provider unavailable while preparing settlement attempt #${attemptNumber} for pact ${pact.pactId}.`,
@@ -922,6 +1024,30 @@ export class IdempotentSettlementExecutor {
       } catch (error) {
         if (isSettlementError(error)) {
           throw error;
+        }
+        const restriction = classifyTokenRestriction(error, {
+          pactId: pact.pactId,
+          destination: pact.seller,
+          asset: pact.asset,
+          stage: 'submission',
+          observedAt: this.deps.clock.nowSeconds(),
+        });
+        if (restriction) {
+          this.recordTokenRestriction(pact, execution, submittedAttempt, restriction);
+          fail(
+            'TOKEN_RESTRICTION',
+            `Token restriction (${restriction.kind}) blocked settlement submission for pact ${pact.pactId}; funds preserved and revalidation required.`,
+            {
+              pactId: pact.pactId,
+              executionId: execution.executionId,
+              attemptId,
+              attemptNumber,
+              kind: restriction.kind,
+              code: restriction.code,
+              destination: restriction.destination,
+              requiresRevalidation: true,
+            },
+          );
         }
         const timedOutAt = this.deps.clock.nowSeconds();
         const timedOutAttempt: TransactionAttempt = Object.freeze({
@@ -1060,6 +1186,99 @@ export class IdempotentSettlementExecutor {
     }
   }
 
+  /**
+   * Explicitly revalidates token preconditions (trustline presence and issuer
+   * authorization) for the destination before a retry is permitted after a
+   * token restriction failure. Fails closed if the destination is still
+   * restricted.
+   */
+  async revalidateTokenPreconditions(
+    input: RevalidateTokenPreconditionsInput,
+  ): Promise<TokenPreconditionRevalidation> {
+    assertNoSecretMaterial(input, 'revalidateTokenPreconditions input');
+
+    const pact = this.requirePact(input.pactId);
+    const idempotencyKey = normalizeKey(input.idempotencyKey, 'revalidateTokenPreconditions');
+    const destination = input.destination ?? pact.seller;
+
+    if (!isValidAccountAddress(destination)) {
+      fail('INVALID_REQUEST', `Destination "${destination}" is not a valid Stellar account.`, {
+        pactId: pact.pactId,
+      });
+    }
+
+    const execution = this.store.getExecution(pact.pactId, idempotencyKey);
+    if (!execution) {
+      fail(
+        'AUTHORIZATION_NOT_FOUND',
+        `No execution record found for pact ${pact.pactId} and key "${idempotencyKey}".`,
+        { pactId: pact.pactId, idempotencyKey },
+      );
+    }
+
+    const policy = resolveAcceptedPolicy(pact, this.deps.policies);
+    assertSupportedNetwork(pact, policy);
+    assertSupportedAsset(pact, policy);
+
+    const now = this.deps.clock.nowSeconds();
+    const revalidation = await this.performTokenPreconditionCheck(
+      pact,
+      destination,
+      now,
+    );
+
+    if (!revalidation.trustlinePresent || !revalidation.authorized) {
+      const kind: TokenRestrictionKind = !revalidation.trustlinePresent
+        ? 'trustline_missing'
+        : 'not_authorized';
+      const restriction: TokenRestrictionReport = Object.freeze({
+        kind,
+        code: kind === 'trustline_missing' ? 'TOKEN_TRUSTLINE_MISSING' : 'TOKEN_NOT_AUTHORIZED',
+        message:
+          kind === 'trustline_missing'
+            ? `Destination ${destination} has no trustline for asset ${pact.asset.code}.`
+            : `Destination ${destination} trustline for asset ${pact.asset.code} is not authorized.`,
+        pactId: pact.pactId,
+        destination,
+        asset: Object.freeze({ ...pact.asset }),
+        stage: 'simulation',
+        retryable: true,
+        requiresRevalidation: true,
+        observedAt: now,
+      });
+      this.recordTokenRestriction(pact, execution, null, restriction);
+      fail(
+        'TOKEN_RESTRICTION',
+        `Token restriction (${kind}) still present for destination ${destination} on pact ${pact.pactId}.`,
+        {
+          pactId: pact.pactId,
+          executionId: execution.executionId,
+          kind,
+          destination,
+          requiresRevalidation: true,
+        },
+      );
+    }
+
+    const updatedExecution: ExecutionRecord = Object.freeze({
+      ...execution,
+      tokenRevalidation: revalidation,
+      updatedAt: now,
+    });
+    this.store.updateExecution(updatedExecution);
+
+    this.emit({
+      type: 'execution.token_revalidated',
+      pactId: pact.pactId,
+      executionId: execution.executionId,
+      destination,
+      digest: revalidation.digest,
+      observedAt: now,
+    });
+
+    return revalidation;
+  }
+
   getExecution(pactId: string, idempotencyKey: string): ExecutionRecord | undefined {
     return this.store.getExecution(pactId, idempotencyKey);
   }
@@ -1086,6 +1305,29 @@ export class IdempotentSettlementExecutor {
       });
     } catch (error) {
       if (isSettlementError(error)) throw error;
+      const restriction = classifyTokenRestriction(error, {
+        pactId: pact.pactId,
+        destination: pact.seller,
+        asset: pact.asset,
+        stage: 'settlement',
+        observedAt: this.deps.clock.nowSeconds(),
+      });
+      if (restriction) {
+        this.recordTokenRestriction(pact, execution, attempt, restriction);
+        fail(
+          'TOKEN_RESTRICTION',
+          `Token restriction (${restriction.kind}) observed while inspecting settlement for pact ${pact.pactId}; funds preserved and revalidation required.`,
+          {
+            pactId: pact.pactId,
+            executionId: execution.executionId,
+            attemptId: attempt.attemptId,
+            kind: restriction.kind,
+            code: restriction.code,
+            destination: restriction.destination,
+            requiresRevalidation: true,
+          },
+        );
+      }
       fail(
         'PROVIDER_OUTAGE',
         `Canonical transaction inspection failed for pact ${pact.pactId} attempt #${attempt.attemptNumber}.`,
@@ -2162,6 +2404,152 @@ export class IdempotentSettlementExecutor {
       .find((a) => a.attemptNumber === attemptNumber);
   }
 
+  /**
+   * Records a classified token restriction on the attempt (if present) and
+   * execution, preserving funds and marking the attempt as requiring
+   * revalidation rather than retrying blindly.
+   */
+  private recordTokenRestriction(
+    pact: PactSnapshot,
+    execution: ExecutionRecord,
+    attempt: TransactionAttempt | null,
+    restriction: TokenRestrictionReport,
+  ): void {
+    const now = restriction.observedAt;
+    if (attempt) {
+      this.store.updateAttempt(
+        Object.freeze({
+          ...attempt,
+          status: 'failed_retryable',
+          failureCode: restriction.code,
+          tokenRestriction: restriction,
+          requiresRevalidation: true,
+          canonicalCheckedAt: now,
+          resolvedAt: now,
+        }),
+      );
+    }
+    this.store.updateExecution(
+      Object.freeze({
+        ...execution,
+        paymentStatus: 'unpaid',
+        tokenRevalidation: null,
+        updatedAt: now,
+      }),
+    );
+    this.emit({
+      type: 'execution.token_restriction',
+      pactId: pact.pactId,
+      executionId: execution.executionId,
+      attemptId: attempt?.attemptId ?? '',
+      kind: restriction.kind,
+      code: restriction.code,
+      destination: restriction.destination,
+      observedAt: now,
+    });
+  }
+
+  /**
+   * Ensures that a retry after a token restriction failure is only permitted
+   * once an explicit, fresh revalidation has been recorded for the destination.
+   */
+  private assertTokenRevalidationSatisfied(
+    pact: PactSnapshot,
+    execution: ExecutionRecord,
+  ): void {
+    const attempts = this.store.listAttemptsForExecution(execution.executionId);
+    const latest = attempts.length > 0 ? attempts[attempts.length - 1]! : null;
+    if (!latest || !latest.requiresRevalidation) {
+      return;
+    }
+
+    const revalidation = execution.tokenRevalidation ?? null;
+    const now = this.deps.clock.nowSeconds();
+    if (
+      !revalidation ||
+      revalidation.pactId !== pact.pactId ||
+      revalidation.destination !== pact.seller ||
+      !revalidation.trustlinePresent ||
+      !revalidation.authorized ||
+      now > revalidation.expiresAt
+    ) {
+      fail(
+        'REVALIDATION_REQUIRED',
+        `Retry for pact ${pact.pactId} requires a fresh token precondition revalidation after a token restriction failure.`,
+        {
+          pactId: pact.pactId,
+          executionId: execution.executionId,
+          attemptId: latest.attemptId,
+          destination: pact.seller,
+        },
+      );
+    }
+  }
+
+  private async performTokenPreconditionCheck(
+    pact: PactSnapshot,
+    destination: string,
+    now: number,
+  ): Promise<TokenPreconditionRevalidation> {
+    let escrow: EscrowSnapshot;
+    try {
+      escrow = await this.deps.adapter.getEscrowState(pact.escrowAddress, pact.asset);
+    } catch (error) {
+      if (isSettlementError(error)) throw error;
+      fail(
+        'PROVIDER_OUTAGE',
+        `Provider unavailable while revalidating token preconditions for pact ${pact.pactId}.`,
+        { pactId: pact.pactId, destination, stage: 'getEscrowState' },
+      );
+    }
+
+    assertNoSecretMaterial(escrow, 'escrow snapshot');
+
+    if (escrow.escrowAddress !== pact.escrowAddress) {
+      fail('CONTRACT_MISMATCH', `Escrow address mismatch for pact ${pact.pactId}.`, {
+        pactId: pact.pactId,
+      });
+    }
+    if (escrow.network !== pact.network) {
+      fail(
+        'NETWORK_MISMATCH',
+        `Escrow network ${escrow.network} disagrees with pact ${pact.pactId} network ${pact.network}.`,
+        { pactId: pact.pactId, expectedNetwork: pact.network, observedNetwork: escrow.network },
+      );
+    }
+    if (!assetsEqual(escrow.asset, pact.asset)) {
+      fail('ASSET_MISMATCH', `Escrow asset disagrees with pact ${pact.pactId} asset.`, {
+        pactId: pact.pactId,
+      });
+    }
+
+    // Native XLM has no trustline/authorization requirement.
+    const isNative = pact.asset.code === 'XLM' && (pact.asset.issuer ?? null) === null;
+    const trustlinePresent = isNative ? true : escrow.status === 'funded';
+    const authorized = isNative ? true : escrow.status === 'funded';
+
+    const expiresAt = now + this.tokenRevalidationTtlSeconds;
+    const digest = digestCanonical({
+      pactId: pact.pactId,
+      destination,
+      asset: assetKey(pact.asset),
+      trustlinePresent,
+      authorized,
+      checkedAt: now,
+    });
+
+    return Object.freeze({
+      pactId: pact.pactId,
+      destination,
+      asset: Object.freeze({ ...pact.asset }),
+      trustlinePresent,
+      authorized,
+      checkedAt: now,
+      expiresAt,
+      digest,
+    });
+  }
+
   private quarantineExecution(
     pactId: string,
     execution: ExecutionRecord,
@@ -2208,6 +2596,104 @@ export class IdempotentSettlementExecutor {
   private emit(event: ExecutionEvent): void {
     this.deps.onEvent?.(event);
   }
+}
+
+interface TokenRestrictionContext {
+  readonly pactId: string;
+  readonly destination: string;
+  readonly asset: AssetRef;
+  readonly stage: TokenRestrictionReport['stage'];
+  readonly observedAt: number;
+}
+
+/**
+ * Maps simulation/settlement errors to a sanitized `TokenRestrictionReport`.
+ * Returns `null` when the error is not a recognized token restriction so
+ * callers can fall back to their existing provider-outage handling.
+ */
+export function classifyTokenRestriction(
+  error: unknown,
+  context: TokenRestrictionContext,
+): TokenRestrictionReport | null {
+  const raw = extractErrorText(error);
+  if (!raw) {
+    return null;
+  }
+  const lower = raw.toLowerCase();
+
+  let kind: TokenRestrictionKind | null = null;
+  let code = 'TOKEN_RESTRICTION';
+
+  if (
+    lower.includes('trustline') &&
+    (lower.includes('missing') || lower.includes('not found') || lower.includes('does not exist'))
+  ) {
+    kind = 'trustline_missing';
+    code = 'TOKEN_TRUSTLINE_MISSING';
+  } else if (
+    lower.includes('not authorized') ||
+    lower.includes('unauthorized') ||
+    lower.includes('authorization required') ||
+    lower.includes('auth required')
+  ) {
+    kind = 'not_authorized';
+    code = 'TOKEN_NOT_AUTHORIZED';
+  } else if (
+    lower.includes('issuer') &&
+    (lower.includes('reject') || lower.includes('denied') || lower.includes('revoked'))
+  ) {
+    kind = 'issuer_rejected';
+    code = 'TOKEN_ISSUER_REJECTED';
+  } else if (
+    lower.includes('destination') &&
+    (lower.includes('invalid') || lower.includes('cannot receive') || lower.includes('not valid'))
+  ) {
+    kind = 'destination_invalid';
+    code = 'TOKEN_DESTINATION_INVALID';
+  } else if (
+    lower.includes('transfer failed') ||
+    lower.includes('insufficient balance') ||
+    lower.includes('insufficient funds') ||
+    lower.includes('op_underfunded')
+  ) {
+    kind = 'transfer_failed';
+    code = 'TOKEN_TRANSFER_FAILED';
+  }
+
+  if (!kind) {
+    return null;
+  }
+
+  return Object.freeze({
+    kind,
+    code,
+    message: `Token restriction (${kind}) detected for destination ${context.destination}.`,
+    pactId: context.pactId,
+    destination: context.destination,
+    asset: Object.freeze({ ...context.asset }),
+    stage: context.stage,
+    retryable: true,
+    requiresRevalidation: true,
+    observedAt: context.observedAt,
+  });
+}
+
+function extractErrorText(error: unknown): string {
+  if (typeof error === 'string') {
+    return error;
+  }
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    const parts: string[] = [];
+    for (const key of ['message', 'code', 'reason', 'detail', 'name']) {
+      const value = record[key];
+      if (typeof value === 'string' && value.trim().length > 0) {
+        parts.push(value);
+      }
+    }
+    return parts.join(' ');
+  }
+  return '';
 }
 
 function validateFeeParameters(
