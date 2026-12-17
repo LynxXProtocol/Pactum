@@ -49,6 +49,10 @@ export interface WalletContextType {
   capabilities: WalletCapabilities | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
+  /** True when the connected address is a Soroban contract account (C...). */
+  isContractAccount: boolean;
+  /** Authentication standard used for session verification (#491). */
+  authStandard: 'ed25519' | 'soroban_check_auth' | null;
   /**
    * Signing capabilities of the connected provider (PACT-053): whether it can sign a
    * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
@@ -439,6 +443,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         errorCode,
         capabilities: provider ? getWalletCapabilities(provider) : null,
         isSocialLogin: provider === 'web3auth',
+        isContractAccount: Boolean(address && /^C[A-Z2-7]{55}$/i.test(address)),
+        authStandard: address
+          ? /^C[A-Z2-7]{55}$/i.test(address)
+            ? 'soroban_check_auth'
+            : 'ed25519'
+          : null,
         capabilities: getWalletCapabilities(provider),
         connectWallet,
         disconnectWallet,

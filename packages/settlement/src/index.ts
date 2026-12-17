@@ -47,12 +47,14 @@ export {
 export {
   assertFundedAndOpen,
   assertFundsPreserved,
+  assertPerPactFundsConservation,
   assertRevalidated,
   assertReviewExpired,
   assertReviewExpiryValid,
   assertSupportedAsset,
   assertSupportedNetwork,
   resolveAcceptedPolicy,
+  type PactFundsLedgerState,
 } from './guards.js';
 
 export {
@@ -218,3 +220,42 @@ export {
   type EscrowReadRequest,
   type EscrowStateSnapshot,
 } from './provider.js';
+
+export {
+  computeCancellationStateDigest,
+  MutualCancellationCoordinator,
+  type CancellationDeliveryReader,
+  type CancellationEvent,
+  type CancellationSnapshot,
+  type CancellationStateReader,
+  type CancellationStatus,
+  type CancelPartyRole,
+  type ExecuteMutualCancellationInput,
+  type ExecuteMutualCancellationResult,
+  type MutualCancelConsent,
+  type MutualCancellationDeps,
+  type MutualCancellationRecord,
+  type RecordCancelConsentInput,
+  type RecordCancelConsentResult,
+  type RefundProvider,
+  type RefundProviderRequest,
+  type RefundProviderResult,
+  type ReleaseLockReader,
+  type ReleaseLockSnapshot,
+} from './cancellation.js';
+
+export {
+  DisputeFreezeCoordinator,
+  type DisputeDeliveryReader,
+  type DisputeFreezeDeps,
+  type DisputeFreezeEvent,
+  type DisputePactSnapshot,
+  type DisputeProvider,
+  type DisputeProviderRequest,
+  type DisputeProviderResult,
+  type DisputeRecord,
+  type OpenDisputeInput,
+  type OpenDisputeResult,
+  type ReleaseInvalidator,
+  type ResolveDisputeFreezeInput,
+} from './dispute.js';

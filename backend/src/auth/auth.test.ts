@@ -6,8 +6,11 @@ import {
   AuthForbiddenError,
   AuthService,
   AuthUnauthorizedError,
+  AuthValidationError,
   InMemoryAuthStore,
   assertPactAccess,
+  verifyStellarSignature,
+  type ContractAuthVerifier,
 } from './index';
 
 function signMessage(keypair: Keypair, message: string): string {
@@ -221,5 +224,140 @@ describe('Authenticated object-level authorization (#495)', () => {
     );
     assert.equal(res.newAddress, resolver.publicKey());
     assert.equal(res.verifiedBy, 'signed_challenge');
+  });
+});
+
+describe('Contract-account (C-account) session verification (#491)', () => {
+  const CONTRACT_ACCOUNT = 'CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT';
+
+  test('never treats C-accounts as Ed25519 keys', () => {
+    assert.equal(verifyStellarSignature(CONTRACT_ACCOUNT, 'hello', Buffer.alloc(64).toString('base64')), false);
+  });
+
+  test('verifies C-account challenge with bound domain/network/nonce and creates session', async () => {
+    let observedInput: Parameters<ContractAuthVerifier['verifyContractAuth']>[0] | null = null;
+    const verifier: ContractAuthVerifier = {
+      async verifyContractAuth(input) {
+        observedInput = input;
+        return {
+          verified: true,
+          standard: input.standard,
+          cpuInstructions: 450_000,
+          memoryBytes: 32_768,
+        };
+      },
+    };
+
+    const auth = new AuthService({
+      store: new InMemoryAuthStore(),
+      sessionSecret: 'test-session-secret-0123456789',
+      domain: 'app.pactum.test',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+      contractAuthVerifier: verifier,
+    });
+
+    const challenge = await auth.issueChallenge({
+      address: CONTRACT_ACCOUNT,
+      authStandard: 'soroban_check_auth',
+    });
+
+    assert.equal(challenge.accountType, 'c_account');
+    assert.equal(challenge.authStandard, 'soroban_check_auth');
+    assert.equal(challenge.domain, 'app.pactum.test');
+    assert.equal(challenge.networkPassphrase, 'Test SDF Network ; September 2015');
+    assert.ok(challenge.challengeDigest);
+    assert.ok(challenge.message.includes('Domain: app.pactum.test'));
+
+    const session = await auth.verifyChallengeAndCreateSession({
+      challengeId: challenge.challengeId,
+      address: CONTRACT_ACCOUNT,
+      signature: 'soroban-auth-entry-payload-v1',
+      domain: 'app.pactum.test',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+      authStandard: 'soroban_check_auth',
+    });
+
+    assert.equal(session.subject.primaryAddress, CONTRACT_ACCOUNT);
+    assert.ok(observedInput);
+    assert.equal(observedInput!.nonce, challenge.nonce);
+    assert.equal(observedInput!.challengeDigest, challenge.challengeDigest);
+
+    const authenticated = await auth.authenticateToken(session.token);
+    assert.equal(authenticated.primaryAddress, CONTRACT_ACCOUNT);
+  });
+
+  test('rejects domain/network mismatch, oversized payloads, and CPU budget overruns', async () => {
+    const auth = new AuthService({
+      store: new InMemoryAuthStore(),
+      sessionSecret: 'test-session-secret-0123456789',
+      domain: 'app.pactum.test',
+      networkPassphrase: 'Test SDF Network ; September 2015',
+      contractAuthResourceLimits: {
+        maxSignatureBytes: 128,
+        maxCpuInstructions: 500_000,
+        maxMemoryBytes: 65_536,
+        verificationTimeoutMs: 200,
+      },
+      contractAuthVerifier: {
+        async verifyContractAuth(input) {
+          if (input.signature === 'exceed-cpu') {
+            return { verified: true, standard: input.standard, cpuInstructions: 999_999 };
+          }
+          return { verified: true, standard: input.standard, cpuInstructions: 100_000 };
+        },
+      },
+    });
+
+    const c1 = await auth.issueChallenge({ address: CONTRACT_ACCOUNT });
+    await assert.rejects(
+      () =>
+        auth.verifyChallengeAndCreateSession({
+          challengeId: c1.challengeId,
+          address: CONTRACT_ACCOUNT,
+          signature: 'valid-sig',
+          domain: 'evil.example.com',
+        }),
+      (err: unknown) => err instanceof AuthUnauthorizedError && err.code === 'DOMAIN_MISMATCH',
+    );
+
+    const c2 = await auth.issueChallenge({ address: CONTRACT_ACCOUNT });
+    await assert.rejects(
+      () =>
+        auth.verifyChallengeAndCreateSession({
+          challengeId: c2.challengeId,
+          address: CONTRACT_ACCOUNT,
+          signature: 'x'.repeat(200),
+        }),
+      (err: unknown) => err instanceof AuthValidationError && err.code === 'SIGNATURE_SIZE_OUT_OF_BOUNDS',
+    );
+
+    const c3 = await auth.issueChallenge({ address: CONTRACT_ACCOUNT });
+    await assert.rejects(
+      () =>
+        auth.verifyChallengeAndCreateSession({
+          challengeId: c3.challengeId,
+          address: CONTRACT_ACCOUNT,
+          signature: 'exceed-cpu',
+        }),
+      (err: unknown) => err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_RESOURCE_EXCEEDED',
+    );
+  });
+
+  test('fails closed when contractAuthVerifier is not configured', async () => {
+    const auth = new AuthService({
+      store: new InMemoryAuthStore(),
+      sessionSecret: 'test-session-secret-0123456789',
+    });
+
+    const challenge = await auth.issueChallenge({ address: CONTRACT_ACCOUNT });
+    await assert.rejects(
+      () =>
+        auth.verifyChallengeAndCreateSession({
+          challengeId: challenge.challengeId,
+          address: CONTRACT_ACCOUNT,
+          signature: 'some-auth-entry',
+        }),
+      (err: unknown) => err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_NOT_CONFIGURED',
+    );
   });
 });

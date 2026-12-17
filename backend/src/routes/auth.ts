@@ -1,28 +1,37 @@
 import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 import {
+  ANY_STELLAR_ADDRESS_REGEX,
   AuthService,
-  STELLAR_ADDRESS_REGEX,
   handleAuthError,
   requireAuth,
 } from '../auth';
 
 const challengeSchema = z.object({
-  address: z.string().regex(STELLAR_ADDRESS_REGEX, 'Invalid Stellar address'),
+  address: z.string().regex(ANY_STELLAR_ADDRESS_REGEX, 'Invalid Stellar account or contract address'),
   purpose: z.enum(['auth_session', 'account_link', 'role_change']).optional(),
   context: z.string().max(256).optional(),
+  authStandard: z.enum(['soroban_check_auth', 'sep43_auth_entry']).optional(),
+  domain: z.string().max(256).optional(),
+  networkPassphrase: z.string().max(256).optional(),
 });
 
 const verifySchema = z.object({
   challengeId: z.string().min(1),
-  address: z.string().regex(STELLAR_ADDRESS_REGEX, 'Invalid Stellar address'),
-  signature: z.string().min(1),
+  address: z.string().regex(ANY_STELLAR_ADDRESS_REGEX, 'Invalid Stellar account or contract address'),
+  signature: z.string().min(1).max(32768),
+  authStandard: z.enum(['soroban_check_auth', 'sep43_auth_entry']).optional(),
+  domain: z.string().max(256).optional(),
+  networkPassphrase: z.string().max(256).optional(),
 });
 
 const linkSchema = z.object({
-  targetAddress: z.string().regex(STELLAR_ADDRESS_REGEX, 'Invalid Stellar address'),
+  targetAddress: z.string().regex(ANY_STELLAR_ADDRESS_REGEX, 'Invalid Stellar account or contract address'),
   challengeId: z.string().min(1),
-  signature: z.string().min(1),
+  signature: z.string().min(1).max(32768),
+  authStandard: z.enum(['soroban_check_auth', 'sep43_auth_entry']).optional(),
+  domain: z.string().max(256).optional(),
+  networkPassphrase: z.string().max(256).optional(),
 });
 
 export function createAuthRouter(authService: AuthService): Router {
@@ -41,6 +50,11 @@ export function createAuthRouter(authService: AuthService): Router {
         challengeId: challenge.challengeId,
         address: challenge.address,
         purpose: challenge.purpose,
+        accountType: challenge.accountType,
+        authStandard: challenge.authStandard,
+        domain: challenge.domain,
+        networkPassphrase: challenge.networkPassphrase,
+        challengeDigest: challenge.challengeDigest,
         message: challenge.message,
         issuedAt: challenge.issuedAt,
         expiresAt: challenge.expiresAt,

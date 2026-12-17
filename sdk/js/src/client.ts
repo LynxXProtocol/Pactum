@@ -29,11 +29,13 @@ import type {
   CommitmentStatus,
   CreateCommitmentParams,
   DisputeParams,
+  MutualCancelConsentParams,
   PactumClientConfig,
   Reputation,
   ResolveDisputeParams,
   ResolvePayoutAllocationParams,
   ValidatedAllocation,
+  ValidatedMutualCancellation,
 } from './types';
 import {
   PactumSettlementError,
@@ -239,6 +241,35 @@ export class PactumClient {
   }
 
   /**
+   * Verifies that the caller is an authorized party (issuer, counterparty, or
+   * designated resolver) before opening a dispute on-chain (#486).
+   */
+  async disputeWithAuthorization(params: DisputeParams): Promise<string> {
+    const commitment = await this.getCommitment(params.id);
+    const authorized = new Set<string>([commitment.issuer, commitment.counterparty]);
+    if (commitment.resolverAddress) {
+      authorized.add(commitment.resolverAddress);
+    }
+    if (!authorized.has(params.caller)) {
+      throw new Error(
+        `Caller ${params.caller} is not an authorized party to dispute commitment ${params.id}.`,
+      );
+    }
+    return this.dispute(params);
+  }
+
+  /**
+   * Rejects a release/settlement attempt while a commitment is disputed, even
+   * if an old UI still offers approval (#486).
+   */
+  async assertReleaseNotDisputed(id: bigint): Promise<void> {
+    const commitment = await this.getCommitment(id);
+    if (commitment.status === CommitmentStatus.Disputed) {
+      throw new Error(`Commitment ${id} is frozen under an active dispute; release is blocked.`);
+    }
+  }
+
+  /**
    * Resolves a disputed commitment to a final outcome (arbitrator only).
    *
    * @returns The transaction hash.
@@ -334,6 +365,44 @@ export class PactumClient {
       finalOutcome: params.finalOutcome,
     });
     return { txHash, allocation };
+  }
+
+  /**
+   * Validates two-party mutual cancellation consent bound to current state
+   * and refund destination, preventing races with approved settlement (#485).
+   */
+  validateMutualCancellation(params: MutualCancelConsentParams): ValidatedMutualCancellation {
+    if (!params.buyerApproved || !params.sellerApproved) {
+      throw new Error('Both buyer and seller must approve mutual cancellation.');
+    }
+    if (params.settlementApprovedOrInFlight) {
+      throw new Error(
+        'Cannot mutually cancel while a settlement release is already approved or in flight.',
+      );
+    }
+    if (params.refundDestination !== params.buyer) {
+      throw new Error('Mutual cancellation refund destination must match the agreed buyer.');
+    }
+    if (
+      !params.expectedStateDigest ||
+      params.buyerStateDigest !== params.expectedStateDigest ||
+      params.sellerStateDigest !== params.expectedStateDigest
+    ) {
+      throw new Error('Mutual cancellation consents must bind to the exact current state digest.');
+    }
+    if (params.totalEscrowAmount <= 0n) {
+      throw new Error('Total escrowed amount must be positive for full-refund cancellation.');
+    }
+    return {
+      id: params.id,
+      buyer: params.buyer,
+      seller: params.seller,
+      refundDestination: params.refundDestination,
+      refundAmount: params.totalEscrowAmount,
+      sellerAmount: 0n,
+      fixedFee: 0n,
+      stateDigest: params.expectedStateDigest,
+    };
   }
 
   // ─── Read methods ───────────────────────────────────────────────────────────

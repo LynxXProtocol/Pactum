@@ -8,18 +8,29 @@ import {
   AuthUnauthorizedError,
   AuthValidationError,
   AuthenticatedSubject,
+  ContractAuthResourceLimits,
+  ContractAuthStandard,
+  ContractAuthVerifier,
   PactParticipants,
   PactRole,
 } from './types';
 import {
   buildChallengeMessage,
+  computeChallengeDigest,
   generateHighEntropyToken,
+  isContractAddress,
+  isValidAnyStellarAddress,
   isValidStellarAddress,
   normalizeStellarAddress,
   signSessionToken,
   verifySessionToken,
   verifyStellarSignature,
 } from './signature';
+import {
+  SUPPORTED_CONTRACT_AUTH_STANDARDS,
+  resolveContractAuthResourceLimits,
+  verifyContractAuthWithBounds,
+} from './contractAuth';
 import { AuthStore, InMemoryAuthStore } from './store';
 
 export interface AuthServiceOptions {
@@ -28,6 +39,11 @@ export interface AuthServiceOptions {
   challengeTtlSeconds?: number;
   sessionTtlSeconds?: number;
   now?: () => number;
+  domain?: string;
+  networkPassphrase?: string;
+  supportedContractAuthStandards?: readonly ContractAuthStandard[];
+  contractAuthVerifier?: ContractAuthVerifier;
+  contractAuthResourceLimits?: Partial<ContractAuthResourceLimits>;
 }
 
 const DEFAULT_CHALLENGE_TTL_SECONDS = 300; // 5 minutes
@@ -51,6 +67,11 @@ export class AuthService {
   private readonly challengeTtlSeconds: number;
   private readonly sessionTtlSeconds: number;
   private readonly now: () => number;
+  private readonly domain: string;
+  private readonly networkPassphrase: string;
+  private readonly supportedContractAuthStandards: readonly ContractAuthStandard[];
+  private readonly contractAuthVerifier?: ContractAuthVerifier;
+  private readonly contractAuthResourceLimits: ContractAuthResourceLimits;
 
   constructor(options: AuthServiceOptions = {}) {
     this.store = options.store ?? new InMemoryAuthStore();
@@ -58,19 +79,49 @@ export class AuthService {
     this.challengeTtlSeconds = options.challengeTtlSeconds ?? DEFAULT_CHALLENGE_TTL_SECONDS;
     this.sessionTtlSeconds = options.sessionTtlSeconds ?? DEFAULT_SESSION_TTL_SECONDS;
     this.now = options.now ?? (() => Date.now());
+    this.domain = options.domain ?? process.env.AUTH_DOMAIN ?? 'pactum.local';
+    this.networkPassphrase =
+      options.networkPassphrase ??
+      process.env.STELLAR_NETWORK_PASSPHRASE ??
+      'Test SDF Network ; September 2015';
+    this.supportedContractAuthStandards =
+      options.supportedContractAuthStandards ?? SUPPORTED_CONTRACT_AUTH_STANDARDS;
+    this.contractAuthVerifier = options.contractAuthVerifier;
+    this.contractAuthResourceLimits = resolveContractAuthResourceLimits(
+      options.contractAuthResourceLimits,
+    );
   }
 
   async issueChallenge(input: {
     address: string;
     purpose?: AuthPurpose;
     context?: string;
+    authStandard?: ContractAuthStandard;
+    domain?: string;
+    networkPassphrase?: string;
   }): Promise<AuthChallenge> {
-    if (!isValidStellarAddress(input.address)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar account address');
+    if (!isValidAnyStellarAddress(input.address)) {
+      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar account or contract address');
     }
 
     const address = normalizeStellarAddress(input.address);
+    const isContract = isContractAddress(address);
     const purpose: AuthPurpose = input.purpose ?? 'auth_session';
+    const domain = input.domain ?? this.domain;
+    const networkPassphrase = input.networkPassphrase ?? this.networkPassphrase;
+
+    let authStandard: ContractAuthStandard | 'ed25519' = 'ed25519';
+    if (isContract) {
+      const requestedStandard = input.authStandard ?? this.supportedContractAuthStandards[0];
+      if (!requestedStandard || !this.supportedContractAuthStandards.includes(requestedStandard)) {
+        throw new AuthValidationError(
+          'UNSUPPORTED_AUTH_STANDARD',
+          `Unsupported contract-account authentication standard: ${String(requestedStandard)}`,
+        );
+      }
+      authStandard = requestedStandard;
+    }
+
     const nowMs = this.now();
     const issuedAt = new Date(nowMs).toISOString();
     const expiresAt = new Date(nowMs + this.challengeTtlSeconds * 1000).toISOString();
@@ -84,6 +135,20 @@ export class AuthService {
       nonce,
       issuedAt,
       expiresAt,
+      domain: isContract ? domain : undefined,
+      networkPassphrase: isContract ? networkPassphrase : undefined,
+      context: input.context,
+    });
+
+    const challengeDigest = computeChallengeDigest({
+      challengeId,
+      address,
+      purpose,
+      nonce,
+      domain,
+      networkPassphrase,
+      issuedAt,
+      expiresAt,
       context: input.context,
     });
 
@@ -93,6 +158,11 @@ export class AuthService {
       purpose,
       nonce,
       context: input.context,
+      accountType: isContract ? 'c_account' : 'g_account',
+      authStandard,
+      domain,
+      networkPassphrase,
+      challengeDigest,
       message,
       issuedAt,
       expiresAt,
@@ -107,8 +177,11 @@ export class AuthService {
     challengeId: string;
     address: string;
     signature: string;
+    domain?: string;
+    networkPassphrase?: string;
+    authStandard?: ContractAuthStandard;
   }): Promise<{ token: string; subject: AuthenticatedSubject }> {
-    if (!input.challengeId || !input.signature || !isValidStellarAddress(input.address)) {
+    if (!input.challengeId || !input.signature || !isValidAnyStellarAddress(input.address)) {
       throw new AuthValidationError('INVALID_CREDENTIALS', 'challengeId, address, and signature are required');
     }
 
@@ -128,9 +201,11 @@ export class AuthService {
       );
     }
 
-    if (!verifyStellarSignature(address, challenge.message, input.signature)) {
-      throw new AuthUnauthorizedError('INVALID_SIGNATURE', 'Signature verification failed');
-    }
+    await this.verifyChallengeProof(address, challenge, input.signature, {
+      domain: input.domain,
+      networkPassphrase: input.networkPassphrase,
+      authStandard: input.authStandard,
+    });
 
     // If this address is linked to a primary identity, resolve the root primary address
     // so linked addresses share the same primary subject and linked-address set.
@@ -173,10 +248,17 @@ export class AuthService {
 
   async linkAccount(
     subject: AuthenticatedSubject,
-    input: { targetAddress: string; challengeId: string; signature: string },
+    input: {
+      targetAddress: string;
+      challengeId: string;
+      signature: string;
+      domain?: string;
+      networkPassphrase?: string;
+      authStandard?: ContractAuthStandard;
+    },
   ): Promise<{ link: AccountLinkRecord; linkedAddresses: string[] }> {
-    if (!isValidStellarAddress(input.targetAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account address');
+    if (!isValidAnyStellarAddress(input.targetAddress)) {
+      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account or contract address');
     }
 
     const targetAddress = normalizeStellarAddress(input.targetAddress);
@@ -207,9 +289,11 @@ export class AuthService {
       );
     }
 
-    if (!verifyStellarSignature(targetAddress, challenge.message, input.signature)) {
-      throw new AuthUnauthorizedError('INVALID_SIGNATURE', 'Target wallet signature verification failed');
-    }
+    await this.verifyChallengeProof(targetAddress, challenge, input.signature, {
+      domain: input.domain,
+      networkPassphrase: input.networkPassphrase,
+      authStandard: input.authStandard,
+    });
 
     const link = await this.store.linkAddress(
       subject.primaryAddress,
@@ -224,8 +308,8 @@ export class AuthService {
     subject: AuthenticatedSubject,
     targetAddress: string,
   ): Promise<{ unlinked: boolean; linkedAddresses: string[] }> {
-    if (!isValidStellarAddress(targetAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account address');
+    if (!isValidAnyStellarAddress(targetAddress)) {
+      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account or contract address');
     }
     const normalized = normalizeStellarAddress(targetAddress);
     const unlinked = await this.store.unlinkAddress(
@@ -254,8 +338,8 @@ export class AuthService {
       signature?: string;
     },
   ): Promise<{ newAddress: string; verifiedBy: 'linked_account' | 'signed_challenge' }> {
-    if (!isValidStellarAddress(input.newAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar address for role assignment');
+    if (!isValidAnyStellarAddress(input.newAddress)) {
+      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar account or contract address for role assignment');
     }
 
     const newAddress = normalizeStellarAddress(input.newAddress);
@@ -327,14 +411,90 @@ export class AuthService {
       );
     }
 
-    if (!verifyStellarSignature(newAddress, challenge.message, input.signature)) {
-      throw new AuthUnauthorizedError('INVALID_SIGNATURE', 'Target role address signature verification failed');
-    }
+    await this.verifyChallengeProof(newAddress, challenge, input.signature);
 
     return { newAddress, verifiedBy: 'signed_challenge' };
   }
 
   async revokeSession(subject: AuthenticatedSubject): Promise<void> {
     await this.store.revokeSession(subject.sessionId, subject.expiresAt);
+  }
+
+  private async verifyChallengeProof(
+    address: string,
+    challenge: AuthChallenge,
+    signature: string,
+    expectedBinding?: {
+      domain?: string;
+      networkPassphrase?: string;
+      authStandard?: ContractAuthStandard;
+    },
+  ): Promise<void> {
+    if (isContractAddress(address)) {
+      const challengeDomain = challenge.domain ?? this.domain;
+      const challengeNetwork = challenge.networkPassphrase ?? this.networkPassphrase;
+      const standard: ContractAuthStandard =
+        challenge.authStandard && challenge.authStandard !== 'ed25519'
+          ? challenge.authStandard
+          : this.supportedContractAuthStandards[0];
+
+      if (expectedBinding?.domain && expectedBinding.domain !== challengeDomain) {
+        throw new AuthUnauthorizedError(
+          'DOMAIN_MISMATCH',
+          'Contract-account auth domain does not match issued challenge',
+        );
+      }
+      if (
+        expectedBinding?.networkPassphrase &&
+        expectedBinding.networkPassphrase !== challengeNetwork
+      ) {
+        throw new AuthUnauthorizedError(
+          'NETWORK_MISMATCH',
+          'Contract-account auth network does not match issued challenge',
+        );
+      }
+      if (expectedBinding?.authStandard && expectedBinding.authStandard !== standard) {
+        throw new AuthValidationError(
+          'AUTH_STANDARD_MISMATCH',
+          'Requested authentication standard does not match issued challenge',
+        );
+      }
+
+      const challengeDigest =
+        challenge.challengeDigest ??
+        computeChallengeDigest({
+          challengeId: challenge.challengeId,
+          address,
+          purpose: challenge.purpose,
+          nonce: challenge.nonce,
+          domain: challengeDomain,
+          networkPassphrase: challengeNetwork,
+          issuedAt: challenge.issuedAt,
+          expiresAt: challenge.expiresAt,
+          context: challenge.context,
+        });
+
+      await verifyContractAuthWithBounds(
+        this.contractAuthVerifier,
+        {
+          address,
+          standard,
+          challengeId: challenge.challengeId,
+          nonce: challenge.nonce,
+          domain: challengeDomain,
+          networkPassphrase: challengeNetwork,
+          challengeDigest,
+          message: challenge.message,
+          signature,
+          resourceLimits: this.contractAuthResourceLimits,
+        },
+        this.supportedContractAuthStandards,
+      );
+      return;
+    }
+
+    if (!verifyStellarSignature(address, challenge.message, signature)) {
+      throw new AuthUnauthorizedError('INVALID_SIGNATURE', 'Signature verification failed');
+    }
   }
 }

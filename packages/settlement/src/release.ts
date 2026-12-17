@@ -22,6 +22,7 @@
  */
 import { digestCanonical, isHexDigest } from './canonical.js';
 import { fail, isSettlementError } from './errors.js';
+import type { CancellationStateReader } from './cancellation.js';
 import type { AcceptedTermsReader, FundingReceipt } from './funding.js';
 import {
   assertFundedAndOpen,
@@ -607,6 +608,9 @@ export interface ReleaseStateSummary {
   readonly activeAuthorization: ReleaseAuthorization | null;
   readonly completedReceipt: ReleaseReceipt | null;
   readonly authorizationCount: number;
+  readonly hasActiveAuthorization?: boolean;
+  readonly hasActiveReservation?: boolean;
+  readonly hasConfirmedRelease?: boolean;
 }
 
 export interface ReleaseAuthorizerConfig {
@@ -627,6 +631,7 @@ export interface ReleaseAuthorizerDeps {
   readonly signer: ReleaseSigner;
   readonly clock: Clock;
   readonly disputes?: DisputeStateReader;
+  readonly cancellations?: CancellationStateReader;
   readonly fundingReceipts?: FundingReceiptReader;
   readonly envelopeVerifier?: ReleaseEnvelopeVerifier;
   readonly store?: ReleaseStore;
@@ -875,8 +880,9 @@ export class ReleaseAuthorizer {
     assertSupportedNetwork(pact, policy);
     assertSupportedAsset(pact, policy);
 
-    // Check dispute/freeze before approving so disputed state invalidates old authorizations.
+    // Check dispute/freeze and mutual cancellation before approving.
     this.assertNotDisputedOrFrozen(pact, input.revision);
+    this.assertNotCancelled(pact.pactId);
     assertFundedAndOpen(pact);
 
     this.assertTermsAcceptedAndMatched(pact, input.termsDigest);
@@ -1549,11 +1555,19 @@ export class ReleaseAuthorizer {
   getReleaseState(pactId: string): ReleaseStateSummary {
     const all = this.store.listAuthorizations(pactId);
     const active = [...all].reverse().find((entry) => entry.status === 'authorized') ?? null;
+    const completedReceipt = this.store.getCompletedReceiptByPact(pactId) ?? null;
+    const reservation = this.store.getReservation(pactId);
+    const hasActiveReservation =
+      reservation !== undefined &&
+      (reservation.status === 'reserved' || reservation.status === 'pending_submission');
     return Object.freeze({
       pactId,
       activeAuthorization: active,
-      completedReceipt: this.store.getCompletedReceiptByPact(pactId) ?? null,
+      completedReceipt,
       authorizationCount: all.length,
+      hasActiveAuthorization: active !== null,
+      hasActiveReservation,
+      hasConfirmedRelease: completedReceipt !== null,
     });
   }
 
@@ -1632,6 +1646,21 @@ export class ReleaseAuthorizer {
         'PACT_FROZEN',
         `Pact ${pact.pactId} is frozen due to an active dispute; old approval cannot be consumed.`,
         { pactId: pact.pactId, authorizationId: authorization.authorizationId },
+      );
+    }
+
+    const cancellation = this.deps.cancellations?.getCancellationState(pact.pactId);
+    if (
+      cancellation &&
+      (cancellation.status === 'consented' ||
+        cancellation.status === 'reserved' ||
+        cancellation.status === 'refunded')
+    ) {
+      this.invalidateSingle(authorization, 'terms_changed');
+      fail(
+        cancellation.status === 'refunded' ? 'PACT_ALREADY_SETTLED' : 'CANCELLATION_IN_PROGRESS',
+        `Pact ${pact.pactId} has an active or completed mutual cancellation (${cancellation.status}); release is blocked.`,
+        { pactId: pact.pactId, authorizationId: authorization.authorizationId, cancellationStatus: cancellation.status },
       );
     }
 
@@ -2484,6 +2513,23 @@ export class ReleaseAuthorizer {
         'DELIVERY_DISPUTED',
         `Revision ${revision} of pact ${pact.pactId} was disputed and cannot reuse old approval.`,
         { pactId: pact.pactId, disputedRevision: dispute.disputedRevision },
+      );
+    }
+  }
+
+  private assertNotCancelled(pactId: string): void {
+    const cancellation = this.deps.cancellations?.getCancellationState(pactId);
+    if (
+      cancellation &&
+      (cancellation.status === 'consented' ||
+        cancellation.status === 'reserved' ||
+        cancellation.status === 'refunded')
+    ) {
+      this.invalidateOpenAuthorizations(pactId, 'terms_changed');
+      fail(
+        cancellation.status === 'refunded' ? 'PACT_ALREADY_SETTLED' : 'CANCELLATION_IN_PROGRESS',
+        `Pact ${pactId} has an active or completed mutual cancellation (${cancellation.status}); release authorization is blocked.`,
+        { pactId, cancellationStatus: cancellation.status },
       );
     }
   }

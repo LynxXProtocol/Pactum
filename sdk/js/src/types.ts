@@ -280,3 +280,41 @@ export interface RevalidationResult {
   /** Unix timestamp (seconds) when revalidation was performed. */
   checkedAt: bigint;
 }
+
+/** Parameters for mutual cancellation and full-refund validation (#485). */
+export interface MutualCancelConsentParams {
+  /** Commitment / pact ID. */
+  id: bigint;
+  /** Expected buyer address (must match refundDestination). */
+  buyer: string;
+  /** Expected seller address. */
+  seller: string;
+  /** Explicit refund destination (must match buyer). */
+  refundDestination: string;
+  /** Canonical state digest both parties consented to. */
+  expectedStateDigest: string;
+  /** Buyer's consented state digest. */
+  buyerStateDigest: string;
+  /** Seller's consented state digest. */
+  sellerStateDigest: string;
+  /** Whether the buyer has consented. */
+  buyerApproved: boolean;
+  /** Whether the seller has consented. */
+  sellerApproved: boolean;
+  /** Total escrowed amount to refund in full. */
+  totalEscrowAmount: bigint;
+  /** Whether a settlement release is already approved or in flight. */
+  settlementApprovedOrInFlight?: boolean;
+}
+
+/** Validated mutual cancellation full-refund allocation (#485). */
+export interface ValidatedMutualCancellation {
+  id: bigint;
+  buyer: string;
+  seller: string;
+  refundDestination: string;
+  refundAmount: bigint;
+  sellerAmount: bigint;
+  fixedFee: bigint;
+  stateDigest: string;
+}

@@ -313,3 +313,57 @@ export function assertFundsPreserved(report: {
     );
   }
 }
+
+export interface PactFundsLedgerState {
+  readonly pactId: string;
+  readonly credited: bigint;
+  readonly released: bigint;
+  readonly refunded: bigint;
+  readonly agreedFees: bigint;
+  readonly remainingBalance: bigint;
+}
+
+/**
+ * Enforces the per-pact funds conservation invariant (#488):
+ *   credited === released + refunded + agreedFees + remainingBalance
+ * with all components non-negative and bounded by `credited`.
+ */
+export function assertPerPactFundsConservation(ledger: PactFundsLedgerState): void {
+  const { pactId, credited, released, refunded, agreedFees, remainingBalance } = ledger;
+  if (
+    credited < 0n ||
+    released < 0n ||
+    refunded < 0n ||
+    agreedFees < 0n ||
+    remainingBalance < 0n
+  ) {
+    fail(
+      'FUND_CONSERVATION_VIOLATION',
+      `Negative balance component detected for pact ${pactId}.`,
+      {
+        pactId,
+        credited: credited.toString(10),
+        released: released.toString(10),
+        refunded: refunded.toString(10),
+        agreedFees: agreedFees.toString(10),
+        remainingBalance: remainingBalance.toString(10),
+      },
+    );
+  }
+
+  const accounted = released + refunded + agreedFees + remainingBalance;
+  if (accounted !== credited) {
+    fail(
+      'FUND_CONSERVATION_VIOLATION',
+      `Funds conservation violated for pact ${pactId}: credited (${credited}) !== accounted (${accounted}).`,
+      {
+        pactId,
+        credited: credited.toString(10),
+        released: released.toString(10),
+        refunded: refunded.toString(10),
+        agreedFees: agreedFees.toString(10),
+        remainingBalance: remainingBalance.toString(10),
+      },
+    );
+  }
+}

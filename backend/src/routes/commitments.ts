@@ -20,10 +20,10 @@ import {
 // The backend never decrypts this data — it is a dumb blob store.
 const encryptedPayloadSchema = z.object({
   commitmentId: z.string().min(1, 'commitmentId is required'),
-  issuer: z.string().regex(/^G[A-Z2-7]{55}$/, 'issuer must be a valid Stellar public key (G...)'),
+  issuer: z.string().regex(/^[GC][A-Z2-7]{55}$/, 'issuer must be a valid Stellar account or contract address'),
   counterparty: z
     .string()
-    .regex(/^G[A-Z2-7]{55}$/, 'counterparty must be a valid Stellar public key (G...)'),
+    .regex(/^[GC][A-Z2-7]{55}$/, 'counterparty must be a valid Stellar account or contract address'),
   // base64url(IV[12] || AES-GCM ciphertext || auth-tag[16])
   ciphertext: z
     .string()
