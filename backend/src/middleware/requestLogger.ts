@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { logger } from '../logger/logger';
+import { getCorrelationId } from './correlationId';
 
 /**
  * Express middleware to automatically log all incoming HTTP requests,
@@ -20,6 +21,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
       durationMs,
       clientIp,
       userAgent: req.get('user-agent') || 'unknown',
+      correlationId: getCorrelationId(req) || 'unknown',
     };
 
     if (statusCode >= 500) {
