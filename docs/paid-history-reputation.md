@@ -128,7 +128,10 @@ than presented as paid-history completion.
 Fixtures are in
 [`backend/src/reputation/paid-history/fixtures.ts`](../backend/src/reputation/paid-history/fixtures.ts).
 All addresses are synthetic test strings. Tests are in
-[`backend/src/reputation/paid-history/paid-history.test.ts`](../backend/src/reputation/paid-history/paid-history.test.ts).
+[`backend/src/reputation/paid-history/paid-history.test.ts`](../backend/src/reputation/paid-history/paid-history.test.ts)
+and, for the PACT-119 projection, uncertainty, idempotency, and collusion-bound
+coverage,
+[`backend/src/reputation/paid-history/paid-history-projection.test.ts`](../backend/src/reputation/paid-history/paid-history-projection.test.ts).
 
 | Fixture | What it proves | Expected public result |
 |---|---|---|
@@ -139,7 +142,89 @@ All addresses are synthetic test strings. Tests are in
 | `repeated-counterparty` | Five pacts with one counterparty count at most two | `eligible: true`; `paid: 6`; qualifying total 3; `repeatedCounterpartyExcluded: 3` |
 | `legacy-refunded-disputed-and-quality-claims` | Legacy attestations, refunds, disputes, and quality claims never become paid completions | `eligible: false`; `paid: 2`, `legacy: 1`, `refunded: 1`, `disputed: 1`; insufficient history |
 
-## 6. Validation commands
+## 6. PACT-119 uncertainty envelope and durable projection
+
+Policy `pact-005.v1` answers *whether* a subject is eligible. PACT-119 (issue #508)
+adds the two remaining in-scope behaviors without changing eligibility:
+
+1. store reasons and expose uncertainty instead of a universal trust rating; and
+2. turn eligibility into a durable, idempotent, replay-safe projection.
+
+### 6.1 Uncertainty envelope
+
+`computePaidHistoryUncertainty(summary)` in
+[`uncertainty.ts`](../backend/src/reputation/paid-history/uncertainty.ts) derives a
+`PaidHistoryUncertainty` from the public summary only. It contains counts and reason
+codes, never names, addresses, amounts, or timestamps.
+
+- `level`: `high` | `moderate` | `low`.
+  - `high`: no verified records were accepted.
+  - `moderate`: the subject is ineligible, or is eligible but sits exactly on a
+    threshold or was shaped by exclusions, rejections, or conflicts.
+  - `low`: eligible with margin above both thresholds and no cap exclusions,
+    rejections, or conflicts.
+- `factors`: an ordered subset of the canonical factor list
+  (`PAID_HISTORY_UNCERTAINTY_FACTOR_ORDER`): `no_verified_history`, `ineligible`,
+  `at_completion_threshold`, `at_counterparty_threshold`, `counterparty_cap_applied`,
+  `rejected_records_present`, `duplicate_conflicts_present`,
+  `identity_diversity_unverified`.
+- `qualifyingCompletionsNeeded`, `distinctCounterpartiesNeeded`: distance to each
+  threshold (0 when met).
+- `countedExcludedByCap`: qualifying pacts left out of the counted totals by the
+  per-counterparty cap.
+
+`identity_diversity_unverified` is always present. The policy cannot prove that two
+distinct counterparties are not one controlling entity, so `low` is the floor and a
+projection never claims to have identified every human. `low` is not a trust rating; it
+is the least-uncertain eligibility statement the policy can make.
+
+### 6.2 Projection and store
+
+`projectPaidHistory` in
+[`projection.ts`](../backend/src/reputation/paid-history/projection.ts) produces a
+`PaidHistoryProjection`: the public summary plus `projectionVersion` (`pact-119.v1`),
+the uncertainty envelope, a SHA-256 `digest`, and an injected-clock `projectedAt`. The
+digest covers the deterministic public content (including the uncertainty envelope) and
+excludes `projectedAt`, so projection identity is `(policyVersion, subject, digest)`.
+
+`PaidHistoryProjector` reads final records through the agreed PACT-117 read boundary
+(`PaidPactRecordRepository`), evaluates, and stores through
+`PaidHistoryProjectionStore`:
+
+- `save` is idempotent on `(subject, digest)` and returns `created`, `unchanged`
+  (no write), or `updated`; `revision` is a monotonic per-subject audit handle that
+  advances only when the digest changes.
+- Concurrent `project` calls for one subject share a single repository read and write.
+- Failures raise a typed, retryable `PaidHistoryProjectionError`
+  (`repository_unavailable` / `store_unavailable`); nothing is written on failure, and
+  retrying the same subject recovers cleanly.
+
+This module does not own a database table or migration. PACT-117 (issue #506) owns the
+durable settlement projection and its storage; this module integrates only through the
+`PaidPactRecordRepository` interface. Deterministic in-memory implementations of both
+interfaces live in
+[`memory.ts`](../backend/src/reputation/paid-history/memory.ts) for tests and for
+default wiring until PACT-117 lands.
+
+### 6.3 Abuse-resistance fixtures
+
+[`collusion.fixtures.ts`](../backend/src/reputation/paid-history/collusion.fixtures.ts)
+models cheap-inflation strategies and pins the hard upper bound each hits. Synthetic,
+non-funded test strings only:
+
+| Fixture | Strategy | Bound |
+|---|---|---|
+| `single-counterparty-flood` | 200 paid pacts, one counterparty | counted (`qualifying.total`) <= `MAX_COUNTED_PACTS_PER_COUNTERPARTY`; ineligible |
+| `closed-ring-two-counterparties` | 100 pacts each for two counterparties | counted <= `2 * MAX_COUNTED_PACTS_PER_COUNTERPARTY`; eligible, but leaves the identity-diversity uncertainty |
+| `duplicate-replay-flood` | one pact replayed 500 times | counted <= 1; ineligible |
+| `conflicting-replay-flood` | one pact ID with 500 conflicting payloads | counted == 0; all rejected |
+| `self-dealing-ring` | 100 self-wallet pacts plus 2 arms-length | counted <= 2; ineligible |
+
+The bounded result is a limit, not a clean win: the closed ring still reaches the
+eligibility floor, which is exactly why the projection surfaces the residual
+identity-diversity uncertainty instead of a single trust number.
+
+## 7. Validation commands
 
 From `backend/`:
 
@@ -151,9 +236,29 @@ This compiles with `tsconfig.indexer-test.json` and runs every `*.test.js` under
 `dist-indexer-test/src`, including the paid-history fixture, edge-case, and privacy
 tests.
 
-Observed result in a clean checkout after `npm ci --ignore-scripts`: `tests 103`,
-`pass 99`, `fail 0`, `skipped 4` (the 4 skipped tests are pre-existing PostgreSQL
-integration tests). The paid-history suite reports 30 passing tests.
+Observed result on Node `v24.21.0` after
+`npm ci --ignore-scripts --no-audit --no-fund --engine-strict=false` (the workspace
+pins Node `>=22.22.0 <23` via `.nvmrc`/`engines`, so a supported Node must be used for
+an unmodified `npm ci`): `tests 145`, `pass 141`, `fail 0`, `skipped 4` (the 4 skipped
+tests are pre-existing PostgreSQL integration tests). The paid-history suites report 65
+passing tests: 30 from the PACT-005 policy suite and 35 from the PACT-119 uncertainty,
+projection, idempotency, concurrency, and collusion-bound suites.
+
+`npm run test:indexer` shells out to the POSIX `find` command, so on plain Windows
+PowerShell run the compiled suites directly instead:
+
+```powershell
+npx tsc -p tsconfig.indexer-test.json
+$files = Get-ChildItem -Recurse -Path dist-indexer-test/src -Filter *.test.js | ForEach-Object { $_.FullName }
+node --test $files
+```
+
+The PACT-119 suites can also be run on their own:
+
+```powershell
+node --test dist-indexer-test/src/reputation/paid-history/paid-history.test.js dist-indexer-test/src/reputation/paid-history/paid-history-projection.test.js
+```
+
 
 From `zk/` (legacy score remains unchanged and is labeled legacy):
 
