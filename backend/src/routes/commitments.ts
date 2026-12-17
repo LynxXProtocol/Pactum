@@ -1,4 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
+import { formatOnChainId, isDomainError, parseOnChainId, type OnChainId } from '@pactum/domain';
 import { commitmentSchema } from '../schemas/commitment';
 import { z, ZodError } from 'zod';
 import { strictLimiter } from '../middleware/rateLimiter';
@@ -76,8 +77,13 @@ export function toApiCommitment(row: CommitmentOutcomeRow) {
             : 'Fulfilled'
         : 'Pending';
 
+  const id: OnChainId =
+    typeof row.id === 'number'
+      ? formatOnChainId(row.id)
+      : formatOnChainId(String(row.id));
+
   return {
-    id: Number(row.id),
+    id,
     issuer: row.partyA,
     counterparty: row.partyB ?? '',
     terms_hash: '',
@@ -94,16 +100,29 @@ export type KeysetCursor = {
   id: string;
 };
 
+/**
+ * PACT-009: cursors are versioned (`v: 1`) while keeping the same base64url
+ * JSON shape. `decodeCursor` still accepts legacy `{ time, id }` tokens and
+ * always returns the canonical `{ time, id }` pair for existing callers.
+ */
 export function encodeCursor(cursor: KeysetCursor): string {
-  return Buffer.from(JSON.stringify(cursor)).toString('base64url');
+  return Buffer.from(JSON.stringify({ v: 1, time: cursor.time, id: cursor.id })).toString(
+    'base64url',
+  );
 }
 
 export function decodeCursor(token: string): KeysetCursor | null {
   try {
     const raw = Buffer.from(token, 'base64url').toString('utf8');
     const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed.time === 'string' && typeof parsed.id === 'string') {
-      return parsed as KeysetCursor;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    if (parsed.v !== undefined && parsed.v !== 1) {
+      return null;
+    }
+    if (typeof parsed.time === 'string' && typeof parsed.id === 'string') {
+      return { time: parsed.time, id: parsed.id };
     }
     return null;
   } catch {
@@ -121,7 +140,7 @@ const validateCommitment = (req: Request, res: Response, next: NextFunction): vo
     next();
   } catch (error) {
     if (error instanceof ZodError) {
-      const formattedErrors = error.errors.map((err) => ({
+      const formattedErrors = error.issues.map((err) => ({
         field: err.path.join('.'),
         message: err.message,
       }));
@@ -145,15 +164,15 @@ router.post(
     const { issuer, counterparty, due_at } = req.body;
 
     // Use a timestamp-based ID to avoid collisions with the on-chain Soroban counter (1, 2, 3...)
-    // and so it parses as a Number in GET /commitments.
-    const optimisticId = Date.now();
+    // and serialize it as a canonical decimal string at the API boundary.
+    const optimisticId = formatOnChainId(Date.now());
 
     try {
       await pool.query(
         `INSERT INTO commitment_outcomes
        (commitment_id, party_a, party_b, amount, status, outcome, due_date, time)
        VALUES ($1, $2, $3, 0, 'pending', 'pending', to_timestamp($4), NOW())`,
-        [optimisticId.toString(), issuer, counterparty, due_at],
+        [optimisticId, issuer, counterparty, due_at],
       );
 
       logger.info('Created optimistic commitment', {
@@ -176,9 +195,16 @@ router.post(
 // GET /commitments/:id - Fetch a single commitment by its on-chain id.
 // Mounted after /export above so that path segment is never captured here.
 router.get('/:id', async (req: Request, res: Response): Promise<void> => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id < 0) {
-    res.status(400).json({ error: 'Bad Request', message: 'id must be a non-negative integer' });
+  let id: OnChainId;
+  try {
+    const rawId = Array.isArray(req.params.id) ? req.params.id[0] ?? '' : req.params.id ?? '';
+    id = parseOnChainId(rawId).toString(10);
+  } catch (err) {
+    res.status(400).json({
+      error: 'Bad Request',
+      code: isDomainError(err) ? err.code : 'INVALID_ON_CHAIN_ID',
+      message: 'id must be a canonical unsigned u64 decimal string',
+    });
     return;
   }
 
