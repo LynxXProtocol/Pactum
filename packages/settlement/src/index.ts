@@ -72,22 +72,21 @@ export {
 
 export {
   BuyerSilenceEscalation,
+  resolveResolutionAction,
   type BuyerSilenceAssessment,
-  type BuyerSilenceEscalationDeps,
+  type BuyerSilenceEvent,
   type EscalationResolutionAction,
-  type OpenBuyerSilenceEscalationInput,
-  type OpenBuyerSilenceEscalationResult,
-  type ResolveBuyerSilenceEscalationInput,
-  type ResolveBuyerSilenceEscalationResult,
-} from './buyer-silence.js';
+  type ResolveSilenceInput,
+  type ResolveSilenceResult,
+} from './escalation.js';
 
 export {
-  classifyTokenFailure,
-  revalidateTokenPreconditions,
-  type RevalidationResult,
-  type TokenFailureKind,
+  classifyTokenRestriction,
+  type TokenRestrictionKind,
   type TokenRestrictionReport,
-} from './token-restrictions.js';
+  type TokenPreconditionRevalidation,
+  type RevalidateTokenPreconditionsInput,
+} from './execution.js';
 
 export {
   DeliveryLedger,
