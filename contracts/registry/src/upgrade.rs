@@ -183,6 +183,12 @@ pub fn upgrade(env: &Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
     env.deployer().update_current_contract_wasm(new_wasm_hash);
 }
 
+/// Returns `true` when no upgrade admin is configured, meaning the executable
+/// cannot be mutated in place.
+pub fn is_immutable(env: &Env) -> bool {
+    upgrade_admin(env).is_none()
+}
+
 /// Extends the instance TTL using the same thresholds the rest of the contract uses.
 pub(crate) fn extend_instance_ttl(env: &Env) {
     env.storage().instance().extend_ttl(

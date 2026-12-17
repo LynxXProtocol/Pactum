@@ -61,7 +61,7 @@ describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
       completedAt: null,
       createdAt: '2026-08-23T12:57:57.608Z',
     });
-    assert.equal(pending.id, 1);
+    assert.equal(pending.id, '1');
     assert.equal(pending.issuer, 'GISSUERISSUERISSUERISSUERISSUERISSUERISSUERISSUERISSU');
     assert.equal(pending.counterparty, 'GCOUNTERPARTYCOUNTERPARTYCOUNTERPARTYCOUNTERPARTYCOUN');
     assert.equal(pending.status, 'Pending');
@@ -96,5 +96,20 @@ describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
       createdAt: '2026-08-23T12:57:57.608Z',
     });
     assert.equal(disputed.status, 'Disputed');
+  });
+
+  it('preserves full u64 precision for on-chain IDs above Number.MAX_SAFE_INTEGER', () => {
+    const row = toApiCommitment({
+      time: '2026-08-23T12:57:57.607Z',
+      id: '18446744073709551615',
+      partyA: 'GISSUERISSUERISSUERISSUERISSUERISSUERISSUERISSUERISSU',
+      partyB: 'GCOUNTERPARTYCOUNTERPARTYCOUNTERPARTYCOUNTERPARTYCOUN',
+      status: 'pending',
+      outcome: 'pending',
+      dueDate: '2026-08-23T12:57:55.000Z',
+      completedAt: null,
+      createdAt: '2026-08-23T12:57:57.608Z',
+    });
+    assert.equal(row.id, '18446744073709551615');
   });
 });
