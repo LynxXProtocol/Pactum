@@ -122,4 +122,26 @@ pub enum Error {
     PaidOutcomeAlreadyFinalized = 54,
     /// Seller/issuer self-attestation cannot create paid-completion history.
     SelfAttestationForbidden = 55,
+    /// The settlement lifecycle event schema version is not understood by this
+    /// executable; the event must be rejected rather than guessed at.
+    UnsupportedEventVersion = 56,
+    /// A settlement lifecycle event payload is malformed, truncated, or its
+    /// fields do not match the canonical pact binding / operation identity.
+    InvalidEventPayload = 57,
+    /// The event schema version does not match the version pinned for the
+    /// pact binding, so the event cannot be attributed to the accepted pact.
+    EventVersionMismatch = 58,
+    /// No implementation identity (wasm hash) has been pinned for the provider,
+    /// so its code cannot be verified and the operation fails closed.
+    ProviderImplementationNotPinned = 59,
+    /// The provider's current implementation identity differs from the pinned
+    /// hash (code drift detected); the deployment is rejected.
+    ProviderImplementationMismatch = 60,
+    /// The requested provider upgrade is incompatible with the pinned
+    /// implementation identity or upgrade powers and is rejected.
+    UnsupportedProviderUpgrade = 61,
+    /// The provider deployment has been quarantined after an incompatible
+    /// upgrade; new bindings are refused while existing exit procedures remain
+    /// available.
+    ProviderQuarantined = 62,
 }

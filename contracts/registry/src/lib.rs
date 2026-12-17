@@ -171,7 +171,7 @@ impl RegistryContract {
     ) -> u64 {
         pausable::require_intake_not_paused(&env);
 
-        commitments::create(
+        let id = commitments::create(
             &env,
             issuer,
             counterparty,
@@ -183,7 +183,17 @@ impl RegistryContract {
             schema_id,
             attestors,
             vote_threshold,
-        )
+        );
+
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::Created,
+            0,
+            0,
+        );
+
+        id
     }
 
     pub fn create_milestone_commitment(
@@ -236,6 +246,13 @@ impl RegistryContract {
     pub fn attest(env: Env, caller: Address, id: u64, outcome: CommitmentStatus) {
         pausable::require_not_paused(&env);
         attestation::attest(&env, caller, id, outcome);
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::Attested,
+            0,
+            0,
+        );
     }
 
     pub fn attest_milestone(
@@ -247,6 +264,13 @@ impl RegistryContract {
     ) {
         pausable::require_not_paused(&env);
         attestation::attest_milestone(&env, caller, id, milestone_index, outcome);
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::MilestoneAttested,
+            milestone_index,
+            0,
+        );
     }
 
     pub fn get_milestone(env: Env, id: u64, milestone_index: u32) -> Option<CommitmentStatus> {
@@ -260,11 +284,25 @@ impl RegistryContract {
     pub fn dispute(env: Env, caller: Address, id: u64) {
         pausable::require_not_paused(&env);
         disputes::dispute(&env, caller, id);
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::Disputed,
+            0,
+            0,
+        );
     }
 
     pub fn resolve_dispute(env: Env, caller: Address, id: u64, final_outcome: CommitmentStatus) {
         pausable::require_exit_not_paused(&env);
         disputes::resolve_dispute(&env, caller, id, final_outcome);
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::Resolved,
+            0,
+            0,
+        );
     }
 
     pub fn cast_dispute_vote(env: Env, attestor: Address, id: u64, outcome: CommitmentStatus) {
@@ -467,6 +505,63 @@ impl RegistryContract {
     ///   above what this executable understands.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
         upgrade::upgrade(&env, new_wasm_hash, new_schema_version);
+    }
+
+    /// Pins the implementation identity (Wasm hash) and upgrade authority for a
+    /// provider deployment. Once pinned, an accepted pact can only be settled
+    /// against that exact implementation; any drift is rejected.
+    ///
+    /// # Authorization
+    /// * Authorized caller: the upgrade admin (in production, the Timelock),
+    ///   via `require_auth` inside `upgrade::pin_provider_implementation`.
+    ///
+    /// # Panics
+    /// * Panics with `Error::UpgradeAdminNotSet` if no upgrade admin is installed.
+    /// * Panics with `Error::ProviderAlreadyPinned` if an identity is already pinned.
+    pub fn pin_provider_implementation(
+        env: Env,
+        implementation_hash: BytesN<32>,
+        upgrade_authority: Address,
+    ) {
+        upgrade::pin_provider_implementation(&env, implementation_hash, upgrade_authority);
+    }
+
+    /// Returns the pinned provider implementation identity, if any.
+    pub fn get_pinned_provider_implementation(env: Env) -> Option<upgrade::ProviderIdentity> {
+        upgrade::get_pinned_provider_implementation(&env)
+    }
+
+    /// Verifies a candidate implementation hash against the pinned identity.
+    /// Fails closed: returns `false` (never panics) when nothing is pinned or
+    /// when the candidate does not match.
+    pub fn verify_provider_implementation(env: Env, candidate_hash: BytesN<32>) -> bool {
+        upgrade::verify_provider_implementation(&env, candidate_hash)
+    }
+
+    /// Verifies a provider upgrade proposal against the pinned identity and
+    /// upgrade authority. Incompatible upgrades are quarantined (rejected)
+    /// while existing exit procedures remain available.
+    ///
+    /// # Panics
+    /// * Panics with `Error::ProviderNotPinned` if no identity is pinned.
+    /// * Panics with `Error::ProviderUpgradeRejected` if the candidate hash or
+    ///   authority does not match the pinned identity.
+    pub fn verify_provider_upgrade(
+        env: Env,
+        candidate_hash: BytesN<32>,
+        candidate_authority: Address,
+    ) {
+        upgrade::verify_provider_upgrade(&env, candidate_hash, candidate_authority);
+    }
+
+    /// Decodes a versioned settlement lifecycle event payload emitted by
+    /// [`events::emit_settlement_lifecycle`]. Returns explicit errors for
+    /// unsupported versions or malformed payloads.
+    pub fn decode_settlement_lifecycle(
+        env: Env,
+        payload: soroban_sdk::Bytes,
+    ) -> Result<events::SettlementLifecycleEvent, Error> {
+        events::decode_settlement_lifecycle(&env, &payload)
     }
 
     pub fn get_reputation_v2(env: Env, address: Address) -> reputation::ReputationV2 {
@@ -690,7 +785,17 @@ impl RegistryContract {
         params: Vec<commitments::CommitmentParams>,
     ) -> Vec<u64> {
         pausable::require_intake_not_paused(&env);
-        commitments::create_batch(&env, params)
+        let ids = commitments::create_batch(&env, params);
+        for id in ids.iter() {
+            events::emit_settlement_lifecycle(
+                &env,
+                id,
+                events::LifecycleKind::Created,
+                0,
+                0,
+            );
+        }
+        ids
     }
 
     /// Configures the authorized non-custodial `pact_bridge` contract permitted to
