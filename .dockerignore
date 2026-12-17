@@ -1,0 +1,24 @@
+# Docker build context is the repository root (backend/Dockerfile and
+# frontend/Dockerfile install from the root workspace lockfile), so keep
+# everything the images do not need out of the context.
+.git
+.github
+**/node_modules
+**/dist
+**/dist-*/
+**/target
+**/.mf
+**/test-results
+**/playwright-report
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+contracts
+docs
+examples
+scripts
+zk/artifacts
+evm/artifacts
+evm/cache
+evm/typechain-types
