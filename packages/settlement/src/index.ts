@@ -203,3 +203,15 @@ export {
   type TransactionAttempt,
   type TransactionAttemptStatus,
 } from './execution.js';
+
+export {
+  EscrowProviderBoundary,
+  type EscrowLifecycleStatus,
+  type EscrowOperationContext,
+  type EscrowOperationResult,
+  type EscrowProviderAdapter,
+  type EscrowProviderCapabilities,
+  type EscrowProviderCapability,
+  type EscrowReadRequest,
+  type EscrowStateSnapshot,
+} from './provider.js';
