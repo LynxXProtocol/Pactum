@@ -1,5 +1,16 @@
 //! In-place executable upgrade and storage-schema versioning (Phase B → Phase C).
 //!
+//! # Component Upgrade & Recovery Authority
+//!
+//! * `RegistryContract` & `PactBridgeContract`: `UpgradeAdmin` is `TimelockContract`
+//!   (7-day delay + guardian veto). `Admin` controls `pause_exit` / `pause` and
+//!   bridge/guardian configuration. `PauseGuardian` may only call `pause_intake` /
+//!   `unpause_intake` so new risk can be halted without freezing participant exits
+//!   or granting arbitrary seizure powers.
+//! * `TimelockContract`, `StateChannelContract`, `FraudVerifierContract`, and
+//!   `ValidationContract`: immutable once deployed; recovery is via timelock
+//!   cancellation, challenge timeouts, or deploying a new instance.
+//!
 //! # Why there is no proxy contract here
 //!
 //! Soroban has no `delegatecall`, so the EVM "proxy holds storage, implementation

@@ -152,3 +152,40 @@ export interface ResolveDisputeParams {
   /** Final outcome (Fulfilled, Late, or Breached). */
   finalOutcome: CommitmentStatus;
 }
+
+/** Parameters for resolver payout and refund allocation (#487). */
+export interface ResolvePayoutAllocationParams extends ResolveDisputeParams {
+  /** Agreed seller address receiving `sellerAmount`. */
+  sellerRecipient: string;
+  /** Agreed buyer address receiving `buyerAmount`. */
+  buyerRecipient: string;
+  /** Expected agreed seller address (defaults to commitment.issuer). */
+  expectedSeller: string;
+  /** Expected agreed buyer address (defaults to commitment.counterparty). */
+  expectedBuyer: string;
+  /** Payout allocated to seller (stroops / smallest unit). */
+  sellerAmount: bigint;
+  /** Refund allocated to buyer (stroops / smallest unit). */
+  buyerAmount: bigint;
+  /** Fixed resolver/protocol fee (stroops / smallest unit). */
+  fixedFee: bigint;
+  /** Expected fixed fee from accepted pact terms. */
+  expectedFixedFee: bigint;
+  /** Total escrowed amount that allocations + fee must sum to. */
+  totalEscrowAmount: bigint;
+  /** Fee recipient when `fixedFee > 0n`. */
+  feeRecipient?: string | null;
+  /** Expected fee recipient when `fixedFee > 0n`. */
+  expectedFeeRecipient?: string | null;
+}
+
+/** Validated allocation summary returned by `validateResolverAllocation`. */
+export interface ValidatedAllocation {
+  readonly sellerRecipient: string;
+  readonly buyerRecipient: string;
+  readonly sellerAmount: bigint;
+  readonly buyerAmount: bigint;
+  readonly fixedFee: bigint;
+  readonly feeRecipient: string | null;
+  readonly totalEscrowAmount: bigint;
+}

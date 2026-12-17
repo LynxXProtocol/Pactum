@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Contract,
   TransactionBuilder,
   BASE_FEE,
@@ -30,6 +31,23 @@ export interface SorobanClientConfig {
  * return type.  `null` means the entry is archived; a number is the live score.
  */
 export type TrustScoreResult = number | null;
+
+export interface ResolverAllocationInput {
+  commitmentId: number;
+  resolverAddress: string;
+  sellerRecipient: string;
+  buyerRecipient: string;
+  expectedSeller: string;
+  expectedBuyer: string;
+  sellerAmount: bigint;
+  buyerAmount: bigint;
+  fixedFee: bigint;
+  expectedFixedFee: bigint;
+  totalEscrowAmount: bigint;
+  feeRecipient?: string | null;
+  expectedFeeRecipient?: string | null;
+  finalOutcome: CommitmentStatus;
+}
 
 export class SorobanClient {
   private rpc: rpc.Server;
@@ -352,6 +370,190 @@ export class SorobanClient {
     // The contract's restore_reputation function handles both restoration and
     // TTL extension — when the entry is live it acts as a pure bump.
     return this.restoreReputation(address);
+  }
+
+  /**
+   * Validates resolver identity, participant-only recipients, fixed fee, and
+   * exact sum of buyer/seller allocations (#487).
+   */
+  validateResolverAllocation(
+    input: ResolverAllocationInput,
+    onChainResolver?: string,
+  ): void {
+    const signerAddress = this.keypair.publicKey();
+    if (input.resolverAddress !== signerAddress) {
+      throw new Error(
+        `Resolver identity mismatch: expected ${input.resolverAddress}, signer is ${signerAddress}.`,
+      );
+    }
+    if (
+      input.resolverAddress === input.expectedSeller ||
+      input.resolverAddress === input.expectedBuyer
+    ) {
+      throw new Error('Resolver cannot be a party (buyer or seller) to the commitment.');
+    }
+    if (onChainResolver && input.resolverAddress !== onChainResolver) {
+      throw new Error(
+        `On-chain resolver mismatch: expected ${onChainResolver}, got ${input.resolverAddress}.`,
+      );
+    }
+    if (input.sellerRecipient !== input.expectedSeller) {
+      throw new Error('Seller payout recipient does not match the agreed seller.');
+    }
+    if (input.buyerRecipient !== input.expectedBuyer) {
+      throw new Error('Buyer refund recipient does not match the agreed buyer.');
+    }
+    if (input.sellerAmount < 0n || input.buyerAmount < 0n || input.fixedFee < 0n) {
+      throw new Error('Allocation amounts and fixed fee must be non-negative.');
+    }
+    if (input.fixedFee !== input.expectedFixedFee) {
+      throw new Error(
+        `Fixed fee mismatch: expected ${input.expectedFixedFee}, got ${input.fixedFee}.`,
+      );
+    }
+    if (input.fixedFee > 0n) {
+      if (!input.feeRecipient) {
+        throw new Error('Fee recipient is required when fixedFee > 0.');
+      }
+      if (
+        input.expectedFeeRecipient !== undefined &&
+        input.expectedFeeRecipient !== null &&
+        input.feeRecipient !== input.expectedFeeRecipient
+      ) {
+        throw new Error('Fee recipient does not match the agreed fee recipient.');
+      }
+    }
+    const sum = input.sellerAmount + input.buyerAmount + input.fixedFee;
+    if (sum !== input.totalEscrowAmount) {
+      throw new Error(
+        `Allocation sum (${sum}) must equal total escrowed amount (${input.totalEscrowAmount}).`,
+      );
+    }
+  }
+
+  /**
+   * Enforces resolver allocation invariants and submits `resolve_dispute` (#487).
+   */
+  async resolveDisputeWithAllocation(input: ResolverAllocationInput): Promise<string> {
+    try {
+      const commitment = await this.getCommitment(input.commitmentId);
+      const onChainResolver =
+        commitment && typeof commitment === 'object' && 'resolver_address' in commitment
+          ? String(commitment.resolver_address)
+          : undefined;
+      this.validateResolverAllocation(input, onChainResolver);
+
+      const outcomeSymbol =
+        input.finalOutcome === CommitmentStatus.Fulfilled
+          ? 'Fulfilled'
+          : input.finalOutcome === CommitmentStatus.Late
+            ? 'Late'
+            : input.finalOutcome === CommitmentStatus.Breached
+              ? 'Breached'
+              : null;
+      if (!outcomeSymbol) {
+        throw new Error(`Invalid finalOutcome for resolution: ${input.finalOutcome}`);
+      }
+
+      const account = await this.rpc.getAccount(this.keypair.publicKey());
+      const transaction = new TransactionBuilder(account, {
+        fee: BASE_FEE,
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(
+          this.contract.call(
+            'resolve_dispute',
+            Address.fromString(input.resolverAddress).toScVal(),
+            nativeToScVal(input.commitmentId, { type: 'u64' }),
+            nativeToScVal(outcomeSymbol, { type: 'symbol' }),
+          ),
+        )
+        .setTimeout(30)
+        .build();
+
+      const simResult = await this.rpc.simulateTransaction(transaction);
+      if (rpc.Api.isSimulationError(simResult)) {
+        throw new Error(`Simulation error: ${simResult.error}`);
+      }
+
+      const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
+      preparedTransaction.sign(this.keypair);
+
+      const sendResult = await this.rpc.sendTransaction(preparedTransaction);
+      if (sendResult.errorResult) {
+        throw new Error(`Send error: ${sendResult.errorResult}`);
+      }
+
+      const result = await this.rpc.pollTransaction(sendResult.hash);
+      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return sendResult.hash;
+      }
+      throw new Error(`Transaction failed with status: ${result.status}`);
+    } catch (error) {
+      throw new Error(
+        `Failed to resolve dispute with allocation: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Queries payment-backed reputation counters for an address (#490).
+   */
+  async getPaidReputation(address: string): Promise<any> {
+    try {
+      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
+        fee: BASE_FEE,
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(
+          this.contract.call('get_paid_reputation', Address.fromString(address).toScVal()),
+        )
+        .setTimeout(30)
+        .build();
+
+      const simResult = await this.rpc.simulateTransaction(transaction);
+      if (rpc.Api.isSimulationError(simResult)) {
+        throw new Error(`Simulation error: ${simResult.error}`);
+      }
+      if (simResult.result) {
+        return scValToNative(simResult.result.retval);
+      }
+      throw new Error('No result returned from simulation');
+    } catch (error) {
+      throw new Error(
+        `Failed to get paid reputation: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Queries the finalized paid outcome record for a commitment (#490).
+   */
+  async getPaidOutcome(commitmentId: number): Promise<any | null> {
+    try {
+      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
+        fee: BASE_FEE,
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(
+          this.contract.call('get_paid_outcome', nativeToScVal(commitmentId, { type: 'u64' })),
+        )
+        .setTimeout(30)
+        .build();
+
+      const simResult = await this.rpc.simulateTransaction(transaction);
+      if (rpc.Api.isSimulationError(simResult)) {
+        throw new Error(`Simulation error: ${simResult.error}`);
+      }
+      if (simResult.result) {
+        return scValToNative(simResult.result.retval) ?? null;
+      }
+      return null;
+    } catch (error) {
+      throw new Error(
+        `Failed to get paid outcome: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   /**

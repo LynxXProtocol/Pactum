@@ -74,3 +74,15 @@ export {
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
+
+export {
+  ResolverAllocator,
+  type ExecuteResolutionInput,
+  type ExecuteResolutionResult,
+  type MutualCancelInput,
+  type ResolutionAllocation,
+  type ResolutionEvent,
+  type ResolutionOutcomeKind,
+  type ResolutionPactSnapshot,
+  type ResolverAllocatorDeps,
+} from './resolution.js';
