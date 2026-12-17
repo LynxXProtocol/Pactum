@@ -11,18 +11,9 @@
 import { Contract, Keypair, rpc, scValToNative } from '@stellar/stellar-sdk';
 import { DEFAULT_CONTRACT_ID, resolveNetwork } from './networks';
 import { invokeContract, queryContract, type TxOptions } from './transaction';
-import {
-  encodeAddress,
-  encodeAddressVec,
-  encodeBytes32,
-  encodeCommitmentStatus,
-  encodeOptionAddress,
-  encodeOptionU32,
-  encodeU32,
-  encodeU64,
-  decodeCommitment,
-  decodeReputation,
-} from './xdr';
+import { decodeCommitment, decodeReputation } from './xdr';
+import { RegistryBindings } from './payments/generated/registry.js';
+import { OptionalPaymentExtensions } from './payments/optional-extension.js';
 import type {
   AttestParams,
   Commitment,
@@ -32,6 +23,7 @@ import type {
   PactumClientConfig,
   Reputation,
   ResolveDisputeParams,
+  ValidatedMutualCancellation,
 } from './types';
 import { CommitmentStatus } from './types';
 
@@ -210,17 +202,21 @@ export class PactumClient {
     // committee majority vote instead of single-delegate resolution. See CreateCommitmentParams.
     const resolverAddress = params.resolverAddress ?? (await this.getArbitrator());
 
-    const txHash = await invokeContract(this.opts, params.issuerSecret, 'create_commitment', [
-      encodeAddress(params.issuer),
-      encodeAddress(params.counterparty),
-      encodeBytes32(params.termsHash),
-      encodeU64(params.dueAt),
-      encodeAddress(resolverAddress),
-      encodeOptionAddress(params.oracle),
-      encodeOptionU32(params.schemaId),
-      encodeAddressVec(attestors),
-      encodeU32(threshold),
-    ]);
+    const txHash = await invokeContract(
+      this.opts,
+      params.issuerSecret,
+      RegistryBindings.create_commitment({
+        issuer: params.issuer,
+        counterparty: params.counterparty,
+        terms_hash: params.termsHash,
+        due_at: params.dueAt,
+        resolver_address: resolverAddress,
+        oracle: params.oracle,
+        schema_id: params.schemaId,
+        attestors,
+        vote_threshold: threshold,
+      }),
+    );
 
     const pollResult = await this.opts.rpcServer.getTransaction(txHash);
     if (
@@ -242,11 +238,15 @@ export class PactumClient {
    * @returns The transaction hash.
    */
   async attest(params: AttestParams): Promise<string> {
-    return invokeContract(this.opts, params.callerSecret, 'attest', [
-      encodeAddress(params.caller),
-      encodeU64(params.id),
-      encodeCommitmentStatus(params.outcome),
-    ]);
+    return invokeContract(
+      this.opts,
+      params.callerSecret,
+      RegistryBindings.attest({
+        caller: params.caller,
+        id: params.id,
+        outcome: params.outcome,
+      }),
+    );
   }
 
   /**
@@ -255,10 +255,11 @@ export class PactumClient {
    * @returns The transaction hash.
    */
   async dispute(params: DisputeParams): Promise<string> {
-    return invokeContract(this.opts, params.callerSecret, 'dispute', [
-      encodeAddress(params.caller),
-      encodeU64(params.id),
-    ]);
+    return invokeContract(
+      this.opts,
+      params.callerSecret,
+      RegistryBindings.dispute({ caller: params.caller, id: params.id }),
+    );
   }
 
   /**
@@ -296,11 +297,15 @@ export class PactumClient {
    * @returns The transaction hash.
    */
   async resolveDispute(params: ResolveDisputeParams): Promise<string> {
-    return invokeContract(this.opts, params.arbitratorSecret, 'resolve_dispute', [
-      encodeAddress(params.arbitrator),
-      encodeU64(params.id),
-      encodeCommitmentStatus(params.finalOutcome),
-    ]);
+    return invokeContract(
+      this.opts,
+      params.arbitratorSecret,
+      RegistryBindings.resolve_dispute({
+        caller: params.arbitrator,
+        id: params.id,
+        final_outcome: params.finalOutcome,
+      }),
+    );
   }
 
   /**
@@ -377,7 +382,7 @@ export class PactumClient {
     }
     const allocation = this.validateResolverAllocation(
       params,
-      (commitment as Commitment & { resolverAddress?: string | null }).resolverAddress ?? undefined,
+      commitment.resolverAddress,
     );
     const txHash = await this.resolveDispute({
       arbitrator: params.arbitrator,
@@ -433,7 +438,11 @@ export class PactumClient {
    */
   async getCommitment(id: bigint): Promise<Commitment> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_commitment', [encodeU64(id)]);
+    const val = await queryContract(
+      this.opts,
+      stubPublicKey,
+      RegistryBindings.get_commitment({ id }),
+    );
     return decodeCommitment(val);
   }
 
@@ -442,7 +451,11 @@ export class PactumClient {
    */
   async isOverdue(id: bigint): Promise<boolean> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'is_overdue', [encodeU64(id)]);
+    const val = await queryContract(
+      this.opts,
+      stubPublicKey,
+      RegistryBindings.is_overdue({ id }),
+    );
     return Boolean(scValToNative(val));
   }
 
@@ -451,9 +464,11 @@ export class PactumClient {
    */
   async getReputation(address: string): Promise<Reputation> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_reputation', [
-      encodeAddress(address),
-    ]);
+    const val = await queryContract(
+      this.opts,
+      stubPublicKey,
+      RegistryBindings.get_reputation({ address }),
+    );
     return decodeReputation(val);
   }
 
@@ -468,7 +483,11 @@ export class PactumClient {
    */
   async getArbitrator(): Promise<string> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_arbitrator', []);
+    const val = await queryContract(
+      this.opts,
+      stubPublicKey,
+      RegistryBindings.get_arbitrator(),
+    );
     return String(scValToNative(val));
   }
 
@@ -483,7 +502,11 @@ export class PactumClient {
    */
   async getArbitrators(): Promise<string[]> {
     const stubPublicKey = this.opts.contract.address().toString();
-    const val = await queryContract(this.opts, stubPublicKey, 'get_arbitrators', []);
+    const val = await queryContract(
+      this.opts,
+      stubPublicKey,
+      RegistryBindings.get_arbitrators(),
+    );
     return scValToNative(val) as string[];
   }
 
@@ -504,7 +527,11 @@ export class PactumClient {
     const stubPublicKey = this.opts.contract.address().toString();
     let val: Awaited<ReturnType<typeof queryContract>>;
     try {
-      val = await queryContract(this.opts, stubPublicKey, 'get_review_expiry', [encodeU64(id)]);
+      val = await queryContract(
+        this.opts,
+        stubPublicKey,
+        OptionalPaymentExtensions.get_review_expiry(id),
+      );
     } catch (err) {
       throw new PactumSettlementError(
         'UNSUPPORTED_CONTRACT_CAPABILITY',
@@ -542,9 +569,11 @@ export class PactumClient {
     const stubPublicKey = this.opts.contract.address().toString();
     let val: Awaited<ReturnType<typeof queryContract>>;
     try {
-      val = await queryContract(this.opts, stubPublicKey, 'get_escalation_resolution_action', [
-        encodeU64(id),
-      ]);
+      val = await queryContract(
+        this.opts,
+        stubPublicKey,
+        OptionalPaymentExtensions.get_escalation_resolution_action(id),
+      );
     } catch (err) {
       throw new PactumSettlementError(
         'UNSUPPORTED_CONTRACT_CAPABILITY',
@@ -610,10 +639,11 @@ export class PactumClient {
       );
     }
 
-    return invokeContract(this.opts, params.callerSecret, 'escalate_buyer_silence', [
-      encodeAddress(params.caller),
-      encodeU64(params.id),
-    ]);
+    return invokeContract(
+      this.opts,
+      params.callerSecret,
+      OptionalPaymentExtensions.escalate_buyer_silence(params.caller, params.id),
+    );
   }
 
   // ─── Token restrictions & failed recipients (PACT-042) ─────────────────────
@@ -643,7 +673,11 @@ export class PactumClient {
   }): Promise<SettlementDiagnostic> {
     const stubPublicKey = this.opts.contract.address().toString();
     try {
-      await queryContract(this.opts, stubPublicKey, 'get_commitment', [encodeU64(params.id)]);
+      await queryContract(
+        this.opts,
+        stubPublicKey,
+        RegistryBindings.get_commitment({ id: params.id }),
+      );
     } catch (err) {
       return classifySettlementFailure(err);
     }
