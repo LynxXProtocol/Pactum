@@ -14,6 +14,11 @@ import { RelayerService } from './relayer/relayerService';
 import pool from './db/timescale';
 import { PostgresReputationRepository } from './reputation/repository';
 import { createRedisClientFromEnv, ReputationCache } from './cache/reputationCache';
+import {
+  checkReadiness,
+  toReadinessResponse,
+  ReadinessOptions,
+} from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { requestLogger } from './middleware/requestLogger';
 import { logger } from './logger/logger';
@@ -175,6 +180,36 @@ const reputationCache = new ReputationCache(redis, new PostgresReputationReposit
   ttlSeconds: Number(process.env.REPUTATION_CACHE_TTL_SECONDS ?? 300),
 });
 
+// ── Readiness probe (PACT-024) ─────────────────────────────────────────────
+// `/health` stays a liveness probe (the process is up). `/ready` is the
+// readiness probe Compose gates dependent services on: it fails closed (HTTP
+// 503) when a configured dependency is unreachable, so a failed Redis
+// initialization is never reported as a successful readiness state.
+//
+// Interface assumptions: Redis is only *required* when it is configured
+// (`REDIS_CLUSTER_NODES` or `REDIS_URL`); an unconfigured deployment serves
+// every request from TimescaleDB (see `backend/.env.example`), so the check is
+// reported `skipped` rather than `down`. PostgreSQL/TimescaleDB is always
+// required.
+const redisConfigured = Boolean(process.env.REDIS_CLUSTER_NODES || process.env.REDIS_URL);
+const readinessDeps: ReadinessOptions = {
+  redis: redisConfigured
+    ? async () => {
+        const reply = await redis.ping();
+        if (reply !== 'PONG') throw new Error('unexpected redis ping reply');
+      }
+    : undefined,
+  postgres: async () => {
+    await pool.query('SELECT 1');
+  },
+  timeoutMs: Number(process.env.READINESS_TIMEOUT_MS ?? 2000),
+};
+
+app.get('/ready', async (_req: Request, res: Response) => {
+  const { statusCode, body } = toReadinessResponse(await checkReadiness(readinessDeps));
+  res.status(statusCode).json(body);
+});
+
 // Homomorphic encryption layer — Issue #190
 app.use('/reputation', heReputationRouter);
 app.use('/api/reputation', heReputationRouter);
@@ -261,7 +296,12 @@ let wsService: WebSocketService | undefined;
 
 async function init() {
   server = app.listen(port, () => {
-    logger.info(`Server running on port ${port}`, { port, metricsPort });
+    logger.info(`Server running on port ${port}`, {
+      port,
+      metricsPort,
+      readyPath: '/ready',
+      redis: redisConfigured ? 'required' : 'optional',
+    });
     wsService = new WebSocketService(server);
   });
 }

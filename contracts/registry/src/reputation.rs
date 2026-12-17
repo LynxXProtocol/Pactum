@@ -1,6 +1,16 @@
 //! Per-address compliance score aggregation (Phase 4), and the V1 → V2 schema
 //! migration that Phase C (Attestors) requires.
 //!
+//! # Legacy outcome counters
+//!
+//! `Reputation` and `ReputationV2` are legacy issuer-only outcome counters
+//! (`fulfilled`, `late`, `breached`). They do not represent PACT-005 paid-history
+//! categories: paid receipts, refunds, split resolutions, cancellations, self-dealing
+//! exclusion, minimum history, and repeated-counterparty limits are defined by the
+//! versioned off-chain policy `pact-005.v1` in `backend/src/reputation/paid-history`
+//! and documented in `docs/paid-history-reputation.md`. Do not reinterpret these
+//! counters as a paid completion guarantee or a subjective quality rating.
+//!
 //! # Two schemas, one contract ID
 //!
 //! * **V1** ([`Reputation`], key [`ReputationKey::Reputation`]) is the Phase B layout:

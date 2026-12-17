@@ -74,3 +74,14 @@ export {
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
+
+export {
+  ExactAmountFunding,
+  type AcceptedTerms,
+  type AcceptedTermsReader,
+  type FundingEscrow,
+  type FundingReceipt,
+  type FundingReceiptStore,
+  type FundPactInput,
+  type FundPactResult,
+} from './funding.js';
