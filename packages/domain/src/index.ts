@@ -1,9 +1,11 @@
 /**
  * @pactum/domain
  *
- * Versioned API and event compatibility contracts for Pactum Payment Pacts
- * (PACT-009 / issue #393). Pure types, validators, adapters and deterministic
- * fixtures with no network, database, wallet or filesystem assumptions.
+ * Shared amount, identifier, and versioned API/event/error compatibility
+ * primitives for Pactum payment boundaries (PACT-009 / issue #393 and upstream
+ * payment-pacts domain primitives). Pure types, validators, adapters and
+ * deterministic fixtures with no network, database, wallet or filesystem
+ * assumptions.
  */
 
 export {
@@ -145,3 +147,38 @@ export {
   lifecycleFixture,
   type LifecycleFixture,
 } from './fixtures.js';
+
+export {
+  DomainError,
+  failDomain,
+  isDomainError,
+  type DomainErrorCode,
+  type DomainErrorDetails,
+} from './errors.js';
+
+export {
+  formatOnChainId,
+  isOnChainId,
+  MAX_U64,
+  parseOnChainId,
+  type OnChainId,
+} from './identifiers.js';
+
+export {
+  addBaseUnits,
+  assertSupportedDecimals,
+  compareBaseUnits,
+  formatBaseUnits,
+  formatBaseUnitsToDecimal,
+  isBaseUnits,
+  MAX_I128,
+  MAX_SUPPORTED_DECIMALS,
+  MAX_U128,
+  parseBaseUnits,
+  parseDecimalAmountToBaseUnits,
+  STELLAR_DEFAULT_DECIMALS,
+  subBaseUnits,
+  type BaseUnitOptions,
+  type BaseUnits,
+  type DecimalPrecisionOptions,
+} from './amounts.js';

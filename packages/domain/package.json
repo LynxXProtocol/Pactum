@@ -1,7 +1,7 @@
 {
   "name": "@pactum/domain",
   "version": "0.1.0",
-  "description": "Versioned API, DTO, event-envelope and error compatibility contracts for Pactum Payment Pacts (PACT-009).",
+  "description": "Shared amount, identifier, and versioned API/event/error compatibility primitives for Pactum payment boundaries (PACT-009 / issue #393).",
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.mjs",

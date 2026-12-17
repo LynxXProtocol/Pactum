@@ -1,11 +1,5 @@
 import { defineConfig } from 'tsup';
 
-/**
- * The domain package is platform-neutral: it holds only pure types,
- * validators, adapters and deterministic fixtures. It has no network,
- * database, wallet or filesystem assumptions so both backend and frontend
- * consumers can import the same contract.
- */
 export default defineConfig({
   entry: ['src/index.ts'],
   platform: 'neutral',

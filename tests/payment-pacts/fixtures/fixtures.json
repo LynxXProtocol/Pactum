@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "generator": {
+    "name": "pactum-payment-pacts-fixtures",
+    "version": "1.0.0"
+  },
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "roles": {
+    "buyer": {
+      "publicKey": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+    },
+    "seller": {
+      "publicKey": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5"
+    },
+    "resolver": {
+      "publicKey": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ"
+    }
+  },
+  "pacts": [
+    {
+      "id": "pactum:testnet:pending:0001",
+      "network": "testnet",
+      "status": "Pending",
+      "scenario": "created",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "10000000",
+      "termsDigest": "d68083d42970697ce5b46f0af765e89515ad6a9410ea217a4fc25ada435cd07f",
+      "termsLabel": "synthetic pending delivery",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": null,
+      "disputedAt": null,
+      "disputeWindowEndsAt": null,
+      "resolvedAt": null,
+      "resolution": null,
+      "snapshotAt": 1767268800,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 0,
+        "lateMilestones": 0,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        }
+      ]
+    },
+    {
+      "id": "pactum:testnet:fulfilled:0002",
+      "network": "testnet",
+      "status": "Fulfilled",
+      "scenario": "attested",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "25000000",
+      "termsDigest": "1c3e610e48e0c35afd9d048c4c716e78de894cbb27d2e8232c10b8e7550f1636",
+      "termsLabel": "synthetic fulfilled delivery",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": 1767229200,
+      "disputedAt": null,
+      "disputeWindowEndsAt": null,
+      "resolvedAt": null,
+      "resolution": null,
+      "snapshotAt": 1767229800,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 1,
+        "lateMilestones": 0,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        },
+        {
+          "at": 1767229200,
+          "type": "attested",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+          "outcome": "Fulfilled"
+        }
+      ]
+    },
+    {
+      "id": "pactum:testnet:late:0003",
+      "network": "testnet",
+      "status": "Late",
+      "scenario": "attested-late",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "50000000",
+      "termsDigest": "a37d7892474326720b1d4db9562c1459db913132a50acfa430317ec2eacdc4eb",
+      "termsLabel": "synthetic late delivery",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": 1767315600,
+      "disputedAt": null,
+      "disputeWindowEndsAt": null,
+      "resolvedAt": null,
+      "resolution": null,
+      "snapshotAt": 1767316200,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 1,
+        "lateMilestones": 1,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        },
+        {
+          "at": 1767315600,
+          "type": "attested",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+          "outcome": "Late"
+        }
+      ]
+    },
+    {
+      "id": "pactum:testnet:breached:0004",
+      "network": "testnet",
+      "status": "Breached",
+      "scenario": "attested-breached",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "75000000",
+      "termsDigest": "6faa1a51187c193b57f8da24ad57832a21a084b92ec0a6f2983a4854c92b0624",
+      "termsLabel": "synthetic breached delivery",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": 1767315600,
+      "disputedAt": null,
+      "disputeWindowEndsAt": null,
+      "resolvedAt": null,
+      "resolution": null,
+      "snapshotAt": 1767316200,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 1,
+        "lateMilestones": 0,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        },
+        {
+          "at": 1767315600,
+          "type": "attested",
+          "actor": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+          "outcome": "Breached"
+        }
+      ]
+    },
+    {
+      "id": "pactum:testnet:disputed:0005",
+      "network": "testnet",
+      "status": "Disputed",
+      "scenario": "disputed",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "100000000",
+      "termsDigest": "659e2f42aa4385b7b4d764d6f6b46b1326f0ec0bc4082f5d06ee4f2e9fa54604",
+      "termsLabel": "synthetic disputed fulfillment",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": 1767229200,
+      "disputedAt": 1767229800,
+      "disputeWindowEndsAt": 1767834600,
+      "resolvedAt": null,
+      "resolution": null,
+      "snapshotAt": 1767230400,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 1,
+        "lateMilestones": 0,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        },
+        {
+          "at": 1767229200,
+          "type": "attested",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+          "outcome": "Fulfilled"
+        },
+        {
+          "at": 1767229800,
+          "type": "disputed",
+          "actor": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5"
+        }
+      ]
+    },
+    {
+      "id": "pactum:testnet:breached:0006",
+      "network": "testnet",
+      "status": "Breached",
+      "scenario": "resolved_dispute",
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "asset": {
+        "code": "XLM",
+        "issuer": null
+      },
+      "amount": "125000000",
+      "termsDigest": "f92d35ebabfce296ef8d0298298e4aac330c2b2ac393dabaa7ddb18c5ecbe019",
+      "termsLabel": "synthetic resolved dispute after fulfillment",
+      "createdAt": 1767225600,
+      "dueAt": 1767312000,
+      "attestedAt": 1767229200,
+      "disputedAt": 1767229800,
+      "disputeWindowEndsAt": 1767834600,
+      "resolvedAt": 1767233400,
+      "resolution": {
+        "by": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+        "outcome": "Breached",
+        "at": 1767233400
+      },
+      "snapshotAt": 1767234000,
+      "counters": {
+        "milestoneCount": 1,
+        "milestonesAttested": 1,
+        "lateMilestones": 0,
+        "voteThreshold": 0
+      },
+      "oracle": null,
+      "schemaId": null,
+      "attestors": [],
+      "history": [
+        {
+          "at": 1767225600,
+          "type": "created",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX"
+        },
+        {
+          "at": 1767229200,
+          "type": "attested",
+          "actor": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+          "outcome": "Fulfilled"
+        },
+        {
+          "at": 1767229800,
+          "type": "disputed",
+          "actor": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5"
+        },
+        {
+          "at": 1767233400,
+          "type": "resolved",
+          "actor": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+          "outcome": "Breached"
+        }
+      ]
+    }
+  ]
+}

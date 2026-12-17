@@ -7,9 +7,13 @@ import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
 import DecryptTermsModal from './components/DecryptTermsModal';
-import RollupStatusPanel from './components/RollupStatusPanel';
+import {
+  ExperimentalFeatureErrorNotice,
+  ExperimentalFeatureGate,
+} from './components/ExperimentalFeature';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { experimentalFeatures, retireMeshServiceWorker } from './lib/experimentalFeatures';
 import { useCommitments } from './hooks/useCommitments';
-import { useSyncCache } from './hooks/useSyncCache';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
 import { useWallet } from './context/WalletContext';
@@ -24,8 +28,9 @@ import {
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
-import { MeshNetworkMonitor } from './components/MeshNetworkMonitor';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import { DisputeRefundJourneyPanel } from './features/pacts';
+import { fetchArbitrator } from './lib/soroban';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -194,16 +199,53 @@ function InlineWalletError() {
 const CreateCommitmentWizard = lazy(() => import('wizard/CreateCommitmentWizard'));
 const ReputationDashboard = lazy(() => import('dashboard/ReputationDashboard'));
 
+// Experimental entrypoints (Issue #401): mesh, optimistic rollup, and the CRDT
+// sync bridge are disabled by default (see lib/experimentalFeatures.ts) and
+// must not be part of the payment shell's startup graph. They are therefore
+// only ever reached through these lazy imports, and only rendered when their
+// explicit opt-in flag is on — a disabled feature loads no module, starts no
+// worker/service worker/interval, and shows an explicit disabled notice at
+// its entrypoint instead.
+const MeshNetworkMonitor = lazy(() =>
+  import('./components/MeshNetworkMonitor').then((m) => ({ default: m.MeshNetworkMonitor })),
+);
+const RollupStatusPanel = lazy(() => import('./components/RollupStatusPanel'));
+const ExperimentalSyncCache = lazy(() => import('./components/ExperimentalSyncCache'));
+
 function RemoteFallback({ label }: { label: string }) {
   return <div className="inline-alert info">Loading {label}…</div>;
 }
 
 export default function App() {
   const wallet = useWallet();
-  // WebRTC peer sync needs a wallet that can sign an arbitrary message to attest its
-  // session key (SEP-53 `signMessage`) — today that's Freighter only, same gating the
-  // encryption flow already uses.
-  useSyncCache(wallet.provider === 'freighter' ? wallet.address : null);
+  // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
+  // enabled, via a lazy chunk, so production-default builds never load the
+  // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
+  // WebRTC peer sync still needs a wallet that can sign an arbitrary message
+  // to attest its session key (SEP-53 `signMessage`) — today that's Freighter
+  // only, same gating the encryption flow already uses; wallet-disconnected
+  // (address null) keeps the offline cache bridge without peer sync.
+  // The bridge sits behind its own error boundary: Suspense alone does not
+  // catch a rejected lazy chunk, and without a local boundary that failure
+  // would reach the app-level boundary and replace/unmount the whole shell
+  // (landing, docs, payments) — the opposite of the isolation this flag is
+  // meant to provide. A rejected lazy import is cached, so the contained
+  // notice offers a page reload rather than an in-place retry.
+  const syncCacheBridge = experimentalFeatures.crdtBridge ? (
+    <ErrorBoundary
+      fallback={({ error }) => (
+        <ExperimentalFeatureErrorNotice
+          feature="crdtBridge"
+          loadingLabel="CRDT sync bridge"
+          error={error}
+        />
+      )}
+    >
+      <Suspense fallback={null}>
+        <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
+      </Suspense>
+    </ErrorBoundary>
+  ) : null;
 
   const [activePage, setActivePage] = useState('landing');
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
@@ -220,9 +262,11 @@ export default function App() {
   const [lookupLoading, setLookupLoading] = useState(false);
 
   const handleLookup = async () => {
-    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value;
-    const id = Number(raw);
-    if (!raw || !Number.isInteger(id) || id < 0) {
+    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value?.trim();
+    let id: string;
+    try {
+      id = formatOnChainId(raw ?? '');
+    } catch {
       setLookupError('Enter a valid commitment id.');
       setLookupResult(null);
       return;
@@ -303,26 +347,45 @@ export default function App() {
     };
   }, []);
 
+  // Mesh disabled (production default): the flag stops new registration,
+  // but a browser that registered the root-scope mesh worker under an
+  // earlier opted-in/pre-flag build stays controlled by it. Retire that
+  // registration on startup so the disabled build is actually isolated;
+  // already-controlled pages are replaced on their next navigation/reload.
+  useEffect(() => {
+    if (experimentalFeatures.mesh) return;
+    retireMeshServiceWorker().catch((err: unknown) => {
+      console.warn('[mesh] Failed to retire existing mesh service worker:', err);
+    });
+  }, []);
+
   if (activePage === 'landing') {
     return (
-      <LandingPage
-        onLaunchApp={() => setActivePage('dashboard')}
-        onOpenDocs={() => setActivePage('docs')}
-      />
+      <>
+        {syncCacheBridge}
+        <LandingPage
+          onLaunchApp={() => setActivePage('dashboard')}
+          onOpenDocs={() => setActivePage('docs')}
+        />
+      </>
     );
   }
 
   if (activePage === 'docs') {
     return (
-      <DocsPage
-        onBack={() => setActivePage('landing')}
-        onLaunchApp={() => setActivePage('dashboard')}
-      />
+      <>
+        {syncCacheBridge}
+        <DocsPage
+          onBack={() => setActivePage('landing')}
+          onLaunchApp={() => setActivePage('dashboard')}
+        />
+      </>
     );
   }
 
   return (
     <SentryErrorBoundary>
+      {syncCacheBridge}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
@@ -1036,7 +1099,9 @@ export default function App() {
                     { label: 'All', value: undefined as CommitmentStatus | undefined },
                     { label: 'Pending', value: 'Pending' as CommitmentStatus },
                     { label: 'Fulfilled', value: 'Fulfilled' as CommitmentStatus },
+                    { label: 'Late', value: 'Late' as CommitmentStatus },
                     { label: 'Breached', value: 'Breached' as CommitmentStatus },
+                    { label: 'Disputed', value: 'Disputed' as CommitmentStatus },
                   ].map((tab) => (
                     <button
                       key={tab.label}
@@ -1327,6 +1392,18 @@ export default function App() {
                     </div>
                   </div>
 
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="dispute-reason">
+                      Dispute Reason &amp; Evidence Reference
+                    </label>
+                    <textarea
+                      className="form-textarea"
+                      id="dispute-reason"
+                      rows={3}
+                      placeholder="Describe the disagreement or reference delivery evidence digest..."
+                    />
+                  </div>
+
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
@@ -1425,6 +1502,15 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              viewerAddress={wallet.address}
+              onRaiseDispute={async (commitmentId, reason) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect a Stellar wallet to raise a dispute.');
+                }
+                await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1552,7 +1638,18 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ marginTop: '14px' }}>
-                    <button className="btn btn-secondary btn-full" onClick={() => {}}>
+                    <button
+                      className="btn btn-secondary btn-full"
+                      onClick={async () => {
+                        try {
+                          const arb = await fetchArbitrator();
+                          const el = document.getElementById('resolve-arbitrator') as HTMLInputElement | null;
+                          if (el) el.value = arb;
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');
+                        }
+                      }}
+                    >
                       <svg
                         viewBox="0 0 16 16"
                         fill="none"
@@ -1570,6 +1667,17 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              commitmentStatus="Disputed"
+              viewerAddress={wallet.address}
+              resolverAddress={wallet.address ?? ''}
+              onResolveDispute={async (commitmentId, outcome) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect the designated resolver wallet to execute.');
+                }
+                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1588,7 +1696,15 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
-            <RollupStatusPanel demoMode />
+            {/* Experimental rollup (Issue #401): mounted only on this page and
+                only when explicitly enabled, so its engine interval never runs
+                during payment-shell startup. Disabled builds get an explicit
+                notice instead of the panel. */}
+            {activePage === 'reputation' && (
+              <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                <RollupStatusPanel demoMode />
+              </ExperimentalFeatureGate>
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1841,7 +1957,15 @@ export default function App() {
                PAGE: BFT Mesh Network
                ────────────────────────────────────────────── */}
           <section className={`page ${activePage === 'mesh' ? 'active' : ''}`} id="page-mesh">
-            <MeshNetworkMonitor />
+            {/* Experimental mesh (Issue #401): mounted only when this page is
+                open and the feature is explicitly enabled, so its WebRTC
+                transport and service worker never start during payment-shell
+                startup. Disabled builds get an explicit notice instead. */}
+            {activePage === 'mesh' && (
+              <ExperimentalFeatureGate feature="mesh" loadingLabel="BFT Mesh Network">
+                <MeshNetworkMonitor />
+              </ExperimentalFeatureGate>
+            )}
           </section>
         </main>
       </div>

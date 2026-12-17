@@ -99,6 +99,15 @@ export interface PactSnapshot {
 export type Remedy = 'refund' | 'dispute';
 
 /**
+ * Resolution action agreed for a pact whose buyer never reviews a delivered
+ * revision before the review window closes (PACT-041 / issue #411).
+ *
+ * Silence is never treated as acceptance: the action is always an explicit
+ * remedy the parties accepted, never a release of funds.
+ */
+export type EscalationResolutionAction = 'refund' | 'cancel' | 'dispute';
+
+/**
  * Accepted settlement policy (PACT-008). Resolved by id *and* version: a pact
  * pinned to version 3 must not silently run under version 4's grace window.
  */
@@ -114,6 +123,97 @@ export interface SettlementPolicy {
   readonly supportedAssets: readonly string[];
   /** Ordered list of remedies the parties accepted. */
   readonly remedies: readonly Remedy[];
+  /**
+   * Optional buyer review window in seconds (PACT-041). When omitted, the
+   * existing grace semantics apply: the review window equals
+   * `deadlineGraceSeconds`, so policies written before PACT-041 keep their
+   * behaviour unchanged.
+   */
+  readonly reviewWindowSeconds?: number;
+  /**
+   * Optional action agreed for buyer silence (PACT-041). When omitted, the
+   * first supported remedy in `remedies` is used, falling back to `'dispute'`.
+   */
+  readonly silenceResolutionAction?: EscalationResolutionAction;
+}
+
+/**
+ * Review window derived from canonical pact data (PACT-041).
+ *
+ * `reviewExpiresAt` is always computed from `PactSnapshot.dueAt` plus the
+ * accepted policy's review window; a client-supplied timestamp is never used.
+ */
+export interface ReviewWindow {
+  readonly pactId: string;
+  /** Canonical due time (unix seconds) the window is anchored to. */
+  readonly dueAt: number;
+  /** Effective review window length in seconds. */
+  readonly reviewWindowSeconds: number;
+  /** Unix seconds at which buyer silence becomes escalatable. */
+  readonly reviewExpiresAt: number;
+}
+
+/**
+ * Result of evaluating buyer silence for a pact (PACT-041).
+ *
+ * `deliveryProven` is always `false`: silence is never proof of successful
+ * delivery, and no consumer may read this assessment as an approval.
+ */
+export interface BuyerSilenceAssessment {
+  readonly pactId: string;
+  readonly reviewWindow: ReviewWindow;
+  /** Seconds past `reviewExpiresAt`; `0` while the window is still open. */
+  readonly overdueSeconds: number;
+  /** True once the review window has closed without buyer action. */
+  readonly expired: boolean;
+  /** Agreed resolution action for the silence. */
+  readonly resolutionAction: EscalationResolutionAction;
+  /** Explicit marker: silence never proves delivery. */
+  readonly deliveryProven: false;
+}
+
+/** Alias kept for callers that refer to the expiry itself. */
+export type ReviewExpiry = ReviewWindow;
+
+/**
+ * Failure kinds surfaced when an issuer or destination rejects a transfer
+ * (PACT-042 / issue #412).
+ */
+export type TokenFailureKind =
+  | 'trustline_missing'
+  | 'not_authorized'
+  | 'transfer_failed'
+  | 'issuer_rejected'
+  | 'destination_invalid';
+
+/**
+ * Report of a token restriction or failed recipient (PACT-042).
+ *
+ * `fundsPreserved` and `revalidationRequired` are always `true`: a failed
+ * transfer must never move funds, and a retry must revalidate the destination
+ * and authorization state before submitting again.
+ */
+export interface TokenRestrictionReport {
+  readonly kind: TokenFailureKind;
+  /** Canonical asset key produced by {@link assetKey}. */
+  readonly assetKey: string;
+  /** Destination address that failed, or `null` when unknown. */
+  readonly destination: string | null;
+  /** Human-readable, non-sensitive diagnostic. */
+  readonly detail: string;
+  /** Funds were not moved by the failed attempt. */
+  readonly fundsPreserved: true;
+  /** A retry must revalidate before resubmission. */
+  readonly revalidationRequired: true;
+}
+
+/** Outcome of revalidating a destination before retrying a failed transfer. */
+export interface RevalidationResult {
+  readonly ok: boolean;
+  /** Present when `ok` is false. */
+  readonly failure?: TokenRestrictionReport;
+  /** Unix seconds at which revalidation was performed. */
+  readonly checkedAt: number;
 }
 
 /** One immutable delivery revision recorded under seller authorization. */

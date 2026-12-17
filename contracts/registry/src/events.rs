@@ -199,3 +199,11 @@ pub fn fee_oracle_updated(env: &Env, recommended_fee: i128, ledger: u32) {
     env.events()
         .publish((symbol_short!("fee_upd"), ledger), recommended_fee);
 }
+
+/// Publishes an event when an external escrow binding is verified against a commitment.
+pub fn escrow_binding_verified(env: &Env, pact_id: u64, escrow: &Address, terms_hash: &BytesN<32>) {
+    env.events().publish(
+        (symbol_short!("esc_bind"), pact_id, escrow.clone()),
+        terms_hash.clone(),
+    );
+}

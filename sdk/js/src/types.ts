@@ -1,3 +1,7 @@
+import type { BaseUnits, OnChainId } from '@pactum/domain';
+
+export type { BaseUnits, OnChainId };
+
 /**
  * Mirrors the on-chain CommitmentStatus enum defined in contracts/registry/src/commitments.rs.
  * Values match the Soroban u32 discriminant ordering.
@@ -151,4 +155,128 @@ export interface ResolveDisputeParams {
   id: bigint;
   /** Final outcome (Fulfilled, Late, or Breached). */
   finalOutcome: CommitmentStatus;
+}
+
+/**
+ * Resolution action agreed for a commitment whose review window has expired without a
+ * buyer response. Silence is never treated as proof of successful delivery: the action
+ * must be one of the explicitly agreed non-fulfilment resolutions.
+ */
+export type EscalationResolutionAction = 'refund' | 'dispute' | 'extend' | 'cancel';
+
+/**
+ * Review-expiry state for a commitment awaiting buyer review.
+ * `expired` is true once `now >= reviewExpiresAt`; callers must not infer delivery
+ * success from an expired review window.
+ */
+export interface ReviewExpiry {
+  /** Unix timestamp (seconds) when the buyer review window closes. */
+  reviewExpiresAt: bigint;
+  /** Whether the review window has already elapsed at evaluation time. */
+  expired: boolean;
+  /** Seconds remaining until expiry (0 when expired). */
+  remainingSeconds: bigint;
+  /** Agreed resolution action to apply if the buyer stays silent. */
+  resolutionAction: EscalationResolutionAction;
+}
+
+/** Parameters for getReviewExpiry. */
+export interface ReviewExpiryParams {
+  /** ID of the commitment to inspect. */
+  id: bigint;
+  /** Optional evaluation timestamp (seconds); defaults to current time. */
+  now?: bigint;
+}
+
+/** Result of escalating a commitment after buyer silence. */
+export interface EscalationResult {
+  /** Commitment the escalation applies to. */
+  id: bigint;
+  /** Resolution action that was applied. */
+  action: EscalationResolutionAction;
+  /** Whether the escalation was applied (false when not yet expired or already resolved). */
+  applied: boolean;
+  /** Transaction hash when an on-chain escalation was submitted, otherwise null. */
+  txHash: string | null;
+  /** Human-readable diagnostic when `applied` is false. */
+  reason?: string;
+}
+
+/** Parameters for escalateBuyerSilence. */
+export interface EscalateBuyerSilenceParams {
+  /** Address of the party triggering the escalation. */
+  caller: string;
+  /** Secret key of the caller used to sign the transaction. */
+  callerSecret: string;
+  /** ID of the commitment whose review window has expired. */
+  id: bigint;
+  /** Optional evaluation timestamp (seconds); defaults to current time. */
+  now?: bigint;
+}
+
+/**
+ * Categories of token restriction / recipient failure surfaced from simulation or
+ * settlement. These are diagnostic only and never authorize a retry on their own.
+ */
+export type TokenRestrictionCode =
+  | 'trustline_missing'
+  | 'issuer_unauthorized'
+  | 'asset_not_authorized'
+  | 'recipient_rejected'
+  | 'recipient_frozen'
+  | 'transfer_failed'
+  | 'unsupported_asset'
+  | 'unsupported_network'
+  | 'unknown';
+
+/** Structured diagnostic for a token restriction or failed recipient. */
+export interface TokenRestrictionDiagnostic {
+  /** Machine-readable failure category. */
+  code: TokenRestrictionCode;
+  /** Whether funds were preserved (no value left the payer). */
+  fundsPreserved: boolean;
+  /** Whether a revalidation is required before any retry is attempted. */
+  revalidationRequired: boolean;
+  /** Optional asset identifier (code:issuer) involved in the failure. */
+  asset?: string;
+  /** Optional recipient address involved in the failure. */
+  recipient?: string;
+  /** Optional transaction hash of the failed submission, if one was submitted. */
+  txHash?: string;
+  /** Safe, non-sensitive human-readable message. */
+  message: string;
+}
+
+/** Parameters for diagnoseTokenRestriction. */
+export interface TokenRestrictionParams {
+  /** ID of the commitment to diagnose. */
+  id: bigint;
+  /** Optional asset identifier to check (code:issuer). */
+  asset?: string;
+  /** Optional recipient address to check. */
+  recipient?: string;
+}
+
+/** Parameters for revalidateSettlement. */
+export interface RevalidationParams {
+  /** ID of the commitment to revalidate. */
+  id: bigint;
+  /** Optional asset identifier to revalidate (code:issuer). */
+  asset?: string;
+  /** Optional recipient address to revalidate. */
+  recipient?: string;
+}
+
+/** Result of revalidating a previously failed settlement before retry. */
+export interface RevalidationResult {
+  /** Commitment that was revalidated. */
+  id: bigint;
+  /** Whether the settlement is now safe to retry. */
+  valid: boolean;
+  /** Diagnostic describing the current restriction state, if any. */
+  diagnostic: TokenRestrictionDiagnostic | null;
+  /** Whether funds remain preserved (no value moved). */
+  fundsPreserved: boolean;
+  /** Unix timestamp (seconds) when revalidation was performed. */
+  checkedAt: bigint;
 }
