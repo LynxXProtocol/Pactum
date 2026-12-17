@@ -17,6 +17,11 @@ import type { PactSnapshot, PolicyReader, PactReader, SettlementPolicy } from '.
 /** Deployed testnet registry used by the JS SDK (`DEFAULT_CONTRACT_ID`). */
 export const TESTNET_REGISTRY_CONTRACT = 'CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E';
 
+/** Pinned public Stellar testnet ledger snapshot (https://soroban-testnet.stellar.org). */
+export const TESTNET_PINNED_LEDGER = 6_292_302;
+export const TESTNET_PINNED_LEDGER_CLOSE_TIME = 1_797_485_164;
+export const TESTNET_USDC_ISSUER = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+
 /** Fixture escrow address (PACT-031 binds the real one). */
 export const FIXTURE_ESCROW = 'CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT';
 
