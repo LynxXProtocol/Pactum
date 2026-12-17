@@ -19,8 +19,12 @@ impl VaultSnapshot {
     /// Sum of recorded stakes across live attestors.
     pub fn total_recorded(&self) -> Option<i128> {
         let mut sum: i128 = 0;
-        for i in 0..self.len.min(MAX_MODELLED_ATTESTORS) {
-            sum = sum.checked_add(self.recorded[i])?;
+        for recorded in self
+            .recorded
+            .iter()
+            .take(self.len.min(MAX_MODELLED_ATTESTORS))
+        {
+            sum = sum.checked_add(*recorded)?;
         }
         Some(sum)
     }

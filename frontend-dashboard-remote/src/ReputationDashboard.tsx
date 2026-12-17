@@ -921,7 +921,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 border: '1px solid #e2e8f0',
               }}
             >
-              {['All', 'Fulfilled', 'Late', 'Breached', 'Pending'].map((tab) => (
+              {['All', 'Fulfilled', 'Late', 'Breached', 'Disputed', 'Pending'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => {
@@ -1297,6 +1297,25 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                             }}
                           >
                             Pending
+                          </span>
+                        )}
+                        {c.status === 'Disputed' && (
+                          <span
+                            style={{
+                              padding: '4px 12px',
+                              borderRadius: '100px',
+                              fontSize: '12px',
+                              fontWeight: '800',
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              border: '1px solid #fde68a',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <AlertTriangle size={14} color="#d97706" />
+                            Disputed (Escrow Frozen)
                           </span>
                         )}
                       </div>

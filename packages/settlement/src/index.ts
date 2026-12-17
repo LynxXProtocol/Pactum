@@ -46,6 +46,10 @@ export {
 
 export {
   assertFundedAndOpen,
+  assertFundsPreserved,
+  assertRevalidated,
+  assertReviewExpired,
+  assertReviewExpiryValid,
   assertSupportedAsset,
   assertSupportedNetwork,
   resolveAcceptedPolicy,
@@ -67,6 +71,37 @@ export {
 } from './escalation.js';
 
 export {
+  BuyerSilenceEscalation,
+  resolveResolutionAction,
+  type BuyerSilenceAssessment,
+  type BuyerSilenceEvent,
+  type EscalationResolutionAction,
+  type ResolveSilenceInput,
+  type ResolveSilenceResult,
+} from './escalation.js';
+
+export {
+  classifyTokenRestriction,
+  type TokenRestrictionKind,
+  type TokenRestrictionReport,
+  type TokenPreconditionRevalidation,
+  type RevalidateTokenPreconditionsInput,
+} from './execution.js';
+
+export {
+  TokenRestrictionGuard,
+  type RecordTokenFailureInput,
+  type RecordTokenFailureResult,
+  type RevalidateTokenInput,
+  type TokenFailureRecord,
+  type TokenFailureSource,
+  type TokenRestrictionGuardDeps,
+  type TokenRestrictionState,
+  type TokenRevalidation,
+  type TokenRevalidationOutcome,
+} from './tokenRestrictions.js';
+
+export {
   DeliveryLedger,
   type ApproveDeliveryInput,
   type DeliveryApprovalResult,
@@ -74,3 +109,48 @@ export {
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
+
+export {
+  ExactAmountFunding,
+  type AcceptedTerms,
+  type AcceptedTermsReader,
+  type FundingEscrow,
+  type FundingReceipt,
+  type FundingReceiptStore,
+  type FundPactInput,
+  type FundPactResult,
+} from './funding.js';
+
+export {
+  computePreparedSettlementEnvelopeDigest,
+  EXECUTION_NETWORK_PASSPHRASES,
+  IdempotentSettlementExecutor,
+  InMemorySettlementExecutionStore,
+  type CanonicalTransactionInspection,
+  type CanonicalTransferEvent,
+  type CanonicalTxStatus,
+  type ConfirmedTransferProof,
+  type EscrowSnapshot,
+  type ExecuteSettlementInput,
+  type ExecutionDeliveryReader,
+  type ExecutionEvent,
+  type ExecutionPaymentStatus,
+  type ExecutionRecord,
+  type FeeAccountingRecord,
+  type PreparedSettlementTx,
+  type ReconcileSettlementInput,
+  type SettlementAuthorization,
+  type SettlementAuthorizationReader,
+  type SettlementChainAdapter,
+  type SettlementEnvelopeVerifier,
+  type SettlementExecutionReceipt,
+  type SettlementExecutionResult,
+  type SettlementExecutionStore,
+  type SettlementExecutorConfig,
+  type SettlementExecutorDeps,
+  type SettlementSubmissionResult,
+  type SettlementTxSigner,
+  type SignedSettlementTx,
+  type TransactionAttempt,
+  type TransactionAttemptStatus,
+} from './execution.js';
