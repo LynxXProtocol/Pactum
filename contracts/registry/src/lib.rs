@@ -329,6 +329,10 @@ impl RegistryContract {
         upgrade::upgrade_admin(&env)
     }
 
+    pub fn is_upgrade_immutable(env: Env) -> bool {
+        upgrade::is_immutable(&env)
+    }
+
     /// Installs the initial upgrade admin — in production, the Timelock contract.
     ///
     /// # Authorization

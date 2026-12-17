@@ -1,3 +1,7 @@
+import type { BaseUnits, OnChainId } from '@pactum/domain';
+
+export type { BaseUnits, OnChainId };
+
 /**
  * Mirrors the on-chain CommitmentStatus enum defined in contracts/registry/src/commitments.rs.
  * Values match the Soroban u32 discriminant ordering.
