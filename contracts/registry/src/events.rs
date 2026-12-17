@@ -1,3 +1,12 @@
+//! Registry event emitters.
+//!
+//! PACT-009 compatibility contract: the short symbolic topics below are the
+//! stable on-chain layout consumed by existing indexers and must not be renamed
+//! or removed without a new contract version. Off-chain consumers wrap each
+//! event in the versioned envelope defined in `packages/domain/src/events.ts`;
+//! additive payload fields are compatible, while unknown topics fail closed.
+//! See `docs/api-event-compatibility.md` for the full mapping.
+
 use crate::commitments::CommitmentStatus;
 use crate::reputation::ReputationV2;
 use soroban_sdk::{symbol_short, Address, BytesN, Env};
@@ -189,4 +198,12 @@ pub fn forced_inclusion(
 pub fn fee_oracle_updated(env: &Env, recommended_fee: i128, ledger: u32) {
     env.events()
         .publish((symbol_short!("fee_upd"), ledger), recommended_fee);
+}
+
+/// Publishes an event when an external escrow binding is verified against a commitment.
+pub fn escrow_binding_verified(env: &Env, pact_id: u64, escrow: &Address, terms_hash: &BytesN<32>) {
+    env.events().publish(
+        (symbol_short!("esc_bind"), pact_id, escrow.clone()),
+        terms_hash.clone(),
+    );
 }

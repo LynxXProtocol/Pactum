@@ -189,6 +189,9 @@ export type TokenFailureKind =
   | 'issuer_rejected'
   | 'destination_invalid';
 
+/** Alias used by the token-restriction guard for the failure classification. */
+export type TokenFailureClass = TokenFailureKind;
+
 /**
  * Report of a token restriction or failed recipient (PACT-042).
  *

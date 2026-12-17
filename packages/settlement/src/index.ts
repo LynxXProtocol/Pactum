@@ -89,6 +89,19 @@ export {
 } from './execution.js';
 
 export {
+  TokenRestrictionGuard,
+  type RecordTokenFailureInput,
+  type RecordTokenFailureResult,
+  type RevalidateTokenInput,
+  type TokenFailureRecord,
+  type TokenFailureSource,
+  type TokenRestrictionGuardDeps,
+  type TokenRestrictionState,
+  type TokenRevalidation,
+  type TokenRevalidationOutcome,
+} from './tokenRestrictions.js';
+
+export {
   DeliveryLedger,
   type ApproveDeliveryInput,
   type DeliveryApprovalResult,

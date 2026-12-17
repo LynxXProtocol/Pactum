@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Contract,
   TransactionBuilder,
   BASE_FEE,
@@ -9,6 +10,7 @@ import {
   rpc,
   scValToNative,
 } from '@stellar/stellar-sdk';
+import { SponsorshipBudget } from '../sponsorship/sponsorshipBudget';
 
 export enum CommitmentStatus {
   Pending = 0,
@@ -23,6 +25,10 @@ export interface SorobanClientConfig {
   contractId: string;
   networkPassphrase: string;
   privateKey: string;
+  /** Optional pilot sponsorship budget guard (PACT-386). */
+  sponsorshipBudget?: SponsorshipBudget;
+  /** Estimated stroops reserved per sponsored tx for cap checks (default 250000). */
+  estimatedFeeStroopsPerTx?: number;
 }
 
 /**
@@ -157,17 +163,38 @@ export function deriveBuyerSilenceReview(
  */
 export type TrustScoreResult = number | null;
 
+export interface ResolverAllocationInput {
+  commitmentId: number;
+  resolverAddress: string;
+  sellerRecipient: string;
+  buyerRecipient: string;
+  expectedSeller: string;
+  expectedBuyer: string;
+  sellerAmount: bigint;
+  buyerAmount: bigint;
+  fixedFee: bigint;
+  expectedFixedFee: bigint;
+  totalEscrowAmount: bigint;
+  feeRecipient?: string | null;
+  expectedFeeRecipient?: string | null;
+  finalOutcome: CommitmentStatus;
+}
+
 export class SorobanClient {
   private rpc: rpc.Server;
   private contract: Contract;
   private networkPassphrase: string;
   private keypair: Keypair;
+  private sponsorshipBudget?: SponsorshipBudget;
+  private estimatedFeeStroopsPerTx: number;
 
   constructor(config: SorobanClientConfig) {
     this.rpc = new rpc.Server(config.rpcUrl, { allowHttp: true });
     this.contract = new Contract(config.contractId);
     this.networkPassphrase = config.networkPassphrase;
     this.keypair = Keypair.fromSecret(config.privateKey);
+    this.sponsorshipBudget = config.sponsorshipBudget;
+    this.estimatedFeeStroopsPerTx = config.estimatedFeeStroopsPerTx ?? 250000;
   }
 
   /**
@@ -177,6 +204,8 @@ export class SorobanClient {
    * @returns Transaction hash
    */
   async attestCommitment(commitmentId: number, outcome: CommitmentStatus): Promise<string> {
+    // PACT-386: enforce pilot sponsorship cap before paying fees from the service key.
+    this.sponsorshipBudget?.reserve(this.estimatedFeeStroopsPerTx);
     try {
       // Build the transaction
       const account = await this.rpc.getAccount(this.keypair.publicKey());
@@ -378,6 +407,8 @@ export class SorobanClient {
    * @returns The transaction hash of the submitted invoke transaction.
    */
   async restoreReputation(address: string): Promise<string> {
+    // PACT-386: TTL/restore bumps are sponsored service-key transactions.
+    this.sponsorshipBudget?.reserve(this.estimatedFeeStroopsPerTx);
     try {
       let account = await this.rpc.getAccount(this.keypair.publicKey());
 
