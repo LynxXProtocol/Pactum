@@ -23,3 +23,5 @@ export {
   InMemoryPaidHistoryProjectionStore,
   InMemoryPaidPactRecordRepository,
 } from './memory';
+export * from './projector';
+export * from './corrections';

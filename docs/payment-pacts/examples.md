@@ -1,203 +1,473 @@
-# Payment Pacts client examples
+# Payment Pacts API Examples (Generated)
 
-**Policy version:** `payment-pacts.api.v1`
+> Generated from the versioned OpenAPI `1.0.0` contract and verified against `@pactum/settlement`.
 
-These examples are side by side so a contributor or integrator can see what existing
-clients use and what the new Payment Pacts contract expects. All addresses and IDs
-are synthetic fixtures; no secret keys or private agreement data appear.
+## Quick Reference
 
-## 1. Old SDK client (`@pactum/sdk`)
+- **Authentication:** `X-Actor-Address` (Stellar public key (G[A-Z2-7]{55})) — Identifies the acting Buyer or Seller at the service boundary.
+- **Idempotency:** `Idempotency-Key` (or `idempotencyKey` in JSON body) — Scoped per pactId; replays return 200 duplicate=true, mismatched payloads return 409 IDEMPOTENCY_KEY_REUSED.
+- **Correlation IDs:** `X-Correlation-Id` — Propagated across HTTP responses, structured logs, background jobs, and transaction attempts.
 
-The existing SDK remains supported and unchanged in `v1`. It talks to the on-chain
-registry and returns the legacy `Commitment` and `Reputation` shapes.
+## 1. Seller: Submit Delivery Revision (201 Created)
 
-```ts
-import { PactumClient, CommitmentStatus } from '@pactum/sdk';
+- **Role:** `seller`
+- **Outcome:** HTTP `201`
 
-const client = new PactumClient({ network: 'testnet' });
+Seller submits revision 1 with an `Idempotency-Key` and optional `declaredContentDigest` verified by the backend.
 
-// Write path (on-chain registry)
-const id = await client.createCommitment({
-  issuer: buyerAddress,
-  issuerSecret: buyerSecret,
-  counterparty: sellerAddress,
-  termsHash: termsDigest,
-  dueAt: 1797446400n,
-});
+### Request
 
-// Legacy reads: frozen in v1
-const commitment = await client.getCommitment(id);       // status: 0..4
-const reputation = await client.getReputation(buyerAddress); // legacy counters
-const overdue = await client.isOverdue(id);
-const arbitrators = await client.getArbitrators();
-
-// Event listeners keep their existing event types and payloads
-const unsubscribe = client.on('attested', (event) => {
-  console.log(event.commitmentId, event.outcome);
-});
-unsubscribe();
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "X-Actor-Address: GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665" \
+  -H "Idempotency-Key: delivery-rev1-attempt-1" \
+  -H "X-Correlation-Id: corr-example-seller-submit-001" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":1,"content":"milestone-1-deliverable-summary-v1","evidence":"sha256-build-manifest-v1","declaredContentDigest":"6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"}'
 ```
 
-Legacy status values returned by the SDK and by `GET /commitments/:id`:
+### Response
 
-```ts
-CommitmentStatus.Pending;    // 0 -> "Pending"
-CommitmentStatus.Fulfilled;  // 1 -> "Fulfilled"
-CommitmentStatus.Late;       // 2 -> "Late"
-CommitmentStatus.Breached;   // 3 -> "Breached"
-CommitmentStatus.Disputed;   // 4 -> "Disputed"
-```
+`HTTP/1.1 201` · `X-Correlation-Id: corr-example-seller-submit-001`
 
-The SDK and its legacy counters are **not** paid-history completion. A legacy
-`Fulfilled` is not a verified `paid` receipt under `pact-005.v1`.
-
-## 2. New client contract (versioned Payment Pact DTO)
-
-New clients consume the versioned shape frozen in
-[`fixtures/api-examples.json`](fixtures/api-examples.json) and frozen by PACT-009 /
-PACT-015. In this tree the shape is an agreed fixture contract rather than a live
-HTTP route.
-
-```ts
-import { readFileSync } from 'node:fs';
-
-type PaymentPactV1 = {
-  apiVersion: 'v1';
-  policyVersion: 'pact-005.v1';
-  pactId: string;
-  network: string;
-  asset: { code: string; issuer: string | null };
-  amount: string;          // decimal string, never JavaScript number
-  buyer: string;
-  seller: string;
-  termsDigest: string;
-  dueAt: string;           // unix seconds as decimal string
-  fundingState: string;    // payment vocabulary (independent of work status)
-  paymentStatus: string;
-  lifecycle: 'active' | 'frozen' | 'closed';
-  workStatus: 'no_delivery' | 'awaiting_approval' | 'approved' | 'approval_stale';
-  deliveryRevision: string;
-  acceptedPolicy: { policyId: string; version: number };
-  legacy: boolean;
-};
-
-const example = JSON.parse(
-  readFileSync('docs/payment-pacts/fixtures/api-examples.json', 'utf8'),
-).versionedPaymentPactResponse as PaymentPactV1;
-
-if (example.apiVersion !== 'v1') throw new Error('Unsupported API version');
-if (example.policyVersion !== 'pact-005.v1') throw new Error('Unsupported policy version');
-
-// Keep money and IDs as strings at the boundary.
-const amountMinor = BigInt(example.amount);
-const revision = BigInt(example.deliveryRevision);
-
-// Payment state, work state and legacy reputation stay separate.
-const canSettle = example.workStatus === 'approved';
-```
-
-### Side-by-side summary
-
-| Concern | Old SDK / legacy route | New Payment Pacts contract |
-| --- | --- | --- |
-| Version marker | None on legacy responses; package version only | `apiVersion: "v1"`, `policyVersion: "pact-005.v1"` |
-| Money / IDs | `dueAt` bigint in SDK; number in `/commitments` | Decimal strings at the new boundary |
-| Status | `CommitmentStatus` 0–4 / `Pending`…`Disputed` | Separate `fundingState`/`paymentStatus`, `workStatus`, `lifecycle` |
-| Completion history | Legacy counters (`fulfilledCount`, `lateCount`, `breachedCount`) | `pact-005.v1` paid-history summary; legacy attestations stay in `legacy` category |
-| Delivery | Off-chain claim in terms only | `@pactum/settlement` immutable revisions and buyer approval gate |
-| Deprecation | No notice before this policy | 180-day notice, headers and CHANGELOG entry |
-
-## 3. New domain client (`@pactum/settlement`)
-
-When a backend route or worker drives delivery and escalation, it uses the existing
-settlement domain contract directly:
-
-```ts
-import {
-  DeadlineEscalation,
-  DeliveryLedger,
-  FixedClock,
-  SettlementError,
-  isSettlementError,
-} from '@pactum/settlement';
-
-const ledger = new DeliveryLedger({ pacts, policies, clock });
-const escalation = new DeadlineEscalation({ pacts, policies, delivery: ledger, clock });
-
-try {
-  const { revision } = ledger.submitDelivery({
-    pactId: 'pact-fixture-0001',
-    actor: sellerAddress,
-    expectedRevision: 1,
-    content: 'pactum-delivery-fixture-v1',
-    evidence: 'pactum-delivery-evidence-v1',
-    idempotencyKey: 'delivery-attempt-1',
-  });
-
-  ledger.approveDelivery({
-    pactId: revision.pactId,
-    actor: buyerAddress,
-    revision: revision.revision,
-    contentDigest: revision.contentDigest,
-  });
-
-  ledger.assertSettlementApproved(revision.pactId);
-} catch (error) {
-  if (isSettlementError(error)) {
-    // Maps to HTTP status per docs/payment-pacts/status-mapping.md
-    const body = error.toJSON();
-    console.error(body.code, body.status, body.details);
+```json
+{
+  "correlationId": "corr-example-seller-submit-001",
+  "duplicate": false,
+  "revision": {
+    "pactId": "pact-fixture-0001",
+    "revision": 1,
+    "seller": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+    "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+    "evidenceDigest": "901d60c88f465444ed0fe25e938347be206d97b6b57b5795c8a237672d8ca3cd",
+    "submittedAt": 1700000000,
+    "previousRevision": null,
+    "previousContentDigest": null,
+    "idempotencyKey": "delivery-rev1-attempt-1"
   }
 }
 ```
 
-## 4. Error, empty and recovery examples
+## 2. Seller: Idempotent Delivery Retry (200 OK)
 
-### Conflict recovery
+- **Role:** `seller`
+- **Outcome:** HTTP `200`
 
-When `submitDelivery` returns `REVISION_CONFLICT`, the server includes the current
-and next revision. Reload, then retry at `nextRevision`:
+Replaying the same `Idempotency-Key` and payload returns the original revision with `duplicate: true`.
 
-```ts
-try {
-  ledger.submitDelivery({ ...input, expectedRevision: 1 });
-} catch (error) {
-  if (isSettlementError(error) && error.code === 'REVISION_CONFLICT') {
-    const next = Number(error.details.nextRevision);
-    ledger.submitDelivery({ ...input, expectedRevision: next, idempotencyKey: 'retry-key' });
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "X-Actor-Address: GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665" \
+  -H "Idempotency-Key: delivery-rev1-attempt-1" \
+  -H "X-Correlation-Id: corr-example-seller-retry-002" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":1,"content":"milestone-1-deliverable-summary-v1","evidence":"sha256-build-manifest-v1","declaredContentDigest":"6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"}'
+```
+
+### Response
+
+`HTTP/1.1 200` · `X-Correlation-Id: corr-example-seller-retry-002`
+
+```json
+{
+  "correlationId": "corr-example-seller-retry-002",
+  "duplicate": true,
+  "revision": {
+    "pactId": "pact-fixture-0001",
+    "revision": 1,
+    "seller": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665",
+    "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+    "evidenceDigest": "901d60c88f465444ed0fe25e938347be206d97b6b57b5795c8a237672d8ca3cd",
+    "submittedAt": 1700000000,
+    "previousRevision": null,
+    "previousContentDigest": null,
+    "idempotencyKey": "delivery-rev1-attempt-1"
   }
 }
 ```
 
-`details` never contains artifact bytes, evidence content or wallet material.
+## 3. Seller: Idempotency Key Reuse Conflict (409 Conflict)
 
-### Idempotent replay
+- **Role:** `seller`
+- **Outcome:** HTTP `409`
 
-Repeating the same `idempotencyKey` and payload returns `duplicate: true` with the
-original revision and appends nothing. Reusing a key for different bytes is
-`409 IDEMPOTENCY_KEY_REUSED`.
+Reusing an existing `Idempotency-Key` with different payload bytes fails closed with `IDEMPOTENCY_KEY_REUSED`.
 
-### Empty history
+### Request
 
-`GET /reputation/:address` returns `404` when no snapshot exists; the paid-history
-summary returns `200`-style zeros with `eligible: false` and both insufficiency
-reason codes. Empty is not a breach and is not a paid completion.
-
-### Archived trust score
-
-`GET /reputation/:address/trust-score` returns `503` with `archived: true` and a
-`restore_hint` when the entry needs restoration. Retry after the TTL monitor runs or
-follow the restore hint; do not treat the `503` as score 0.
-
-### Deprecated alias
-
-A client calling a deprecated alias must read the response headers:
-
-```http
-Deprecation: true
-Sunset: Tue, 15 Jun 2027 00:00:00 GMT
-Link: <https://github.com/LynxXProtocol/Pactum/blob/main/docs/payment-pacts/compatibility-policy.md>; rel="deprecation"
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "X-Actor-Address: GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665" \
+  -H "Idempotency-Key: delivery-rev1-attempt-1" \
+  -H "X-Correlation-Id: corr-example-idempotency-conflict-003" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":1,"content":"different-artifact-bytes","evidence":"sha256-build-manifest-v1"}'
 ```
 
-Switch to the replacement before `Sunset`; the old surface stays supported until
-that date. See [`compatibility-policy.md`](compatibility-policy.md) section 4.
+### Response
+
+`HTTP/1.1 409` · `X-Correlation-Id: corr-example-idempotency-conflict-003`
+
+```json
+{
+  "error": {
+    "code": "IDEMPOTENCY_KEY_REUSED",
+    "message": "This idempotency key was already used with a different request payload.",
+    "status": 409,
+    "correlationId": "corr-example-idempotency-conflict-003",
+    "details": {
+      "pactId": "pact-fixture-0001",
+      "idempotencyKey": "delivery-rev1-attempt-1",
+      "revision": 1
+    }
+  }
+}
+```
+
+## 4. Seller: Optimistic Concurrency Conflict (409 Conflict)
+
+- **Role:** `seller`
+- **Outcome:** HTTP `409`
+
+Submitting with a stale `expectedRevision` returns `REVISION_CONFLICT` with `currentRevision` and `nextRevision`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "X-Actor-Address: GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665" \
+  -H "Idempotency-Key: delivery-rev2-stale-attempt" \
+  -H "X-Correlation-Id: corr-example-revision-conflict-004" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":1,"content":"milestone-1-deliverable-summary-v2","evidence":"sha256-build-manifest-v1"}'
+```
+
+### Response
+
+`HTTP/1.1 409` · `X-Correlation-Id: corr-example-revision-conflict-004`
+
+```json
+{
+  "error": {
+    "code": "REVISION_CONFLICT",
+    "message": "The expected revision does not match the current pact revision. Reload and retry.",
+    "status": 409,
+    "correlationId": "corr-example-revision-conflict-004",
+    "details": {
+      "pactId": "pact-fixture-0001",
+      "expectedRevision": 1,
+      "currentRevision": 1,
+      "nextRevision": 2
+    }
+  }
+}
+```
+
+## 5. Unauthenticated Caller: Missing Actor Header (401 Unauthorized)
+
+- **Role:** `unauthenticated`
+- **Outcome:** HTTP `401`
+
+Requests without `X-Actor-Address` fail closed at the service boundary with `UNAUTHORIZED`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "Idempotency-Key: delivery-unauth-attempt" \
+  -H "X-Correlation-Id: corr-example-unauth-005" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":2,"content":"milestone-1-deliverable-summary-v2","evidence":"sha256-build-manifest-v1"}'
+```
+
+### Response
+
+`HTTP/1.1 401` · `X-Correlation-Id: corr-example-unauth-005`
+
+```json
+{
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "Missing X-Actor-Address authentication header.",
+    "status": 401,
+    "correlationId": "corr-example-unauth-005"
+  }
+}
+```
+
+## 6. Buyer: Role Authorization Failure on Delivery Submit (403 Forbidden)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `403`
+
+Only `pact.seller` can submit delivery revisions; calling as `pact.buyer` returns `SELLER_ROLE_REQUIRED`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries" \
+  -H "X-Actor-Address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF" \
+  -H "Idempotency-Key: delivery-wrong-role-attempt" \
+  -H "X-Correlation-Id: corr-example-seller-role-403-006" \
+  -H "Content-Type: application/json" \
+  -d '{"expectedRevision":2,"content":"buyer-should-not-submit","evidence":"sha256-build-manifest-v1"}'
+```
+
+### Response
+
+`HTTP/1.1 403` · `X-Correlation-Id: corr-example-seller-role-403-006`
+
+```json
+{
+  "error": {
+    "code": "SELLER_ROLE_REQUIRED",
+    "message": "Only the pact seller is authorized to perform this action.",
+    "status": 403,
+    "correlationId": "corr-example-seller-role-403-006",
+    "details": {
+      "pactId": "pact-fixture-0001",
+      "actor": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF"
+    }
+  }
+}
+```
+
+## 7. Buyer: Approve Delivery Revision (200 OK)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `200`
+
+Buyer binds approval to revision `1` and its exact `contentDigest`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries/1/approve" \
+  -H "X-Actor-Address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF" \
+  -H "X-Correlation-Id: corr-example-buyer-approve-007" \
+  -H "Content-Type: application/json" \
+  -d '{"contentDigest":"6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"}'
+```
+
+### Response
+
+`HTTP/1.1 200` · `X-Correlation-Id: corr-example-buyer-approve-007`
+
+```json
+{
+  "correlationId": "corr-example-buyer-approve-007",
+  "duplicate": false,
+  "approval": {
+    "pactId": "pact-fixture-0001",
+    "revision": 1,
+    "contentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+    "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    "approvedAt": 1700000000
+  }
+}
+```
+
+## 8. Seller: Role Authorization Failure on Approval (403 Forbidden)
+
+- **Role:** `seller`
+- **Outcome:** HTTP `403`
+
+Only `pact.buyer` can approve delivery revisions; calling as `pact.seller` returns `BUYER_ROLE_REQUIRED`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries/1/approve" \
+  -H "X-Actor-Address: GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665" \
+  -H "X-Correlation-Id: corr-example-buyer-role-403-008" \
+  -H "Content-Type: application/json" \
+  -d '{"contentDigest":"6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236"}'
+```
+
+### Response
+
+`HTTP/1.1 403` · `X-Correlation-Id: corr-example-buyer-role-403-008`
+
+```json
+{
+  "error": {
+    "code": "BUYER_ROLE_REQUIRED",
+    "message": "Only the pact buyer is authorized to perform this action.",
+    "status": 403,
+    "correlationId": "corr-example-buyer-role-403-008",
+    "details": {
+      "pactId": "pact-fixture-0001",
+      "actor": "GBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB665"
+    }
+  }
+}
+```
+
+## 9. Buyer: Approval Digest Mismatch (422 Unprocessable Entity)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `422`
+
+Approving with a `contentDigest` that does not match the stored revision digest fails with `DIGEST_MISMATCH`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-0001/deliveries/1/approve" \
+  -H "X-Actor-Address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF" \
+  -H "X-Correlation-Id: corr-example-digest-mismatch-009" \
+  -H "Content-Type: application/json" \
+  -d '{"contentDigest":"0000000000000000000000000000000000000000000000000000000000000000"}'
+```
+
+### Response
+
+`HTTP/1.1 422` · `X-Correlation-Id: corr-example-digest-mismatch-009`
+
+```json
+{
+  "error": {
+    "code": "DIGEST_MISMATCH",
+    "message": "The provided content or evidence digest does not match the payload.",
+    "status": 422,
+    "correlationId": "corr-example-digest-mismatch-009",
+    "details": {
+      "pactId": "pact-fixture-0001",
+      "revision": 1,
+      "expectedContentDigest": "6e362ecd0166b2a0e7d04938ecd6c865f06310182611d530a50396195fc7d236",
+      "receivedContentDigest": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  }
+}
+```
+
+## 10. Buyer: Assess Deadline Escalation Eligibility (200 OK)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `200`
+
+Deterministically evaluates `dueAt + deadlineGraceSeconds` against the canonical clock and returns eligible remedies.
+
+### Request
+
+```bash
+curl -i -X GET "http://localhost:3000/api/v1/pacts/pact-fixture-overdue-0002/escalation" \
+  -H "X-Correlation-Id: corr-example-escalation-assess-010"
+```
+
+### Response
+
+`HTTP/1.1 200` · `X-Correlation-Id: corr-example-escalation-assess-010`
+
+```json
+{
+  "correlationId": "corr-example-escalation-assess-010",
+  "assessment": {
+    "pactId": "pact-fixture-overdue-0002",
+    "dueAt": 1699990000,
+    "graceSeconds": 3600,
+    "deliveryState": "no_delivery",
+    "remedies": [
+      "refund",
+      "dispute"
+    ],
+    "policyId": "policy-standard-v1",
+    "policyVersion": 1,
+    "escalation": null,
+    "eligibility": "eligible",
+    "escalationDeadlineAt": 1699993600,
+    "overdueSeconds": 6400,
+    "nextEvaluationAt": null
+  }
+}
+```
+
+## 11. Buyer: Open Deadline Escalation (201 Created)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `201`
+
+Buyer opens a `refund` escalation once eligible. `reputationEffect` remains `none`.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-overdue-0002/escalation" \
+  -H "X-Actor-Address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF" \
+  -H "X-Correlation-Id: corr-example-escalation-open-011" \
+  -H "Content-Type: application/json" \
+  -d '{"remedy":"refund"}'
+```
+
+### Response
+
+`HTTP/1.1 201` · `X-Correlation-Id: corr-example-escalation-open-011`
+
+```json
+{
+  "correlationId": "corr-example-escalation-open-011",
+  "duplicate": false,
+  "escalation": {
+    "pactId": "pact-fixture-overdue-0002",
+    "attempt": 1,
+    "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    "remedy": "refund",
+    "dueAt": 1699990000,
+    "escalatedAt": 1700000000,
+    "deadlineAt": 1699993600,
+    "policyId": "policy-standard-v1",
+    "policyVersion": 1,
+    "latestContentDigest": null,
+    "latestRevision": null,
+    "reputationEffect": "none",
+    "status": "open",
+    "withdrawnAt": null
+  }
+}
+```
+
+## 12. Buyer: Withdraw Deadline Escalation (200 OK)
+
+- **Role:** `buyer`
+- **Outcome:** HTTP `200`
+
+Buyer withdraws an open escalation.
+
+### Request
+
+```bash
+curl -i -X POST "http://localhost:3000/api/v1/pacts/pact-fixture-overdue-0002/escalation/withdraw" \
+  -H "X-Actor-Address: GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF" \
+  -H "X-Correlation-Id: corr-example-escalation-withdraw-012" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+### Response
+
+`HTTP/1.1 200` · `X-Correlation-Id: corr-example-escalation-withdraw-012`
+
+```json
+{
+  "correlationId": "corr-example-escalation-withdraw-012",
+  "escalation": {
+    "pactId": "pact-fixture-overdue-0002",
+    "attempt": 1,
+    "buyer": "GAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWHF",
+    "remedy": "refund",
+    "dueAt": 1699990000,
+    "escalatedAt": 1700000000,
+    "deadlineAt": 1699993600,
+    "policyId": "policy-standard-v1",
+    "policyVersion": 1,
+    "latestContentDigest": null,
+    "latestRevision": null,
+    "reputationEffect": "none",
+    "status": "withdrawn",
+    "withdrawnAt": 1700000000
+  }
+}
+```
+

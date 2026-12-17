@@ -1,34 +1,19 @@
-# Pactum API Reference
+# Pactum Trust Layer — API Reference
 
-The versioned API and event compatibility contract is specified in
-[`docs/api-event-compatibility.md`](./api-event-compatibility.md)
-(contract version `pact-009.v1`, primary module `packages/domain`).
+The live OpenAPI 3.0.3 specification is served by the backend at `/api-docs` (Swagger UI) and `/api-docs/json` (raw JSON).
 
-## Versioning
+## Payment Pacts API (`/api/v1/pacts`)
 
-- API generation: `v1` (`api_version`)
-- Contract schema: `pact-009.v1` (`contract_version`)
-- Unknown `contract_version` values fail closed with
-  `UNSUPPORTED_CONTRACT_VERSION`.
+Generated, contract-validated request/response and error examples for both **Seller** and **Buyer** roles live in [`docs/payment-pacts/`](./payment-pacts/README.md):
 
-## Core endpoints
+- [Payment Pacts API Overview](./payment-pacts/README.md)
+- [Generated Request, Response & Error Examples](./payment-pacts/examples.md)
+- [Machine-Readable Example Fixtures](./payment-pacts/examples.json)
+- [OpenAPI 3.0.3 Snapshot](./payment-pacts/openapi.json)
 
-| Endpoint | Purpose | Versioned response |
-|---|---|---|
-| `GET /commitments` | List pacts with keyset cursor pagination | `PactListResponseV1` (`items`, `next_cursor`, `limit`, `has_more`, `filter`, `contract_version`, `api_version`) |
-| `GET /commitments/:id` | Fetch one pact by string ID | `PactDtoV1` (string `id`, `due_at`, `amount_minor`) |
-| `POST /commitments` | Create an optimistic pact | Legacy `{ id, status }` or versioned `PactDtoV1` |
-| `GET /commitments/:id/encrypted` | Fetch opaque encrypted terms ciphertext | `{ ciphertext, issuer, counterparty, createdAt }` |
-| `GET /reputation/:address` | Reputation summary | Legacy `Reputation` |
-| `GET /api/v1/proofs/trust-score/:address` | State proof | `PactumStateProof` |
+## Cross-Cutting Conventions
 
-## Compatibility
-
-- Existing numeric `Commitment` payloads remain accepted and returned.
-- `packages/domain` exports `toPactDtoV1` / `toLegacyCommitment` adapters.
-- Cursor responses accept versioned `{ v: 1, time, id }` tokens and legacy
-  `{ time, id }` tokens.
-- Event envelopes wrap unchanged Soroban topics; errors use stable string codes
-  mapped from registry discriminants.
-- Examples for every lifecycle state, cursor response, event type and error
-  class are in `packages/domain/src/fixtures.ts`.
+- **Authentication:** Mutating Payment Pacts endpoints require `X-Actor-Address` set to the acting party's Stellar public key (`G...`). Missing authentication returns `401 UNAUTHORIZED`; wrong-role callers receive `403 SELLER_ROLE_REQUIRED` or `403 BUYER_ROLE_REQUIRED`.
+- **Idempotency:** `POST /api/v1/pacts/:pactId/deliveries` requires an `Idempotency-Key` header (or `idempotencyKey` body field). Replaying the same key and payload returns `200 OK` with `"duplicate": true`; reusing a key for a different payload returns `409 IDEMPOTENCY_KEY_REUSED`.
+- **Correlation IDs:** Every HTTP response includes `X-Correlation-Id` (echoing a valid incoming `X-Correlation-Id` / `X-Request-Id` or generating a UUIDv4) and propagates it through logs, background jobs, and transaction attempts.
+- **Unified Errors:** All errors follow `{ "error": { "code", "message", "status", "correlationId", "details"? } }`. Private agreement terms, secret keys, and stack traces are never exposed.

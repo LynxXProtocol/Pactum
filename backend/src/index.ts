@@ -1,9 +1,13 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-import commitmentsRouter from './routes/commitments';
+import commitmentsRouter, { createCommitmentsRouter } from './routes/commitments';
 import exportRouter from './routes/export';
+import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
+import { createAuthRouter } from './routes/auth';
+import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
 import { createProofsRouter } from './routes/proofs';
@@ -20,8 +24,15 @@ import {
   ReadinessOptions,
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
+import { correlationIdMiddleware } from './middleware/correlationId';
+import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
+import { correlationIdMiddleware } from './middleware/correlationId';
+import { createSupportRouter } from './payments/supportRoutes';
+import { SupportLookupService } from './payments/supportLookup';
 import { logger } from './logger/logger';
+import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
+import { createPaymentsRouter } from './routes/payments';
 import client from 'prom-client';
 import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
 import { SorobanClient } from './soroban/client';
@@ -71,6 +82,9 @@ if (
 }
 
 const app = express();
+// Correlation IDs are attached before any middleware that can short-circuit a
+// request (rate limiting, security headers) so every response carries one.
+app.use(correlationIdMiddleware);
 const port = process.env.PORT || 3000;
 const metricsPort = process.env.METRICS_PORT || 9090;
 
@@ -107,6 +121,12 @@ const activeWebSocketConnections = new client.Gauge({
 
 // Collect default metrics (CPU, memory, etc.)
 client.collectDefaultMetrics({ register });
+
+// ---------------------------------------------------------------------------
+// Correlation ID (PACT-021)
+// Attaches X-Correlation-Id and binds AsyncLocalStorage context for every request.
+// ---------------------------------------------------------------------------
+app.use(correlationIdMiddleware);
 
 // ---------------------------------------------------------------------------
 // Security headers (helmet-equivalent)
@@ -156,47 +176,6 @@ app.use((req: Request, res: Response, next: NextFunction): void => {
   }
 });
 
-// ---------------------------------------------------------------------------
-// Security headers (helmet-equivalent)
-// Sets HSTS, X-Content-Type-Options, X-Frame-Options, and related headers on
-// every response to harden the API against common web vulnerabilities.
-// ---------------------------------------------------------------------------
-app.use((_req: Request, res: Response, next: NextFunction): void => {
-  // Strict-Transport-Security: enforce HTTPS for 1 year, include subdomains
-  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  // Prevent MIME-type sniffing
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  // Disallow framing of this page (clickjacking protection)
-  res.setHeader('X-Frame-Options', 'DENY');
-  // Disable legacy X-XSS-Protection header (modern browsers ignore it; setting
-  // to 0 prevents a known IE vulnerability)
-  res.setHeader('X-XSS-Protection', '0');
-  // Restrict what can be loaded by the page
-  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
-  // Hide the server implementation detail
-  res.removeHeader('X-Powered-By');
-  // Control referrer information leakage
-  res.setHeader('Referrer-Policy', 'no-referrer');
-  // Prevent browsers from requesting permission-gated features
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-
-  next();
-});
-
-// ---------------------------------------------------------------------------
-// Rate limiting
-// POST / PUT / PATCH / DELETE requests use the strict limiter (10 req/min).
-// All other requests (GET, HEAD, OPTIONS) use the standard limiter (100 req/min).
-// ---------------------------------------------------------------------------
-app.use((req: Request, res: Response, next: NextFunction): void => {
-  const writeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-  if (writeMethods.has(req.method)) {
-    strictLimiter(req, res, next);
-  } else {
-    standardLimiter(req, res, next);
-  }
-});
-
 app.use(cors());
 app.use(express.json());
 app.use(requestLogger);
@@ -220,12 +199,25 @@ app.get('/health', (req: Request, res: Response) => {
   });
 });
 
+const sharedAuthService = new AuthService({
+  store: new PostgresAuthStore(pool),
+});
+const sharedPactStore = new PostgresPactStore(pool);
+
 // Mount the routers
-app.use('/commitments', commitmentsRouter);
+app.use('/auth', createAuthRouter(sharedAuthService));
+app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+app.use('/pacts', pactsRouter);
+app.use('/api/pacts', pactsRouter);
+
+app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Export endpoint: GET /commitments/export/:address?format=csv|pdf  (Issue #209)
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
 app.use('/commitments/export', exportRouter);
+app.use('/pacts/profile', createProfileAccessRouter());
 const redis = createRedisClientFromEnv();
 redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {
@@ -289,7 +281,9 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
 
 // Pass the optional SorobanClient so the /trust-score endpoint can query
 // the live chain.  The router degrades gracefully when it is undefined.
-const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient);
+const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient, {
+  authService: sharedAuthService,
+});
 app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.
 app.use('/api/reputation', reputationRouterInstance);
@@ -316,6 +310,19 @@ app.use('/proofs', proofsRouter);
 app.use('/api/proofs', proofsRouter);
 app.use('/api/v1/proofs', proofsRouter);
 
+// ── Correlation-aware support lookup (PACT-027 / #374) ───────────────────────
+// Public lookup returns a safe status view only. Diagnostics require the
+// operator token and fail closed when it is not configured.
+const supportLookupService = new SupportLookupService({
+  onEvent: (event) => logger.info('Support reference event', { ...event }),
+});
+app.use(
+  '/api/v1/support',
+  createSupportRouter(supportLookupService, {
+    token: process.env.SUPPORT_OPERATOR_TOKEN,
+  }),
+);
+
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);
 const attestorCache = new AttestorCache(redis, attestorRepository, {
@@ -324,11 +331,22 @@ const attestorCache = new AttestorCache(redis, attestorRepository, {
 });
 app.use('/', createAttestorRouter(attestorCache, attestorRepository));
 
+// ── Payment Pacts boundary (PACT-021 / PACT-089) ───────────────────────────
+const paymentPactService = new PaymentPactService({
+  pacts: new InMemoryPactStore(),
+  policies: new InMemoryPolicyStore(),
+});
+app.use('/api/v1/pacts', createPaymentsRouter(paymentPactService));
+
 // Metrics endpoint for Prometheus scraping
 app.get('/metrics', async (req: Request, res: Response) => {
   res.set('Content-Type', register.contentType);
   res.end(await register.metrics());
 });
+
+// Centralized error handler — maps domain/validation/unexpected errors to
+// unified API error envelopes with X-Correlation-Id and zero secret leakage.
+app.use(errorHandler);
 
 if (process.env.INDEXER_ENABLED !== 'off') {
   // NOTE: Legacy startSnapshotCron() removed — reputation snapshots are now

@@ -7,14 +7,52 @@ import {
 } from '@stellar/freighter-api';
 import { isStellarAddress } from './stellar';
 import { LedgerAdapter } from './wallet-adapters/ledger-adapter';
+import {
+  detectWalletEnvironment,
+  explainWalletMethod,
+  type WalletEnvironment,
+  type WalletMethod,
+  type WalletMethodExplanation,
+  type WalletProviderId,
+} from '../../../packages/wallet/src/index.ts';
 
-export type WalletProvider = 'freighter' | 'albedo' | 'ledger' | 'web3auth';
+export {
+  WALLET_PROVIDERS,
+  WalletSigningError,
+  explainWalletMethod,
+  getSigningFallbacks,
+  getWalletCapabilities,
+  isProviderAvailableInEnvironment,
+  type WalletCapabilities,
+  type WalletEnvironment,
+  type WalletMethod,
+  type WalletMethodExplanation,
+} from '../../../packages/wallet/src/index.ts';
+
+export type WalletProvider = WalletProviderId;
 
 export const PACTUM_NETWORK_PASSPHRASE =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
   Networks.TESTNET;
 export const PACTUM_NETWORK_NAME = 'TESTNET';
 export const FREIGHTER_HOMEPAGE = 'https://www.freighter.app/';
+
+/** Browser environment plus this deployment's optional providers. */
+export function getWalletEnvironment(): WalletEnvironment {
+  const socialLoginConfigured = Boolean(
+    typeof import.meta !== 'undefined' &&
+      String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+  );
+  return detectWalletEnvironment({ socialLoginConfigured });
+}
+
+/** Capability-aware explanation for the current browser environment. */
+export function explainProviderMethod(
+  provider: WalletProvider,
+  method: WalletMethod,
+): WalletMethodExplanation {
+  return explainWalletMethod(provider, method, getWalletEnvironment());
+}
 
 export type WalletErrorCode =
   'NOT_INSTALLED' | 'CONNECTION_REJECTED' | 'NETWORK_MISMATCH' | 'INVALID_ADDRESS' | 'UNKNOWN';
@@ -35,6 +73,28 @@ export interface WalletConnectionResult {
 }
 
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
+export {
+  MAX_OPERATIONS_PER_TX,
+  MAX_SCVAL_DEPTH,
+  MAX_SCVAL_ITEMS,
+  MAX_XDR_BASE64_LENGTH,
+  TransactionExplanationError,
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type ExpectedTransactionIntent,
+  type ExplainTransactionOptions,
+  type ExplainedAssetAmount,
+  type ExplainedFeeBump,
+  type ExplainedOperation,
+  type ExplainedPaymentOperation,
+  type ExplainedSorobanCall,
+  type ExplainedUnsupportedOperation,
+  type KnownAssetInfo,
+  type SignerRole,
+  type SignerRoleEntry,
+  type TransactionExplanation,
+  type TransactionExplanationErrorCode,
+} from './wallet-adapters/transaction-explanation';
 
 export function isFreighterInstalled(): boolean {
   return Boolean(
