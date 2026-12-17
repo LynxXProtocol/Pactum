@@ -18,6 +18,7 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {
+    "@pactum/domain": "*",
     "@albedo-link/intent": "^0.13.0",
     "@hookform/resolvers": "^5.9.0",
     "@ledgerhq/hw-app-str": "^7.7.7",

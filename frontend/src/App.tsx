@@ -10,6 +10,7 @@ import DecryptTermsModal from './components/DecryptTermsModal';
 import RollupStatusPanel from './components/RollupStatusPanel';
 import { useCommitments } from './hooks/useCommitments';
 import { useSyncCache } from './hooks/useSyncCache';
+import { formatOnChainId } from '@pactum/domain';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
 import { useWallet } from './context/WalletContext';
@@ -220,9 +221,11 @@ export default function App() {
   const [lookupLoading, setLookupLoading] = useState(false);
 
   const handleLookup = async () => {
-    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value;
-    const id = Number(raw);
-    if (!raw || !Number.isInteger(id) || id < 0) {
+    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value?.trim();
+    let id: string;
+    try {
+      id = formatOnChainId(raw ?? '');
+    } catch {
       setLookupError('Enter a valid commitment id.');
       setLookupResult(null);
       return;

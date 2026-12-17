@@ -301,6 +301,23 @@ export class PactumClient {
     return scValToNative(val) as string[];
   }
 
+  /**
+   * Queries the on-chain balance of a Soroban SAC / token contract held by an
+   * escrow address, returning canonical integer base units (`bigint`) without
+   * unsafe `number` conversion.
+   */
+  async getEscrowTokenBalance(assetContractId: string, escrowAddress: string): Promise<bigint> {
+    const stubPublicKey = this.opts.contract.address().toString();
+    const assetOpts: TxOptions = {
+      ...this.opts,
+      contract: new Contract(assetContractId),
+    };
+    const val = await queryContract(assetOpts, stubPublicKey, 'balance', [
+      encodeAddress(escrowAddress),
+    ]);
+    return BigInt(scValToNative(val));
+  }
+
   // ─── Type re-exports for convenience ────────────────────────────────────────
 
   /** CommitmentStatus enum values, accessible as PactumClient.Status. */

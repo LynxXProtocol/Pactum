@@ -74,3 +74,15 @@ export {
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
+
+export {
+  DepositReconciler,
+  type DepositClassification,
+  type EscrowDepositInput,
+  type MarkRecoveredInput,
+  type PactFundingLedgerState,
+  type ReconcileDepositResult,
+  type RecoverableBalance,
+  type RecoveryReason,
+  type RecoveryStatus,
+} from './reconciliation.js';

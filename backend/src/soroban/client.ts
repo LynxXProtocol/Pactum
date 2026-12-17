@@ -355,6 +355,34 @@ export class SorobanClient {
   }
 
   /**
+   * Queries the on-chain token balance held by an escrow address for a specific
+   * Soroban SAC / token contract. Returns exact `bigint` base units so partial
+   * or over-funded balances never suffer floating-point rounding.
+   */
+  async getEscrowTokenBalance(assetContractId: string, escrowAddress: string): Promise<bigint> {
+    const tokenContract = new Contract(assetContractId);
+    const tx = new TransactionBuilder(this.readOnlyAccount(), {
+      fee: BASE_FEE,
+      networkPassphrase: this.networkPassphrase,
+    })
+      .addOperation(
+        tokenContract.call('balance', nativeToScVal(escrowAddress, { type: 'address' })),
+      )
+      .setTimeout(30)
+      .build();
+
+    const simResult = await this.rpc.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(simResult)) {
+      throw new Error(`Simulation error querying escrow balance: ${simResult.error}`);
+    }
+    const retval = simResult.result?.retval;
+    if (!retval) {
+      throw new Error('Missing return value from escrow token balance query');
+    }
+    return BigInt(scValToNative(retval));
+  }
+
+  /**
    * Read-only calls are simulated, never submitted, so a zero-sequence stub
    * account is enough to build the envelope.
    */

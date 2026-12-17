@@ -1,3 +1,7 @@
+import type { BaseUnits, OnChainId } from '@pactum/domain';
+
+export type { BaseUnits, OnChainId };
+
 /**
  * Mirrors the on-chain CommitmentStatus enum defined in contracts/registry/src/commitments.rs.
  * Values match the Soroban u32 discriminant ordering.
@@ -151,4 +155,22 @@ export interface ResolveDisputeParams {
   id: bigint;
   /** Final outcome (Fulfilled, Late, or Breached). */
   finalOutcome: CommitmentStatus;
+}
+
+/**
+ * API/JSON-safe commitment representation where on-chain IDs and token base
+ * units are serialized as canonical decimal strings (`OnChainId` / `BaseUnits`).
+ */
+export interface SerializedCommitment {
+  id: OnChainId;
+  issuer: string;
+  counterparty: string;
+  termsHash: string;
+  dueAt: string;
+  status: CommitmentStatus;
+  createdAt: string;
+  attestedAt: string | null;
+  attestors: string[];
+  threshold: number;
+  amount?: BaseUnits;
 }

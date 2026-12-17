@@ -31,7 +31,11 @@ export type SettlementErrorCode =
   | 'UNSUPPORTED_NETWORK'
   | 'UNSUPPORTED_ASSET'
   | 'NO_SUPPORTED_REMEDY'
-  | 'ESCALATION_NOT_AVAILABLE';
+  | 'ESCALATION_NOT_AVAILABLE'
+  | 'ESCROW_MISMATCH'
+  | 'RECOVERY_NOT_FOUND'
+  | 'RECOVERY_ALREADY_COMPLETED'
+  | 'RECOVERY_UNAUTHORIZED';
 
 const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   PACT_NOT_FOUND: 404,
@@ -58,6 +62,10 @@ const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   UNSUPPORTED_ASSET: 422,
   NO_SUPPORTED_REMEDY: 409,
   ESCALATION_NOT_AVAILABLE: 409,
+  ESCROW_MISMATCH: 409,
+  RECOVERY_NOT_FOUND: 404,
+  RECOVERY_ALREADY_COMPLETED: 409,
+  RECOVERY_UNAUTHORIZED: 403,
 };
 
 export type SettlementErrorDetails = Readonly<Record<string, string | number | boolean | null>>;
