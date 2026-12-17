@@ -159,7 +159,7 @@ impl RegistryContract {
         attestors: Vec<Address>,
         vote_threshold: u32,
     ) -> u64 {
-        pausable::require_not_paused(&env);
+        pausable::require_intake_not_paused(&env);
 
         commitments::create(
             &env,
@@ -189,7 +189,7 @@ impl RegistryContract {
         attestors: Vec<Address>,
         vote_threshold: u32,
     ) -> u64 {
-        pausable::require_not_paused(&env);
+        pausable::require_intake_not_paused(&env);
 
         commitments::create(
             &env,
@@ -253,7 +253,7 @@ impl RegistryContract {
     }
 
     pub fn resolve_dispute(env: Env, caller: Address, id: u64, final_outcome: CommitmentStatus) {
-        pausable::require_not_paused(&env);
+        pausable::require_exit_not_paused(&env);
         disputes::resolve_dispute(&env, caller, id, final_outcome);
     }
 
@@ -321,12 +321,80 @@ impl RegistryContract {
         reentrancy::exit(&env);
     }
 
+    pub fn is_intake_paused(env: Env) -> bool {
+        pausable::is_intake_paused(&env)
+    }
+
+    pub fn is_exit_paused(env: Env) -> bool {
+        pausable::is_exit_paused(&env)
+    }
+
+    pub fn get_pause_guardian(env: Env) -> Option<Address> {
+        pausable::pause_guardian(&env)
+    }
+
+    /// Configures an operational guardian permitted to pause/unpause new intake
+    /// without gaining exit-pause, upgrade, or fund-seizure authority.
+    pub fn set_pause_guardian(env: Env, admin: Address, guardian: Option<Address>) {
+        reentrancy::enter(&env);
+        admin.require_auth();
+        commitments::require_admin(&env, &admin);
+        let old = pausable::pause_guardian(&env);
+        pausable::set_pause_guardian(&env, guardian.clone());
+        events::pause_guardian_changed(&env, old.as_ref(), guardian.as_ref());
+        reentrancy::exit(&env);
+    }
+
+    /// Pauses new risk intake while keeping dispute resolution, refunds, and exits open.
+    pub fn pause_intake(env: Env, caller: Address) {
+        reentrancy::enter(&env);
+        caller.require_auth();
+        pausable::require_admin_or_pause_guardian(&env, &caller);
+        pausable::set_intake_paused(&env, true);
+        events::intake_paused(&env, &caller);
+        reentrancy::exit(&env);
+    }
+
+    /// Resumes new risk intake.
+    pub fn unpause_intake(env: Env, caller: Address) {
+        reentrancy::enter(&env);
+        caller.require_auth();
+        pausable::require_admin_or_pause_guardian(&env, &caller);
+        pausable::set_intake_paused(&env, false);
+        events::intake_unpaused(&env, &caller);
+        reentrancy::exit(&env);
+    }
+
+    /// Pauses money-exit / settlement-finalization paths (admin only).
+    pub fn pause_exit(env: Env, admin: Address) {
+        reentrancy::enter(&env);
+        admin.require_auth();
+        commitments::require_admin(&env, &admin);
+        pausable::set_exit_paused(&env, true);
+        events::exit_paused(&env, &admin);
+        reentrancy::exit(&env);
+    }
+
+    /// Resumes money-exit / settlement-finalization paths (admin only).
+    pub fn unpause_exit(env: Env, admin: Address) {
+        reentrancy::enter(&env);
+        admin.require_auth();
+        commitments::require_admin(&env, &admin);
+        pausable::set_exit_paused(&env, false);
+        events::exit_unpaused(&env, &admin);
+        reentrancy::exit(&env);
+    }
+
     pub fn schema_version(env: Env) -> u32 {
         upgrade::schema_version(&env)
     }
 
     pub fn get_upgrade_admin(env: Env) -> Option<Address> {
         upgrade::upgrade_admin(&env)
+    }
+
+    pub fn is_upgrade_immutable(env: Env) -> bool {
+        upgrade::is_immutable(&env)
     }
 
     /// Installs the initial upgrade admin — in production, the Timelock contract.
@@ -523,6 +591,7 @@ impl RegistryContract {
     }
 
     pub fn finalize_unstake(env: Env, attestor: Address) {
+        pausable::require_exit_not_paused(&env);
         staking::finalize_unstake(&env, attestor);
     }
 
@@ -610,7 +679,65 @@ impl RegistryContract {
         env: Env,
         params: Vec<commitments::CommitmentParams>,
     ) -> Vec<u64> {
-        pausable::require_not_paused(&env);
+        pausable::require_intake_not_paused(&env);
         commitments::create_batch(&env, params)
+    }
+
+    /// Configures the authorized non-custodial `pact_bridge` contract permitted to
+    /// finalize payment-backed outcomes from verified settlement evidence.
+    pub fn set_pact_bridge(env: Env, admin: Address, bridge: Address) {
+        reentrancy::enter(&env);
+        admin.require_auth();
+        commitments::require_admin(&env, &admin);
+        reputation::set_pact_bridge(&env, bridge);
+        reentrancy::exit(&env);
+    }
+
+    pub fn get_pact_bridge(env: Env) -> Option<Address> {
+        reputation::get_pact_bridge(&env)
+    }
+
+    /// Finalizes a payment-backed outcome in the registry from verified bound
+    /// escrow settlement evidence. Only callable by the authorized `pact_bridge`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn finalize_paid_outcome(
+        env: Env,
+        caller: Address,
+        commitment_id: u64,
+        pact_id_hash: BytesN<32>,
+        settlement_digest: BytesN<32>,
+        escrow_address: Address,
+        buyer: Address,
+        seller: Address,
+        paid_amount: i128,
+        refund_amount: i128,
+        kind: reputation::PaidOutcomeKind,
+        settled_at: u64,
+    ) {
+        reputation::finalize_paid_outcome(
+            &env,
+            caller,
+            commitment_id,
+            pact_id_hash,
+            settlement_digest,
+            escrow_address,
+            buyer,
+            seller,
+            paid_amount,
+            refund_amount,
+            kind,
+            settled_at,
+        );
+    }
+
+    pub fn get_paid_reputation(env: Env, address: Address) -> reputation::PaidReputation {
+        reputation::get_paid_reputation(&env, address)
+    }
+
+    pub fn get_paid_outcome(
+        env: Env,
+        commitment_id: u64,
+    ) -> Option<reputation::PaidOutcomeRecord> {
+        reputation::get_paid_outcome(&env, commitment_id)
     }
 }

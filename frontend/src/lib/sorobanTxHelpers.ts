@@ -1,7 +1,6 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
-import { signTransaction } from '@stellar/freighter-api';
 import type { WalletProvider } from './wallet';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
+import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -14,6 +13,14 @@ import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
 
 const BASE_FEE = '100000';
+
+/** Per-provider signing prompt, shown while the capability boundary requests a signature. */
+const SIGNING_STATUS: Record<WalletProvider, string> = {
+  freighter: 'Awaiting signature in Freighter wallet...',
+  albedo: 'Awaiting signature in Albedo wallet...',
+  ledger: 'Awaiting signature on Ledger device...',
+  web3auth: 'Signing with your social-login Stellar key...',
+};
 
 export async function submitGenericSorobanTx({
   methodName,
@@ -74,27 +81,11 @@ export async function submitGenericSorobanTx({
   }
   const unsignedXdr = preparedTx.toXDR();
 
-  let signedXdr = '';
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else if (walletProvider === 'web3auth') {
-    onStatusUpdate?.('Signing with your social-login Stellar key...');
-    const { signTransactionWithWeb3Auth } = await import('./web3auth');
-    signedXdr = signTransactionWithWeb3Auth(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
-      networkPassphrase,
-      address: signerAddress,
-    });
-    if (typeof signResult === 'string') signedXdr = signResult;
-    else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error)
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      signedXdr = (signResult as any).signedTxXdr || (signResult as any).signedXdr || '';
-    }
-  }
+  onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
+  const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
+    address: signerAddress,
+    networkPassphrase,
+  });
 
   if (!signedXdr) throw new Error('Transaction signing was cancelled.');
 

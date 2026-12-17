@@ -1,5 +1,6 @@
 import {
   Account,
+  Address,
   Contract,
   TransactionBuilder,
   BASE_FEE,
@@ -156,6 +157,23 @@ export function deriveBuyerSilenceReview(
  * return type.  `null` means the entry is archived; a number is the live score.
  */
 export type TrustScoreResult = number | null;
+
+export interface ResolverAllocationInput {
+  commitmentId: number;
+  resolverAddress: string;
+  sellerRecipient: string;
+  buyerRecipient: string;
+  expectedSeller: string;
+  expectedBuyer: string;
+  sellerAmount: bigint;
+  buyerAmount: bigint;
+  fixedFee: bigint;
+  expectedFixedFee: bigint;
+  totalEscrowAmount: bigint;
+  feeRecipient?: string | null;
+  expectedFeeRecipient?: string | null;
+  finalOutcome: CommitmentStatus;
+}
 
 export class SorobanClient {
   private rpc: rpc.Server;
