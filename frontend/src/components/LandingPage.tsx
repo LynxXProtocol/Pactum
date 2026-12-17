@@ -6,9 +6,10 @@ import WalletConnectButton from './WalletConnectButton';
 interface LandingPageProps {
   onLaunchApp: () => void;
   onOpenDocs: () => void;
+  onOpenDemo?: (role: 'buyer' | 'seller') => void;
 }
 
-export default function LandingPage({ onLaunchApp, onOpenDocs }: LandingPageProps) {
+export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: LandingPageProps) {
   const { error, errorCode, clearError } = useWallet();
 
   return (
@@ -76,13 +77,40 @@ export default function LandingPage({ onLaunchApp, onOpenDocs }: LandingPageProp
             whom, and whether they followed through. Every outcome builds a public, verifiable
             reputation.
           </p>
-          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <button id="hero-launch-btn" className="lp-btn-primary lp-btn-lg" onClick={onLaunchApp}>
               Get Started
             </button>
             <button className="lp-btn-secondary lp-btn-lg" onClick={onOpenDocs}>
               Read the Docs
             </button>
+          </div>
+          <div className="lp-demo-links" aria-label="Simulated demo walkthroughs">
+            <span className="lp-demo-label">Simulated demo — no wallet or funds needed:</span>
+            <a
+              className="lp-demo-link"
+              href="/demo/pacts/buyer"
+              onClick={(event) => {
+                if (onOpenDemo) {
+                  event.preventDefault();
+                  onOpenDemo('buyer');
+                }
+              }}
+            >
+              Buyer walkthrough
+            </a>
+            <a
+              className="lp-demo-link"
+              href="/demo/pacts/seller"
+              onClick={(event) => {
+                if (onOpenDemo) {
+                  event.preventDefault();
+                  onOpenDemo('seller');
+                }
+              }}
+            >
+              Seller walkthrough
+            </a>
           </div>
         </section>
 

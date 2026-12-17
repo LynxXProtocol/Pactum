@@ -32,7 +32,18 @@ import type {
   PactumClientConfig,
   Reputation,
   ResolveDisputeParams,
+  ResolvePayoutAllocationParams,
+  ValidatedAllocation,
 } from './types';
+import {
+  PactumSettlementError,
+  classifySettlementFailure,
+  type EscalationResolutionAction,
+  type ReviewExpiry,
+  type SettlementDiagnostic,
+  type SettlementRevalidationResult,
+  type TokenRestrictionFailure,
+} from './settlement';
 import {
   PactumEventType,
   ContractEventMap,
@@ -240,6 +251,91 @@ export class PactumClient {
     ]);
   }
 
+  /**
+   * Validates resolver identity, participant-only recipients, fixed fee, and
+   * exact sum of buyer/seller allocations against the escrowed amount (#487).
+   */
+  validateResolverAllocation(
+    params: ResolvePayoutAllocationParams,
+    expectedResolver?: string,
+  ): ValidatedAllocation {
+    if (
+      params.arbitrator === params.expectedSeller ||
+      params.arbitrator === params.expectedBuyer
+    ) {
+      throw new Error('Resolver cannot be a party (buyer or seller) to the commitment.');
+    }
+    if (expectedResolver && params.arbitrator !== expectedResolver) {
+      throw new Error(
+        `Resolver identity mismatch: expected ${expectedResolver}, got ${params.arbitrator}.`,
+      );
+    }
+    if (params.sellerRecipient !== params.expectedSeller) {
+      throw new Error('Seller payout recipient does not match the agreed seller.');
+    }
+    if (params.buyerRecipient !== params.expectedBuyer) {
+      throw new Error('Buyer refund recipient does not match the agreed buyer.');
+    }
+    if (params.sellerAmount < 0n || params.buyerAmount < 0n || params.fixedFee < 0n) {
+      throw new Error('Allocation amounts and fixed fee must be non-negative.');
+    }
+    if (params.fixedFee !== params.expectedFixedFee) {
+      throw new Error(
+        `Fixed fee mismatch: expected ${params.expectedFixedFee}, got ${params.fixedFee}.`,
+      );
+    }
+    const feeRecipient = params.feeRecipient ?? null;
+    if (params.fixedFee > 0n) {
+      if (!feeRecipient) {
+        throw new Error('Fee recipient is required when fixedFee > 0.');
+      }
+      if (
+        params.expectedFeeRecipient !== undefined &&
+        params.expectedFeeRecipient !== null &&
+        feeRecipient !== params.expectedFeeRecipient
+      ) {
+        throw new Error('Fee recipient does not match the agreed fee recipient.');
+      }
+    }
+    const sum = params.sellerAmount + params.buyerAmount + params.fixedFee;
+    if (sum !== params.totalEscrowAmount) {
+      throw new Error(
+        `Allocation sum (${sum}) must equal total escrowed amount (${params.totalEscrowAmount}).`,
+      );
+    }
+
+    return {
+      sellerRecipient: params.sellerRecipient,
+      buyerRecipient: params.buyerRecipient,
+      sellerAmount: params.sellerAmount,
+      buyerAmount: params.buyerAmount,
+      fixedFee: params.fixedFee,
+      feeRecipient,
+      totalEscrowAmount: params.totalEscrowAmount,
+    };
+  }
+
+  /**
+   * Enforces resolver identity and allocation invariants before submitting
+   * `resolve_dispute` on-chain (#487).
+   */
+  async resolveDisputeWithAllocation(
+    params: ResolvePayoutAllocationParams,
+  ): Promise<{ txHash: string; allocation: ValidatedAllocation }> {
+    const commitment = await this.getCommitment(params.id);
+    if (commitment.status !== CommitmentStatus.Disputed) {
+      throw new Error(`Commitment ${params.id} is not in Disputed status.`);
+    }
+    const allocation = this.validateResolverAllocation(params, commitment.resolverAddress);
+    const txHash = await this.resolveDispute({
+      arbitrator: params.arbitrator,
+      arbitratorSecret: params.arbitratorSecret,
+      id: params.id,
+      finalOutcome: params.finalOutcome,
+    });
+    return { txHash, allocation };
+  }
+
   // ─── Read methods ───────────────────────────────────────────────────────────
 
   /**
@@ -299,6 +395,202 @@ export class PactumClient {
     const stubPublicKey = this.opts.contract.address().toString();
     const val = await queryContract(this.opts, stubPublicKey, 'get_arbitrators', []);
     return scValToNative(val) as string[];
+  }
+
+  // ─── Buyer-silence escalation (PACT-041) ───────────────────────────────────
+
+  /**
+   * Reads the buyer-silence review expiry for a commitment.
+   *
+   * The expiry is the point after which silence from the buyer no longer blocks
+   * the agreement. Silence is never treated as proof of successful delivery;
+   * it only unlocks the agreed resolution action.
+   *
+   * Fails closed with a {@link PactumSettlementError} (code
+   * `UNSUPPORTED_CONTRACT_CAPABILITY`) when the deployed contract does not
+   * expose the review-expiry view.
+   */
+  async getReviewExpiry(id: bigint): Promise<ReviewExpiry> {
+    const stubPublicKey = this.opts.contract.address().toString();
+    let val: Awaited<ReturnType<typeof queryContract>>;
+    try {
+      val = await queryContract(this.opts, stubPublicKey, 'get_review_expiry', [encodeU64(id)]);
+    } catch (err) {
+      throw new PactumSettlementError(
+        'UNSUPPORTED_CONTRACT_CAPABILITY',
+        'PactumClient.getReviewExpiry: contract does not expose get_review_expiry.',
+        { commitmentId: id.toString(), cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+    const native = scValToNative(val) as { expiry?: bigint | number; expired?: boolean } | bigint | number;
+    if (native == null) {
+      throw new PactumSettlementError(
+        'REVIEW_EXPIRY_UNAVAILABLE',
+        'PactumClient.getReviewExpiry: contract returned no review expiry.',
+        { commitmentId: id.toString() },
+      );
+    }
+    const expiryAt =
+      typeof native === 'object' && 'expiry' in native
+        ? BigInt(native.expiry ?? 0)
+        : BigInt(native as bigint | number);
+    const expired =
+      typeof native === 'object' && 'expired' in native
+        ? Boolean(native.expired)
+        : expiryAt > 0n && BigInt(Math.floor(Date.now() / 1000)) >= expiryAt;
+    return { commitmentId: id, expiryAt, expired };
+  }
+
+  /**
+   * Reads the resolution action agreed for buyer silence on a commitment.
+   *
+   * The action describes what happens when the review window lapses without a
+   * buyer response. It never implies delivery was proven.
+   */
+  async getEscalationResolutionAction(id: bigint): Promise<EscalationResolutionAction> {
+    const stubPublicKey = this.opts.contract.address().toString();
+    let val: Awaited<ReturnType<typeof queryContract>>;
+    try {
+      val = await queryContract(this.opts, stubPublicKey, 'get_escalation_resolution_action', [
+        encodeU64(id),
+      ]);
+    } catch (err) {
+      throw new PactumSettlementError(
+        'UNSUPPORTED_CONTRACT_CAPABILITY',
+        'PactumClient.getEscalationResolutionAction: contract does not expose get_escalation_resolution_action.',
+        { commitmentId: id.toString(), cause: err instanceof Error ? err.message : String(err) },
+      );
+    }
+    const native = scValToNative(val);
+    const action = typeof native === 'string' ? native : native == null ? '' : String(native);
+    if (!action) {
+      throw new PactumSettlementError(
+        'ESCALATION_ACTION_UNAVAILABLE',
+        'PactumClient.getEscalationResolutionAction: contract returned no resolution action.',
+        { commitmentId: id.toString() },
+      );
+    }
+    return {
+      commitmentId: id,
+      action: action as EscalationResolutionAction['action'],
+      treatsSilenceAsDelivery: false,
+    };
+  }
+
+  /**
+   * Triggers the agreed buyer-silence escalation action for a commitment.
+   *
+   * Preconditions are checked before submission: the review window must have
+   * expired and the agreed action must be readable. Silence is never converted
+   * into proof of successful delivery; the resulting outcome is whatever the
+   * agreed resolution action specifies.
+   *
+   * @returns The transaction hash.
+   */
+  async triggerBuyerSilenceEscalation(params: {
+    id: bigint;
+    caller: string;
+    callerSecret: string;
+  }): Promise<string> {
+    const keypair = Keypair.fromSecret(params.callerSecret);
+    if (keypair.publicKey() !== params.caller) {
+      throw new PactumSettlementError(
+        'CALLER_SECRET_MISMATCH',
+        'PactumClient.triggerBuyerSilenceEscalation: callerSecret does not match caller address.',
+        { commitmentId: params.id.toString() },
+      );
+    }
+
+    const expiry = await this.getReviewExpiry(params.id);
+    if (!expiry.expired) {
+      throw new PactumSettlementError(
+        'REVIEW_WINDOW_NOT_EXPIRED',
+        'PactumClient.triggerBuyerSilenceEscalation: buyer review window has not expired.',
+        { commitmentId: params.id.toString(), expiryAt: expiry.expiryAt.toString() },
+      );
+    }
+
+    const resolution = await this.getEscalationResolutionAction(params.id);
+    if (resolution.treatsSilenceAsDelivery) {
+      throw new PactumSettlementError(
+        'SILENCE_AS_DELIVERY_FORBIDDEN',
+        'PactumClient.triggerBuyerSilenceEscalation: refusing to treat silence as delivery proof.',
+        { commitmentId: params.id.toString() },
+      );
+    }
+
+    return invokeContract(this.opts, params.callerSecret, 'escalate_buyer_silence', [
+      encodeAddress(params.caller),
+      encodeU64(params.id),
+    ]);
+  }
+
+  // ─── Token restrictions & failed recipients (PACT-042) ─────────────────────
+
+  /**
+   * Classifies a token-restriction or failed-recipient failure from a
+   * simulation or settlement error.
+   *
+   * Returns a structured, non-sensitive diagnostic. Never throws for
+   * unrecognized errors: they are classified as `UNKNOWN_SETTLEMENT_FAILURE`
+   * so callers can fail closed.
+   */
+  classifySettlementFailure(error: unknown): SettlementDiagnostic {
+    return classifySettlementFailure(error);
+  }
+
+  /**
+   * Surfaces classified token-restriction / failed-recipient diagnostics for a
+   * commitment by simulating the settlement path.
+   *
+   * Fails closed on unsupported network/asset configurations.
+   */
+  async diagnoseSettlement(params: {
+    id: bigint;
+    caller: string;
+    asset?: string;
+  }): Promise<SettlementDiagnostic> {
+    const stubPublicKey = this.opts.contract.address().toString();
+    try {
+      await queryContract(this.opts, stubPublicKey, 'get_commitment', [encodeU64(params.id)]);
+    } catch (err) {
+      return classifySettlementFailure(err);
+    }
+    if (params.asset !== undefined && !/^[A-Z0-9]{1,12}$/.test(params.asset)) {
+      return {
+        code: 'UNSUPPORTED_ASSET',
+        recoverable: false,
+        requiresRevalidation: true,
+        message: 'Unsupported asset identifier.',
+      };
+    }
+    return {
+      code: 'REVALIDATION_UNAVAILABLE',
+      recoverable: false,
+      requiresRevalidation: true,
+      message: 'Settlement preconditions cannot be verified by this client.',
+    };
+  }
+
+  /**
+   * Revalidates a commitment before retrying a failed settlement.
+   *
+   * Preserves funds: no transfer is attempted here. Returns whether the
+   * commitment is safe to retry and the classified diagnostic if not.
+   */
+  async revalidateBeforeRetry(params: {
+    id: bigint;
+    caller: string;
+    asset?: string;
+  }): Promise<SettlementRevalidationResult> {
+    const diagnostic = await this.diagnoseSettlement(params);
+    const failure: TokenRestrictionFailure | null =
+      diagnostic.code === 'NO_FAILURE_DETECTED' ? null : diagnostic;
+    return {
+      commitmentId: params.id,
+      canRetry: failure === null,
+      diagnostic: failure,
+    };
   }
 
   // ─── Type re-exports for convenience ────────────────────────────────────────

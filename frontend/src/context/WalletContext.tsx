@@ -11,10 +11,31 @@ import {
   getFreighterAddress,
   isFreighterInstalled,
   isFreighterConnected,
+  getWalletCapabilities,
   WalletConnectionError,
+  type WalletCapabilities,
   type WalletErrorCode,
+  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
+import {
+  authorityErrorInfo,
+  enrollPrimaryDevice as enrollPrimaryDeviceService,
+  enrollSecondDevice as enrollSecondDeviceService,
+  loadAuthoritySnapshot,
+  recoverAccount as recoverAccountService,
+  revokeDevice as revokeDeviceService,
+  subscribeAuthorityChanges,
+} from '../lib/walletAuthority';
+import type {
+  AccountAuthority,
+  AuthorityChangeEvent,
+  RecoveryReadiness,
+} from '@pactum/wallet';
+import {
+  getWalletCapabilities,
+  type WalletCapabilities,
+} from '../lib/wallet-adapters/capability-adapter';
 
 export interface WalletContextType {
   address: string | null;
@@ -24,11 +45,32 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
+  /** Signing methods supported by the connected provider, or null when disconnected. */
+  capabilities: WalletCapabilities | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
+  /**
+   * Signing capabilities of the connected provider (PACT-053): whether it can sign a
+   * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
+   * for an unrecognised provider, so UI can render a fail-closed disabled state without a crash.
+   */
+  capabilities: WalletCapabilities;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
   disconnectWallet: () => void;
   clearError: () => void;
+  /** PACT-057 device authority for the connected account (null when disconnected). */
+  authority: AccountAuthority | null;
+  /** Whether losing one device would strand the account. */
+  recoveryReadiness: RecoveryReadiness | null;
+  /** Most recent applied authority changes, newest first — the visible audit trail. */
+  authorityChanges: AuthorityChangeEvent[];
+  /** Human-readable authority failure, safe to surface (never contains key material). */
+  authorityError: string | null;
+  refreshAuthority: () => Promise<void>;
+  /** Enrolls a device: bootstraps the first credential, or adds a second/backup. */
+  enrollDevice: (label: string) => Promise<void>;
+  revokeDevice: (credentialId: string) => Promise<void>;
+  recoverAccount: (lostCredentialIds: string[], label: string) => Promise<void>;
   /**
    * Identity marker for this WalletContext *module instance*, not just its data. This module is
    * exposed to the dashboard/wizard remotes over Module Federation (see
@@ -50,6 +92,13 @@ const WALLET_CONTEXT_MODULE_ID =
     : `wallet-${Date.now()}-${Math.random()}`;
 
 const LOCAL_STORAGE_KEY = 'pactum_wallet_state';
+const SESSION_AUTH_KEY = 'pactum_auth_session';
+
+interface PersistedAuthSession {
+  address: string;
+  token: string;
+  linkedAddresses: string[];
+}
 
 interface PersistedWalletState {
   provider: WalletProviderName | null;
@@ -91,6 +140,45 @@ function clearPersistedState(): void {
   }
 }
 
+function loadAuthSession(expectedAddress: string | null): PersistedAuthSession | null {
+  if (!expectedAddress) return null;
+  try {
+    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PersistedAuthSession;
+    if (
+      !parsed ||
+      typeof parsed.token !== 'string' ||
+      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase()
+    ) {
+      return null;
+    }
+    return {
+      address: parsed.address,
+      token: parsed.token,
+      linkedAddresses: Array.isArray(parsed.linkedAddresses) ? parsed.linkedAddresses : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function persistAuthSession(session: PersistedAuthSession): void {
+  try {
+    sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function clearPersistedAuthSession(): void {
+  try {
+    sessionStorage.removeItem(SESSION_AUTH_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
 export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [address, setAddress] = useState<string | null>(null);
   const [provider, setProvider] = useState<WalletProviderName | null>(null);
@@ -98,6 +186,10 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<WalletErrorCode | null>(null);
+  const [authority, setAuthority] = useState<AccountAuthority | null>(null);
+  const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
+  const [authorityChanges, setAuthorityChanges] = useState<AuthorityChangeEvent[]>([]);
+  const [authorityError, setAuthorityError] = useState<string | null>(null);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -113,6 +205,100 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setError(null);
     setErrorCode(null);
   }, []);
+
+  // ── PACT-057: device authority ─────────────────────────────────────────────
+  const refreshAuthority = useCallback(async () => {
+    if (!address) {
+      setAuthority(null);
+      setRecoveryReadiness(null);
+      return;
+    }
+    try {
+      const snapshot = await loadAuthoritySnapshot(address);
+      setAuthority(snapshot.authority);
+      setRecoveryReadiness(snapshot.readiness);
+    } catch (err) {
+      console.warn('[WalletContext] Failed to load authority:', err);
+    }
+  }, [address]);
+
+  // Reload authority whenever the connected account changes.
+  useEffect(() => {
+    if (!address) {
+      setAuthority(null);
+      setRecoveryReadiness(null);
+      setAuthorityChanges([]);
+      return;
+    }
+    void refreshAuthority();
+  }, [address, refreshAuthority]);
+
+  // Surface applied authority changes (the visible audit trail).
+  useEffect(() => subscribeAuthorityChanges((change) => {
+    setAuthorityChanges((prev) => [change, ...prev].slice(0, 25));
+  }), []);
+
+  const runAuthorityAction = useCallback(
+    async (action: () => Promise<unknown>) => {
+      setAuthorityError(null);
+      try {
+        await action();
+      } catch (err) {
+        setAuthorityError(authorityErrorInfo(err).message);
+      } finally {
+        await refreshAuthority();
+      }
+    },
+    [refreshAuthority],
+  );
+
+  const enrollDevice = useCallback(
+    async (label: string) => {
+      if (!address) return;
+      const active = authority?.credentials.filter((c) => c.status === 'active') ?? [];
+      if (active.length === 0) {
+        // Bootstrapping the account's very first credential.
+        await runAuthorityAction(() => enrollPrimaryDeviceService(address, label));
+        return;
+      }
+      await runAuthorityAction(() =>
+        enrollSecondDeviceService(address, label, active[0]!.id),
+      );
+    },
+    [address, authority, runAuthorityAction],
+  );
+
+  const revokeDevice = useCallback(
+    async (credentialId: string) => {
+      if (!address) return;
+      const authorizer = authority?.credentials.find(
+        (c) => c.status === 'active' && c.id !== credentialId,
+      )?.id;
+      if (!authorizer) {
+        setAuthorityError('Another active device is required to authorize this revocation.');
+        return;
+      }
+      await runAuthorityAction(() => revokeDeviceService(address, credentialId, authorizer));
+    },
+    [address, authority, runAuthorityAction],
+  );
+
+  const recoverAccount = useCallback(
+    async (lostCredentialIds: string[], label: string) => {
+      if (!address) return;
+      const survivor = authority?.credentials.find(
+        (c) => c.status === 'active' && !lostCredentialIds.includes(c.id),
+      )?.id;
+      if (!survivor) {
+        setAuthorityError('No surviving device can authorize recovery.');
+        return;
+      }
+      await runAuthorityAction(() =>
+        recoverAccountService(address, lostCredentialIds, label, survivor),
+      );
+    },
+    [address, authority, runAuthorityAction],
+  );
 
   // Auto-connect check on mount: restore persisted session (public key only, no secrets).
   useEffect(() => {
@@ -201,11 +387,30 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     [applyError],
   );
 
+  const checkReadiness = useCallback(
+    async (input: Omit<PaymentReadinessParams, 'sourceAddress'>): Promise<ReadinessResult> => {
+      if (!address) {
+        const missingSigner: ReadinessIssue = {
+          code: 'SOURCE_ACCOUNT_MISSING',
+          field: 'source',
+          message: 'Connect a wallet before checking payment readiness.',
+          action: 'FUND_SOURCE',
+          guidance: 'Connect the source wallet, then run the readiness check again.',
+          details: {},
+        };
+        throw new WalletReadinessError([missingSigner]);
+      }
+      return preflightPaymentReadiness({ ...input, sourceAddress: address });
+    },
+    [address],
+  );
+
   const disconnectWallet = useCallback(() => {
     const wasSocial = provider === 'web3auth';
     setAddress(null);
     setProvider(null);
     clearPersistedState();
+    clearAuthSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
@@ -232,10 +437,20 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
+        capabilities: provider ? getWalletCapabilities(provider) : null,
         isSocialLogin: provider === 'web3auth',
+        capabilities: getWalletCapabilities(provider),
         connectWallet,
         disconnectWallet,
         clearError,
+        authority,
+        recoveryReadiness,
+        authorityChanges,
+        authorityError,
+        refreshAuthority,
+        enrollDevice,
+        revokeDevice,
+        recoverAccount,
         contextModuleId: WALLET_CONTEXT_MODULE_ID,
       }}
     >

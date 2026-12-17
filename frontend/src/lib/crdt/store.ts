@@ -6,6 +6,10 @@ import { BroadcastChannelProvider } from './broadcastchannel';
 import { mergeCommitmentsFromCanonical, mergeReputationsFromCanonical } from './merge';
 import type { CanonicalState, StoredCommitment, StoredReputation } from './types';
 import { WebRTCProvider, type WebRTCProviderOptions } from './webrtc';
+import {
+  experimentalFeatureDisabledMessage,
+  isExperimentalFeatureEnabled,
+} from '@/lib/experimentalFeatures';
 
 /** Room used by both the IndexedDB persistence and the BroadcastChannel provider. */
 export const SYNC_ROOM = 'pactum-cache-v1';
@@ -88,6 +92,12 @@ class SyncStore {
    * ignored: peer sync is additive, not required for the app to function.
    */
   connectPeerSync(address: string, options?: WebRTCProviderOptions): void {
+    // Experimental bridge entrypoint (Issue #401): never open a WebRTC mesh
+    // unless explicitly enabled, even if a caller reaches this directly.
+    if (!isExperimentalFeatureEnabled('crdtBridge')) {
+      console.info(`[crdt-bridge] ${experimentalFeatureDisabledMessage('crdtBridge')}`);
+      return;
+    }
     if (this.webrtcProvider || typeof RTCPeerConnection === 'undefined') return;
     const provider = new WebRTCProvider(SYNC_ROOM, this.doc, address, options);
     this.webrtcProvider = provider;

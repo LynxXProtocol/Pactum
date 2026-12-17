@@ -8,6 +8,22 @@ every rule is reproducible against a fixed testnet fixture.
 This package implements PACT-034 ([#409](https://github.com/LynxXProtocol/Pactum/issues/409)),
 _Submit delivery commitments with immutable versions_.
 
+It also exposes:
+
+- `ExactAmountFunding` for PACT-032 ([#408](https://github.com/LynxXProtocol/Pactum/issues/408)).
+- `IdempotentSettlementExecutor` for PACT-036 ([#484](https://github.com/LynxXProtocol/Pactum/issues/484)), persisting every transaction attempt, inspecting canonical ledger status before retry, and enforcing confirmed transfer + fee accounting before marking a settlement `paid`.
+
+For PACT-032, `ExactAmountFunding` requires both parties' accepted-terms record to match the pact's
+canonical digest, resolves the pinned policy, reserves an idempotency key, checks
+that the bound escrow starts empty, deposits the pact's exact smallest-unit
+amount, and verifies the credited escrow balance before returning a receipt.
+The receipt store must be durable and atomic across workers. An ambiguous chain
+submission intentionally leaves its reservation in place for reconciliation;
+retrying cannot submit a second deposit. The escrow interface is the agreed
+PACT-031 boundary: it must bind address and asset to the pact, honor the supplied
+idempotency key on the chain, and return only after transaction success. This
+package does not independently sign transactions or infer accepted terms.
+
 ## Why it exists
 
 Before this change the repo could create a commitment with a `terms_hash` and a
@@ -149,6 +165,37 @@ Rejections are fail-closed (`DEADLINE_NOT_ELAPSED`, `ESCALATION_NOT_AVAILABLE`,
 `UNSUPPORTED_ASSET`), retries are idempotent per `(pact, remedy)` while an
 escalation is open, and a withdrawal keeps the attempt in history so a reopen
 appends attempt 2 rather than rewriting attempt 1.
+
+## Idempotent settlement execution (PACT-036 / #484)
+
+`IdempotentSettlementExecutor` consumes a PACT-035 `SettlementAuthorization` and executes settlement with durable attempt tracking and strict payout/fee verification:
+
+```ts
+const executor = new IdempotentSettlementExecutor({
+  pacts,
+  policies,
+  authorizations,
+  delivery,
+  adapter,
+  signer,
+  clock,
+});
+
+const result = await executor.execute({
+  pactId,
+  actor: buyerAddress,
+  authorizationId,
+  idempotencyKey: 'exec-1',
+  protocolFeeAmount: 500_000n,
+  feeCollector: collectorAddress,
+  maxNetworkFeeStroops: 100_000n,
+});
+```
+
+### Invariants & recovery rules
+
+- **Persisted attempts & canonical inspection before retry:** Every attempt (`prepared` → `submitted` → `timed_out` / `confirmed` / `failed_retryable` / `quarantined`) is persisted with its `sequence`, `minTime`, `maxTime`, and `envelopeDigest` before broadcast. Any retry inspects `adapter.inspectCanonicalTransaction` first: an already-confirmed attempt recovers `paid` without a second submission, an in-flight/unexpired attempt fails closed (`ATTEMPT_IN_FLIGHT`, 409), and a new attempt is only created once canonical inspection confirms failure or `currentLedgerCloseTime > attempt.maxTime`.
+- **Never mark `paid` before confirmed transfer and fee accounting:** Transitioning `paymentStatus` to `paid` requires closed-ledger confirmation, confirmed transfer proof(s) matching `netPayeeAmount` (and `protocolFeeAmount` if non-zero), bounded `chargedNetworkFeeStroops <= maxNetworkFeeStroops` (never drawn from escrow principal), and exact escrow conservation (`escrowBalanceBefore - escrowBalanceAfter === pact.amount`, `escrowBalanceAfter === 0n`).
 
 ## Dependency boundaries
 

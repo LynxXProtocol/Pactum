@@ -3,7 +3,25 @@ import { z, ZodError } from 'zod';
 import { ReputationCache } from '../cache/reputationCache';
 import { CertificateService } from '../services/CertificateService';
 import { queryTimescale } from '../db/timescale';
+import pool from '../db/timescale';
 import { SorobanClient } from '../soroban/client';
+import {
+  AuthService,
+  PostgresAuthStore,
+  getSubjectAddresses,
+  handleAuthError,
+  requireAuth,
+  subjectControlsAddress,
+} from '../auth';
+import {
+  CorrectionError,
+  PaidHistoryCorrectionService,
+  PaidHistoryProjectorStore,
+  PostgresPaidHistoryCorrectionStore,
+  PostgresPaidHistoryProjectorStore,
+  redactCorrectionForSubject,
+  toPublicPaidHistory,
+} from '../reputation/paid-history';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 const DEFAULT_HISTORY_DAYS = 30;
@@ -22,7 +40,7 @@ const validateExportRequest = (req: Request, res: Response, next: NextFunction):
     next();
   } catch (error) {
     if (error instanceof ZodError) {
-      const formattedErrors = error.errors.map((err) => ({
+      const formattedErrors = error.issues.map((err) => ({
         field: err.path.join('.'),
         message: err.message,
       }));
@@ -37,11 +55,63 @@ const validateExportRequest = (req: Request, res: Response, next: NextFunction):
   }
 };
 
+const appendCorrectionSchema = z.object({
+  pactId: z.string().min(1),
+  expectedVersion: z.number().int().min(0),
+  action: z.enum(['reclassify', 'exclude', 'restore']),
+  reason: z.string().min(3).max(1000),
+  ticketRef: z.string().max(128).optional(),
+  idempotencyKey: z.string().max(128).optional(),
+  correctedFields: z
+    .object({
+      category: z
+        .enum(['paid', 'late', 'split_resolved', 'refunded', 'disputed', 'cancelled', 'legacy'])
+        .optional(),
+      dueAt: z.string().datetime().optional(),
+      finalizedAt: z.string().datetime().optional(),
+      paidAmountMinor: z.number().int().min(0).optional(),
+      refundAmountMinor: z.number().int().min(0).optional(),
+      evidence: z
+        .object({
+          kind: z.enum([
+            'settlement_receipt',
+            'refund_receipt',
+            'split_resolution',
+            'dispute_record',
+            'cancellation_record',
+            'legacy_attestation',
+          ]),
+          verified: z.boolean(),
+          reference: z.string().min(1).optional(),
+        })
+        .optional(),
+      legacyOutcome: z.enum(['fulfilled', 'late', 'breached']).optional(),
+    })
+    .optional(),
+});
+
+export interface ReputationRouterOptions {
+  authService?: AuthService;
+  projectorStore?: PaidHistoryProjectorStore;
+  correctionService?: PaidHistoryCorrectionService;
+}
+
 export function createReputationRouter(
   cache: ReputationCache,
   sorobanClient?: SorobanClient,
+  options: ReputationRouterOptions = {},
 ): Router {
   const router = Router();
+  const authService = options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
+  const projectorStore =
+    options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
+  const correctionService =
+    options.correctionService ??
+    new PaidHistoryCorrectionService({
+      projectorStore,
+      correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
+    });
+  const authenticate = requireAuth(authService);
 
   // POST /export/certificate - Exports a Reputation Certificate (VC)
   router.post(
@@ -133,6 +203,105 @@ export function createReputationRouter(
       res.status(500).json({ error: 'Failed to query trust score', details: message });
     }
   });
+
+  router.get('/:address/paid-history', async (req: Request, res: Response) => {
+    const rawAddress = req.params.address;
+    const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+
+    if (!STELLAR_ADDRESS.test(address)) {
+      res.status(400).json({ error: 'Invalid Stellar account address' });
+      return;
+    }
+
+    try {
+      const rebuilt = await correctionService.rebuildForSubject(address);
+      res.status(200).json(toPublicPaidHistory(rebuilt.summary));
+    } catch (error) {
+      console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
+      res.status(500).json({ error: 'Failed to evaluate paid history' });
+    }
+  });
+
+  router.get(
+    '/:address/paid-history/corrections',
+    authenticate,
+    async (req: Request, res: Response) => {
+      const rawAddress = req.params.address;
+      const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+      if (!STELLAR_ADDRESS.test(address)) {
+        res.status(400).json({ error: 'Invalid Stellar account address' });
+        return;
+      }
+
+      const actorAddresses = getSubjectAddresses(req.auth!);
+      const isReviewer = correctionService.isAuthorizedReviewer(actorAddresses);
+      const isSubject = subjectControlsAddress(req.auth, address);
+      if (!isReviewer && !isSubject) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only the subject or an authorized reviewer may inspect paid-history corrections',
+        });
+        return;
+      }
+
+      try {
+        const pactId = typeof req.query.pactId === 'string' ? req.query.pactId : undefined;
+        const corrections = await correctionService.listCorrections(address, pactId);
+        const sanitized = isReviewer ? corrections : corrections.map(redactCorrectionForSubject);
+        res.status(200).json({ address, corrections: sanitized });
+      } catch (error) {
+        if (handleAuthError(res, error)) return;
+        console.error(`[reputation] Failed to list corrections for ${address}:`, error);
+        res.status(500).json({ error: 'Failed to list paid-history corrections' });
+      }
+    },
+  );
+
+  router.post(
+    '/:address/paid-history/corrections',
+    authenticate,
+    async (req: Request, res: Response) => {
+      const rawAddress = req.params.address;
+      const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+      if (!STELLAR_ADDRESS.test(address)) {
+        res.status(400).json({ error: 'Invalid Stellar account address' });
+        return;
+      }
+
+      const parsed = appendCorrectionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const correction = await correctionService.appendCorrection({
+          subject: address,
+          pactId: parsed.data.pactId,
+          expectedVersion: parsed.data.expectedVersion,
+          action: parsed.data.action,
+          reason: parsed.data.reason,
+          reviewerAddress: req.auth!.primaryAddress,
+          ticketRef: parsed.data.ticketRef,
+          idempotencyKey: parsed.data.idempotencyKey,
+          correctedFields: parsed.data.correctedFields,
+        });
+        const rebuilt = await correctionService.rebuildForSubject(address);
+        res.status(201).json({
+          correction,
+          summary: toPublicPaidHistory(rebuilt.summary),
+        });
+      } catch (error) {
+        if (handleAuthError(res, error)) return;
+        if (error instanceof CorrectionError) {
+          res.status(error.statusCode).json({ error: error.code, message: error.message });
+          return;
+        }
+        console.error(`[reputation] Failed to append correction for ${address}:`, error);
+        res.status(500).json({ error: 'Failed to append paid-history correction' });
+      }
+    },
+  );
 
   router.get('/:address', async (req: Request, res: Response) => {
     const rawAddress = req.params.address;

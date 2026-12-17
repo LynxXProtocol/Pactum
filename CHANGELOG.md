@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- Correlation-aware support lookup for Payment Pacts (#374): opaque
+  `sup_<32 hex>` support references link an unsigned intent to its canonical
+  transaction status, public lookup returns safe status fields only, and
+  operator diagnostics require `SUPPORT_OPERATOR_TOKEN` (fail-closed when
+  unset). See `docs/payment-pacts/support-lookup.md`.
+- PACT-005 verifiable completion and paid-history reputation policy (`pact-005.v1`):
+  versioned paid/late/split-resolved/refunded/disputed/cancelled/legacy categories,
+  minimum history and repeated-counterparty eligibility rules, self-dealing exclusion,
+  deterministic fixtures, and public/private summary boundaries under
+  `backend/src/reputation/paid-history`. Legacy contract and ZK scores are labeled as
+  legacy and remain behavior-compatible.
 
 - Web3Auth social login for Web2 onboarding (#214): "Login with Google" (and
   other Web3Auth socials) provisions a non-custodial Stellar keypair beside

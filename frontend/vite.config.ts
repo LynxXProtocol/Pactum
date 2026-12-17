@@ -44,6 +44,7 @@ export default defineConfig(({ mode }) => {
         exposes: {
           './WalletContext': './src/context/WalletContext.tsx',
           './queryClient': './src/lib/queryClient.ts',
+          './walletSigning': './src/lib/walletSigning.ts',
         },
         remotes: {
           dashboard: {
@@ -71,6 +72,9 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
+        // PACT-057: bundle the wallet-authority package straight from source so the
+        // host build/dev does not depend on a separate `packages/wallet` build step.
+        '@pactum/wallet': path.resolve(import.meta.dirname, '../packages/wallet/src/index.ts'),
       },
     },
     define: {

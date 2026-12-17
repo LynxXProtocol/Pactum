@@ -1,0 +1,118 @@
+export type PactStatus = 'draft' | 'accepted' | 'frozen' | 'cancelled';
+
+export interface PactTerms {
+  title: string;
+  description: string;
+  amountMinor: number;
+  currency: string;
+  dueAt: string;
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export interface PactVersionRecord {
+  pactId: string;
+  version: number;
+  terms: PactTerms;
+  termsHash: string;
+  createdBy: string;
+  createdAt: string;
+  frozen: boolean;
+}
+
+export interface PactRecord {
+  id: string;
+  seller: string;
+  buyer: string | null;
+  resolver: string | null;
+  status: PactStatus;
+  currentVersion: number;
+  acceptedVersion: number | null;
+  termsHash: string;
+  terms: PactTerms;
+  createdAt: string;
+  updatedAt: string;
+  acceptedAt: string | null;
+}
+
+export interface PactInvitationRecord {
+  id: string;
+  pactId: string;
+  version: number;
+  termsHash: string;
+  tokenHash: string;
+  tokenPrefix: string;
+  createdBy: string;
+  intendedBuyer: string | null;
+  expiresAt: string;
+  revokedAt: string | null;
+  acceptedAt: string | null;
+  acceptedBy: string | null;
+  createdAt: string;
+}
+
+export type PublicPactInvitation = Omit<PactInvitationRecord, 'tokenHash'>;
+
+export interface CreateInvitationResult {
+  invitation: PublicPactInvitation;
+  /** High-entropy secret token returned only once at creation time. */
+  token: string;
+}
+
+export interface InvitationPreview {
+  invitationId: string;
+  pactId: string;
+  version: number;
+  termsHash: string;
+  seller: string;
+  resolver: string | null;
+  intendedBuyer: string | null;
+  terms: PactTerms;
+  expiresAt: string;
+  pactStatus: PactStatus;
+}
+
+export class PactError extends Error {
+  constructor(
+    public readonly statusCode: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'PactError';
+  }
+}
+
+export class PactValidationError extends PactError {
+  constructor(code = 'BAD_REQUEST', message = 'Invalid pact request') {
+    super(400, code, message);
+    this.name = 'PactValidationError';
+  }
+}
+
+export class PactForbiddenError extends PactError {
+  constructor(code = 'FORBIDDEN', message = 'Access denied') {
+    super(403, code, message);
+    this.name = 'PactForbiddenError';
+  }
+}
+
+export class PactNotFoundError extends PactError {
+  constructor(code = 'NOT_FOUND', message = 'Pact or invitation not found') {
+    super(404, code, message);
+    this.name = 'PactNotFoundError';
+  }
+}
+
+export class PactConflictError extends PactError {
+  constructor(code = 'CONFLICT', message = 'Pact version or state conflict') {
+    super(409, code, message);
+    this.name = 'PactConflictError';
+  }
+}
+
+export class PactGoneError extends PactError {
+  constructor(code = 'INVITATION_GONE', message = 'Invitation is expired or revoked') {
+    super(410, code, message);
+    this.name = 'PactGoneError';
+  }
+}
