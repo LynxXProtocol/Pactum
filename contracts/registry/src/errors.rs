@@ -106,4 +106,26 @@ pub enum Error {
     AdminAlreadySet = 46,
     /// The submitted zero-knowledge range proof did not verify.
     InvalidRangeProof = 47,
+    /// The settlement lifecycle event schema version is not understood by this
+    /// executable; the event must be rejected rather than guessed at.
+    UnsupportedEventVersion = 48,
+    /// A settlement lifecycle event payload is malformed, truncated, or its
+    /// fields do not match the canonical pact binding / operation identity.
+    InvalidEventPayload = 49,
+    /// The event schema version does not match the version pinned for the
+    /// pact binding, so the event cannot be attributed to the accepted pact.
+    EventVersionMismatch = 50,
+    /// No implementation identity (wasm hash) has been pinned for the provider,
+    /// so its code cannot be verified and the operation fails closed.
+    ProviderImplementationNotPinned = 51,
+    /// The provider's current implementation identity differs from the pinned
+    /// hash (code drift detected); the deployment is rejected.
+    ProviderImplementationMismatch = 52,
+    /// The requested provider upgrade is incompatible with the pinned
+    /// implementation identity or upgrade powers and is rejected.
+    UnsupportedProviderUpgrade = 53,
+    /// The provider deployment has been quarantined after an incompatible
+    /// upgrade; new bindings are refused while existing exit procedures remain
+    /// available.
+    ProviderQuarantined = 54,
 }
