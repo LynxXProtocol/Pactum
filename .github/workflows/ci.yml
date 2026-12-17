@@ -9,14 +9,14 @@ on:
 jobs:
   contract-tests:
     name: Contract Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32-unknown-unknown
 
@@ -35,18 +35,17 @@ jobs:
       # executable swap, so the artifacts have to exist before the tests are compiled.
       - name: Build Wasm artifacts for the upgrade tests
         working-directory: contracts
-        run: cargo build --target wasm32-unknown-unknown --release
+        run: cargo build --target wasm32-unknown-unknown --release --locked
 
       - name: Run Soroban contract test suite
         working-directory: contracts
-        run: cargo test --workspace --features registry/wasm-tests,timelock/wasm-tests
+        run: cargo test --workspace --features registry/wasm-tests,timelock/wasm-tests --locked
 
   zk-tests:
     name: ZK Circuit Tests
-    runs-on: ubuntu-latest
-    # Building circom from source dominates a cold run. The cap is here so a hang in
-    # the proving toolchain fails the job promptly instead of burning the default
-    # six-hour budget.
+    runs-on: ubuntu-24.04
+    # The cap is here so a hang in the proving toolchain fails the job
+    # promptly instead of burning the default six-hour budget.
     timeout-minutes: 30
 
     steps:
@@ -55,48 +54,40 @@ jobs:
 
       # Node 22.18+ runs the package's TypeScript sources directly, so there is no
       # build step to keep in sync with the tests.
-      - name: Set up Node.js 22.x
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      # circom is not published to npm, so it is built from source and cached — the
-      # circuit tests skip without it, and a skipped circuit test proves nothing.
-      - name: Cache circom binary
-        id: cache_circom
-        uses: actions/cache@v4
-        with:
-          path: ~/.cargo/bin/circom
-          key: ${{ runner.os }}-circom-2.2.3
-
-      - name: Build circom from source
-        if: steps.cache_circom.outputs.cache-hit != 'true'
-        run: cargo install --locked --git https://github.com/iden3/circom.git --tag v2.2.3 circom
+      # circom is not published to npm. Install the exact upstream release
+      # binary and verify its checksum — the circuit tests skip without it,
+      # and a skipped circuit test proves nothing. Keep this version and
+      # checksum in sync with .github/workflows/zk.yml.
+      - name: Install circom 2.2.3 (pinned, checksum-verified)
+        run: |
+          curl -sSL -o circom https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
+          echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom" | sha256sum --check -
+          chmod +x circom
+          sudo mv circom /usr/local/bin/
+          circom --version
 
       - name: Cache npm dependencies
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-node-zk-${{ hashFiles('zk/package-lock.json', 'zk/package.json') }}
+          key: ${{ runner.os }}-node-zk-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-zk-
 
+      # One root workspace, one lockfile (docs/reproducible-installs.md):
+      # a workspace-scoped `npm ci` resolves the same locked graph as a
+      # full root install. There is deliberately no `npm install` fallback.
       - name: Install zk dependencies
-        working-directory: zk
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci || npm install
-          else
-            npm install
-          fi
+        run: npm ci -w zk --include-workspace-root=false
 
       - name: Compile circuit and run the Groth16 setup
         working-directory: zk
         run: |
-          export PATH="$HOME/.cargo/bin:$PATH"
           npm run build:circuit
 
       - name: Run zk test suite
@@ -105,7 +96,7 @@ jobs:
 
   migration-dry-run:
     name: Migration Dry-Run
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       # Custom runner reads TIMESCALEDB_* env vars; point them at the ephemeral
       # timescaledb service container spun up for this job.
@@ -119,11 +110,7 @@ jobs:
         # Same image docker-compose.yml uses for the real service, so
         # CREATE EXTENSION timescaledb (001_timescale_setup.sql) succeeds here
         # instead of only in the full docker-compose e2e stack.
-        # Pull through Google's Docker Hub mirror: GitHub-hosted runners can
-        # fail anonymous Docker Hub pulls with "authentication required", which
-        # cannot be fixed by a login step because service containers are pulled
-        # before any workflow step runs.
-        image: mirror.gcr.io/timescale/timescaledb:latest-pg16
+        image: timescale/timescaledb:2.32.3-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_migration_test
@@ -139,27 +126,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('backend/package-lock.json', 'backend/package.json') }}
+          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-
 
       - name: Install backend dependencies
-        working-directory: backend
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+        run: npm ci -w backend --include-workspace-root=false
 
       - name: Build backend
         working-directory: backend
@@ -174,21 +155,18 @@ jobs:
 
   backend-tests:
     name: Backend Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
       # Testcontainers environment variables for GitHub Actions
       TESTCONTAINERS_RYUK_DISABLED: true
       TESTCONTAINERS_RYUK_PRIVILEGED: true
       DOCKER_HOST: unix:///var/run/docker.sock
-      # Mirror Docker Hub image pulls for Testcontainers (same reason as the
-      # service container image above).
-      TESTCONTAINERS_HUB_IMAGE_NAME_PREFIX: mirror.gcr.io/
 
     services:
       postgres:
         # Integration tests apply migrations that require the TimescaleDB extension.
-        image: mirror.gcr.io/timescale/timescaledb:latest-pg16
+        image: timescale/timescaledb:2.32.3-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_test
@@ -210,61 +188,36 @@ jobs:
           sudo chmod 666 /var/run/docker.sock
           docker info
 
-      # Temporary check until the backend phase begins: skip gracefully if package.json does not exist or is empty
-      - name: Check if backend package.json exists and is non-empty
-        id: check_backend
-        run: |
-          if [ -s backend/package.json ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Backend Skipped::backend/package.json is missing or empty. Skipping backend tests gracefully until backend phase begins."
-          fi
-
-      - name: Set up Node.js 22.x (LTS)
-        if: steps.check_backend.outputs.ready == 'true'
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
-        if: steps.check_backend.outputs.ready == 'true'
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('backend/package-lock.json', 'backend/package.json') }}
+          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-node-
 
+      # Root workspace install, scoped to the backend; no fallback. A
+      # lockfile drift fails this step explicitly instead of resolving a
+      # different graph (docs/reproducible-installs.md).
       - name: Install backend dependencies
-        if: steps.check_backend.outputs.ready == 'true'
-        working-directory: backend
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci || npm install
-          else
-            npm install
-          fi
+        run: npm ci -w backend --include-workspace-root=false
 
       - name: Run backend linter
-        if: steps.check_backend.outputs.ready == 'true'
         working-directory: backend
         run: npm run --if-present lint
 
       - name: Run backend test suite
-        if: steps.check_backend.outputs.ready == 'true'
         working-directory: backend
-        run: |
-          if node -e "const pkg = require('./package.json'); process.exit(pkg.scripts && pkg.scripts.test && pkg.scripts.test !== 'echo \"Error: no test specified\" && exit 1' ? 0 : 1)"; then
-            npm test
-          else
-            echo "No valid test script defined in backend/package.json yet. Skipping test execution."
-          fi
+        run: npm test
 
       # Testcontainers boots its own ephemeral Postgres via the Docker daemon
-      # already available on ubuntu-latest -- no services: entry needed.
+      # already available on ubuntu-24.04 -- no services: entry needed.
       - name: Run backend integration tests (Testcontainers)
-        if: steps.check_backend.outputs.ready == 'true'
         working-directory: backend
         # Do not reuse the service database populated by the previous test step.
         # Each integration suite creates and migrates its own disposable database.
@@ -272,16 +225,16 @@ jobs:
 
   frontend-checks:
     name: Frontend Checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
         uses: actions/cache@v4
@@ -289,15 +242,15 @@ jobs:
           path: |
             ~/.npm
             ~/.cache/ms-playwright
-          key: ${{ runner.os }}-frontend-node-${{ hashFiles('frontend/package-lock.json', 'frontend/package.json') }}
+          key: ${{ runner.os }}-frontend-node-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-frontend-node-
 
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
+      # Host and both Module Federation remotes are members of the one root
+      # workspace, so a single scoped install resolves the same locked
+      # graph (including shared-singleton versions) for all three.
+      - name: Install frontend host and remote dependencies
+        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
 
       - name: Run frontend linter
         working-directory: frontend
@@ -316,55 +269,36 @@ jobs:
         # playwright.config.ts (testDir: ./e2e) runs both a chromium and a firefox project.
         run: npx playwright install --with-deps chromium firefox
 
-      # playwright.config.ts's webServer also builds+previews the dashboard/wizard Module
-      # Federation remotes (see docs/module-federation.md) since the host now lazy-loads them
-      # instead of bundling them directly -- each is an independent npm project needing its own
-      # install.
-      - name: Install dashboard remote dependencies
-        working-directory: frontend-dashboard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
-
-      - name: Install wizard remote dependencies
-        working-directory: frontend-wizard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
-
+      # playwright.config.ts's webServer also builds+previews the dashboard/wizard
+      # Module Federation remotes (see docs/module-federation.md); their
+      # dependencies were installed with the host above.
       - name: Run frontend e2e tests
         working-directory: frontend
         run: npm run test:e2e
 
   sdk-tests:
     name: SDK Tests (@pactum/sdk)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
         uses: actions/cache@v4
         with:
           path: ~/.npm
-          key: ${{ runner.os }}-sdk-node-${{ hashFiles('sdk/js/package-lock.json', 'sdk/js/package.json') }}
+          key: ${{ runner.os }}-sdk-node-${{ hashFiles('package-lock.json') }}
           restore-keys: |
             ${{ runner.os }}-sdk-node-
 
       - name: Install SDK dependencies
-        working-directory: sdk/js
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci || npm install
-          else
-            npm install
-          fi
+        run: npm ci -w sdk/js --include-workspace-root=false
 
       - name: Build SDK
         working-directory: sdk/js
@@ -376,16 +310,16 @@ jobs:
 
   cli-tests:
     name: CLI Tests (@pactum/cli)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
       - name: Cache npm dependencies
         uses: actions/cache@v4
@@ -395,12 +329,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-cli-node-
 
-      # @pactum/cli has no package-lock.json of its own -- it's a root npm
-      # workspace member (like @pactum/sdk, which it depends on via
-      # `file:../../sdk/js`), so it's installed from the repo root, not in
-      # isolation the way sdk/js and evm are.
+      # Every package is a root workspace member with the one root
+      # lockfile; the CLI and the SDK it depends on are installed scoped
+      # from that same locked graph.
       - name: Install workspace dependencies
-        run: npm ci
+        run: npm ci -w packages/cli -w sdk/js --include-workspace-root=false
 
       # The CLI imports @pactum/sdk's built output (main/module/exports all
       # point at ./dist), not its TypeScript sources -- without this step the
@@ -422,38 +355,57 @@ jobs:
         working-directory: packages/cli
         run: npm run build
 
-  frontend-tests:
-    name: Frontend Tests (Module Federation)
-    runs-on: ubuntu-latest
+  settlement-tests:
+    name: Settlement Tests (@pactum/settlement)
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 22.x (LTS)
+      - name: Set up Node.js (.nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
 
-      # The host and the two Module Federation remotes it loads at runtime (see
-      # docs/module-federation.md) are independent npm projects, each installed separately.
-      - name: Install host dependencies
-        working-directory: frontend
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
+      - name: Cache npm dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-settlement-node-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-settlement-node-
 
-      - name: Install dashboard remote dependencies
-        working-directory: frontend-dashboard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
+      # packages/settlement joined the root workspace on main; install it
+      # scoped from the same root lockfile as every other package and run
+      # its own ci script (typecheck + tests + build) so the new workspace
+      # is exercised, not just locked.
+      - name: Install workspace dependencies
+        run: npm ci -w packages/settlement --include-workspace-root=false
 
-      - name: Install wizard remote dependencies
-        working-directory: frontend-wizard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
+      - name: Typecheck, test and build settlement
+        working-directory: packages/settlement
+        run: npm run ci
+
+  frontend-tests:
+    name: Frontend Tests (Module Federation)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # The host and the two Module Federation remotes it loads at runtime
+      # (see docs/module-federation.md) are members of the one root
+      # workspace; one scoped install gives all three the same locked
+      # graph, including shared-singleton versions.
+      - name: Install host and remote dependencies
+        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
 
       - name: Typecheck and build dashboard remote
         working-directory: frontend-dashboard-remote
@@ -488,9 +440,46 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
+  reproducible-installs:
+    name: Reproducible Installs
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Fails with the offending file and the fix if a nested lockfile, a
+      # fallback install, a floating toolchain/image version, or a
+      # host/remote version skew reappears (issue #402).
+      - name: Check reproducible-install invariants
+        run: node scripts/ci/check-reproducible-installs.mjs
+
+      - name: Run reproducible-install guard tests
+        run: node --test scripts/ci/check-reproducible-installs.test.mjs
+
+      # Explicit lockfile-sync proof: `npm ci` refuses (EUSAGE) when
+      # package.json and package-lock.json disagree, instead of resolving
+      # a new graph the way `npm install` would.
+      - name: Verify root lockfile is in sync (npm ci dry-run)
+        run: npm ci --dry-run --ignore-scripts
+
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Verify Cargo.lock is in sync
+        working-directory: contracts
+        run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
+
   compose-config:
     name: Compose Config Validation
-    runs-on: ubuntu-latest
+    # Pinned like every other job (docs/reproducible-installs.md); the
+    # upstream job arrived with ubuntu-latest and was pinned on merge.
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository

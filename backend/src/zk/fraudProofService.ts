@@ -75,7 +75,7 @@ export class FraudProofService {
       }),
       new xdr.ScMapEntry({
         key: xdr.ScVal.scvSymbol('due_at'),
-        val: xdr.ScVal.scvU64(xdr.Uint64(Number(inputs.operation.dueAt))),
+        val: xdr.ScVal.scvU64(new xdr.Uint64(Number(inputs.operation.dueAt))),
       }),
       new xdr.ScMapEntry({
         key: xdr.ScVal.scvSymbol('issuer'),

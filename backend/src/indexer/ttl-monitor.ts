@@ -56,9 +56,6 @@ import type { rpc as SorobanRpc, xdr as SorobanXdr } from '@stellar/stellar-sdk'
   'resolution-mode': 'import',
 };
 
-type StellarScVal = NonNullable<Parameters<typeof SorobanXdr.ScVal.scvVec>[0]>[number];
-type StellarScAddress = Parameters<typeof SorobanXdr.ScVal.scvAddress>[0];
-
 /**
  * Minimal interface for the Soroban RPC methods the monitor needs, so it can
  * be replaced with a test double without a live network connection.
@@ -312,10 +309,8 @@ export class TtlMonitor {
     // Lazy-import the SDK to stay compatible with both ESM and CJS.
     const sdk = await (import('@stellar/stellar-sdk') as Promise<{
       xdr: typeof SorobanXdr;
-      Address: {
-        fromString(s: string): { toScVal(): StellarScVal; toScAddress(): StellarScAddress };
-      };
-      Contract: new (id: string) => { address(): { toScAddress(): StellarScAddress } };
+      Address: { fromString(s: string): { toScVal(): unknown; toScAddress(): unknown } };
+      Contract: new (id: string) => { address(): { toScAddress(): unknown } };
       nativeToScVal(v: unknown, opts?: { type: string }): unknown;
     }>);
 
@@ -352,10 +347,8 @@ export class TtlMonitor {
   private encodeAddressKeys(
     sdk: {
       xdr: typeof SorobanXdr;
-      Address: {
-        fromString(s: string): { toScVal(): StellarScVal; toScAddress(): StellarScAddress };
-      };
-      Contract: new (id: string) => { address(): { toScAddress(): StellarScAddress } };
+      Address: { fromString(s: string): { toScVal(): unknown; toScAddress(): unknown } };
+      Contract: new (id: string) => { address(): { toScAddress(): unknown } };
       nativeToScVal(v: unknown, opts?: { type: string }): unknown;
     },
     address: string,
@@ -363,14 +356,14 @@ export class TtlMonitor {
     const { xdr } = sdk;
 
     const stellarAddress = sdk.Address.fromString(address);
-    const addressScVal = stellarAddress.toScVal();
+    const addressScVal = stellarAddress.toScVal() as InstanceType<typeof xdr.ScVal>;
 
     // Use sdk.Contract to obtain a correctly typed ScAddress for the contract
     // key.  The Contract constructor internally decodes the C… Strkey and
     // produces the right XDR Opaque Hash type that xdr.ScAddress expects.
     const contractScAddress = new sdk.Contract(this.options.contractId)
       .address()
-      .toScAddress();
+      .toScAddress() as InstanceType<typeof xdr.ScAddress>;
 
     const buildKey = (variantName: string): string => {
       // The contracttype enum encodes as: Vec [ Symbol(variantName), ScVal(address) ]
@@ -380,7 +373,7 @@ export class TtlMonitor {
         new xdr.LedgerKeyContractData({
           contract: contractScAddress,
           key: keyScVal,
-          durability: xdr.ContractDataDurability.persistent,
+          durability: xdr.ContractDataDurability.persistent(),
         }),
       );
 

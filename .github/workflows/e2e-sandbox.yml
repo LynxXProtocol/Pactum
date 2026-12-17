@@ -12,20 +12,20 @@ on:
 
 jobs:
   e2e-sandbox:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
 
       # deploy-test-contract.sh runs `stellar contract build` which compiles
-      # to the wasm32v1-none target. GitHub's ubuntu-latest runner ships Rust
+      # to the wasm32v1-none target. The ubuntu-24.04 runner ships Rust
       # with only the default host target installed -- wasm32v1-none has to
       # be added explicitly, or the build fails with:
       #   error[E0463]: can't find crate for `core`
       #   = note: the wasm32v1-none target may not be installed
       - name: Install Rust wasm32v1-none target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: wasm32v1-none
 
@@ -63,37 +63,16 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22.x'
+          node-version-file: .nvmrc
           cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      # frontend/ is a member of the npm-workspaces monorepo, so a bare
-      # `npm ci` in this subdir detects the parent workspace and requires the
-      # local @pactum/cli package, which a standalone frontend lockfile cannot
-      # satisfy (EUSAGE: "Missing: @pactum/cli@0.1.0 from lock file"). Mirror
-      # the Frontend Checks job and fall back to `npm install`, which resolves
-      # workspace packages from the repo and succeeds.
-      - name: Install frontend dependencies
-        working-directory: frontend
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
-
-      # playwright.config.ts's webServer also builds+previews the dashboard/wizard Module
-      # Federation remotes (see docs/module-federation.md) since the host now lazy-loads them
-      # instead of bundling them directly -- each is an independent npm project needing its own
-      # install (mirrors ci.yml's frontend-checks job, which builds the same three apps).
-      - name: Install dashboard remote dependencies
-        working-directory: frontend-dashboard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
-
-      - name: Install wizard remote dependencies
-        working-directory: frontend-wizard-remote
-        run: |
-          rm -rf node_modules
-          npm ci --include=optional
+      # Host and both Module Federation remotes are members of the one root
+      # workspace with a single root lockfile (docs/reproducible-installs.md),
+      # so one scoped install resolves the same locked graph for all three.
+      # playwright.config.ts's webServer builds+previews the remotes too.
+      - name: Install frontend host and remote dependencies
+        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
 
       - name: Install Playwright browsers
         working-directory: frontend

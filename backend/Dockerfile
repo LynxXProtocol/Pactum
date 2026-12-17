@@ -1,26 +1,56 @@
+# syntax=docker/dockerfile:1
+#
+# Build context is the REPOSITORY ROOT (see docker-compose.yml):
+#   docker build -f backend/Dockerfile .
+# Dependencies come from the one root workspace lockfile, scoped to the
+# backend workspace — the same locked graph CI installs. There is no
+# `npm install` fallback: a drifted lockfile fails the build explicitly.
+# See docs/reproducible-installs.md.
+
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM mirror.gcr.io/library/node:22-alpine AS builder
+FROM node:22.24.0-alpine AS builder
 
 WORKDIR /app
 
-# Install all dependencies (including devDependencies needed for tsc)
-COPY package*.json ./
-RUN npm ci || npm install
-RUN npm install
+# Workspace manifests first, so the install layer is cached until a
+# package.json or the root lockfile changes. npm needs every workspace
+# manifest present to resolve the workspace graph from the root lockfile.
+COPY package.json package-lock.json .npmrc ./
+COPY backend/package.json ./backend/
+COPY frontend/package.json ./frontend/
+COPY frontend-dashboard-remote/package.json ./frontend-dashboard-remote/
+COPY frontend-wizard-remote/package.json ./frontend-wizard-remote/
+COPY sdk/js/package.json ./sdk/js/
+COPY packages/cli/package.json ./packages/cli/
+COPY packages/settlement/package.json ./packages/settlement/
+COPY evm/package.json ./evm/
+COPY zk/package.json ./zk/
+RUN npm ci -w backend --include-workspace-root=false
 
-COPY . .
-RUN npm run build
+COPY backend ./backend
+RUN npm run build -w backend
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM mirror.gcr.io/library/node:22-alpine
+FROM node:22.24.0-alpine
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --omit=dev || npm install --omit=dev
+COPY package.json package-lock.json .npmrc ./
+COPY backend/package.json ./backend/
+COPY frontend/package.json ./frontend/
+COPY frontend-dashboard-remote/package.json ./frontend-dashboard-remote/
+COPY frontend-wizard-remote/package.json ./frontend-wizard-remote/
+COPY sdk/js/package.json ./sdk/js/
+COPY packages/cli/package.json ./packages/cli/
+COPY packages/settlement/package.json ./packages/settlement/
+COPY evm/package.json ./evm/
+COPY zk/package.json ./zk/
+RUN npm ci -w backend --include-workspace-root=false --omit=dev
 
 # Copy compiled output and migrations from the build stage
-COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/backend/dist ./backend/dist
+
+WORKDIR /app/backend
 
 EXPOSE 3000 9090
 
