@@ -124,7 +124,6 @@ export type BuyerSilenceEvent =
       readonly action: EscalationResolutionAction;
       readonly observedAt: number;
     };
-=======
 
 /** Read boundary for the delivery state owned by PACT-034 (`DeliveryLedger` satisfies it). */
 export interface DeliveryStateReader {

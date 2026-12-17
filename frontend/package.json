@@ -20,6 +20,7 @@
   "dependencies": {
     "@pactum/domain": "*",
     "@albedo-link/intent": "^0.13.0",
+    "@creit.tech/stellar-wallets-kit": "2.8.0",
     "@hookform/resolvers": "^5.9.0",
     "@ledgerhq/hw-app-str": "^7.7.7",
     "@ledgerhq/hw-transport-web-ble": "^6.35.0",
