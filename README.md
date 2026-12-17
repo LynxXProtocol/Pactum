@@ -82,6 +82,8 @@ See [`docs/module-federation.md`](./docs/module-federation.md) for how the front
 
 See [`docs/architecture.md`](./docs/architecture.md) for the full breakdown.
 
+See [`docs/payment-pacts/`](./docs/payment-pacts/README.md) for the frozen Payment Pacts public API compatibility policy: versioning rules, legacy read support, deprecation notices, exact endpoints, and status/error mapping examples.
+
 ---
 
 ## Tech stack
