@@ -18,6 +18,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   deterministic fixtures, and public/private summary boundaries under
   `backend/src/reputation/paid-history`. Legacy contract and ZK scores are labeled as
   legacy and remain behavior-compatible.
+- PACT-119 abuse-resistant eligibility and projection (`pact-119.v1`, #508): a durable,
+  idempotent, replay-safe eligibility projection over the `pact-005.v1` policy that
+  exposes a reason-coded uncertainty envelope (`high`/`moderate`/`low`) instead of a
+  single trust rating, plus synthetic collusion fixtures that bound 200-pact floods,
+  closed rings, duplicate replays, conflicting replays, and self-dealing rings. Adds
+  explicit success/`unchanged`/`updated` write outcomes and retryable typed failures
+  under `backend/src/reputation/paid-history`; no new HTTP route, table, or migration.
 
 - Web3Auth social login for Web2 onboarding (#214): "Login with Google" (and
   other Web3Auth socials) provisions a non-custodial Stellar keypair beside
