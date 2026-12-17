@@ -507,6 +507,173 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/profile/{address}/export': {
+        get: {
+          summary: 'Export Owned Pact Metadata & Profile Settings',
+          description:
+            'Exports authenticated owner profile settings and owned pact metadata with exact integer/decimal amounts, separating app-hosted data from immutable chain evidence.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match path address)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Structured profile and owned pact export',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed Stellar address' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested profile' },
+          },
+        },
+      },
+      '/pacts/profile/{address}/access': {
+        get: {
+          summary: 'Get Visibility-Controlled Profile Summary',
+          description:
+            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Target Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Visible profile summary',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '401': { description: 'Authentication required for counterparty-restricted profile' },
+            '403': { description: 'Profile is private or restricted' },
+          },
+        },
+        patch: {
+          summary: 'Update App-Hosted Profile Visibility Controls',
+          description:
+            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion).',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the owner',
+              schema: { type: 'string' },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    visibility: {
+                      type: 'string',
+                      enum: ['private', 'counterparties_only', 'public'],
+                    },
+                    allowPublicProfile: { type: 'boolean' },
+                    allowReputationIndexing: { type: 'boolean' },
+                    displayName: { type: 'string', nullable: true, maxLength: 80 },
+                    expectedVersion: { type: 'integer', minimum: 1 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Updated profile visibility settings',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed input' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Forbidden' },
+            '409': { description: 'Optimistic concurrency version conflict' },
+          },
+        },
+      },
+      '/pacts/profile/{address}/app-data': {
+        delete: {
+          summary: 'Delete App-Hosted Profile & Pact Metadata',
+          description:
+            'Idempotently deletes mutable app-hosted profile and private pact metadata while explicitly preserving immutable Stellar/Soroban chain evidence references.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the owner',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: true,
+              description: 'Unique idempotency key (8-128 URL-safe chars)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deletion result showing app records removed and immutable chain evidence preserved',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Missing or malformed Idempotency-Key or address' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Forbidden' },
+            '409': { description: 'Idempotency-Key reused for a different account' },
+          },
+        },
+      },
       '/api/analytics': {
         get: {
           summary: 'Get Network Analytics',

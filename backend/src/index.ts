@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import commitmentsRouter from './routes/commitments';
 import exportRouter from './routes/export';
+import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
@@ -31,13 +32,65 @@ import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
 import { SorobanClient } from './soroban/client';
 import { rpc as SorobanRpc } from '@stellar/stellar-sdk';
 import { standardLimiter, strictLimiter } from './middleware/rateLimiter';
+import {
+  createSponsorshipBudgetFromEnv,
+  SponsorshipConfigurationError,
+} from './sponsorship/sponsorshipBudget';
 
 import { WebSocketService } from './ws/WebSocketService';
+import {
+  hasNetworkConfiguration,
+  loadNetworkManifest,
+  formatManifestError,
+  formatRedactedManifest,
+  type NetworkManifest,
+} from './config/networks';
 
 dotenv.config();
+
+// ── Validated environment manifest (PACT-018 / issue #400) ──────────────────
+// Validate chain/network/service identifiers before any route or RPC client is
+// created. Wrong-network or partial Soroban settings fail closed. Deployments
+// that set no Soroban settings at all keep the legacy degraded startup (TTL
+// monitor skipped) unless REQUIRE_NETWORK_MANIFEST is set.
+let networkManifest: NetworkManifest | undefined;
+if (
+  hasNetworkConfiguration(process.env) ||
+  process.env.REQUIRE_NETWORK_MANIFEST === 'true' ||
+  process.env.REQUIRE_NETWORK_MANIFEST === '1'
+) {
+  try {
+    networkManifest = loadNetworkManifest({ env: process.env });
+    logger.info('Loaded validated environment manifest', {
+      manifest: formatRedactedManifest(networkManifest, process.env),
+    });
+  } catch (error) {
+    console.error('[config] Environment manifest validation failed; refusing to start.');
+    console.error(formatManifestError(error));
+    process.exit(1);
+  }
+} else {
+  logger.warn(
+    'No Soroban network configuration found; starting without a validated environment manifest',
+  );
+}
+
 const app = express();
 const port = process.env.PORT || 3000;
 const metricsPort = process.env.METRICS_PORT || 9090;
+
+// PACT-386: pilot fee-sponsorship budget guard (opt-in). When enforcement is
+// enabled, misconfiguration fails closed at startup (no unlimited sponsorship).
+let sponsorshipBudget;
+try {
+  sponsorshipBudget = createSponsorshipBudgetFromEnv(process.env);
+} catch (error) {
+  if (error instanceof SponsorshipConfigurationError) {
+    console.error(`[SponsorshipBudget] ${error.message}`);
+    process.exit(1);
+  }
+  throw error;
+}
 
 // Prometheus metrics setup
 const register = new client.Registry();
@@ -143,6 +196,7 @@ app.use('/commitments', commitmentsRouter);
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
 app.use('/commitments/export', exportRouter);
+app.use('/pacts/profile', createProfileAccessRouter());
 const redis = createRedisClientFromEnv();
 redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {
@@ -186,10 +240,11 @@ app.use('/api/reputation', heReputationRouter);
 // ── Soroban client (shared by reputation router + TTL monitor) ─────────────
 // Built once from env so both the trust-score API endpoint and the TTL monitor
 // cron use the same keypair and network configuration.
-const sorobanRpcUrl = process.env.SOROBAN_RPC_URL;
-const sorobanContractId = process.env.SOROBAN_CONTRACT_ID;
+const sorobanRpcUrl = networkManifest?.rpcUrl ?? process.env.SOROBAN_RPC_URL;
+const sorobanContractId = networkManifest?.contractId ?? process.env.SOROBAN_CONTRACT_ID;
 const sorobanPrivateKey = process.env.ORACLE_PRIVATE_KEY;
-const sorobanNetworkPassphrase = process.env.SOROBAN_NETWORK_PASSPHRASE;
+const sorobanNetworkPassphrase =
+  networkManifest?.networkPassphrase ?? process.env.SOROBAN_NETWORK_PASSPHRASE;
 
 let sharedSorobanClient: SorobanClient | undefined;
 if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPassphrase) {
@@ -198,6 +253,8 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
     contractId: sorobanContractId,
     networkPassphrase: sorobanNetworkPassphrase,
     privateKey: sorobanPrivateKey,
+    sponsorshipBudget,
+    estimatedFeeStroopsPerTx: Number(process.env.SPONSORSHIP_ESTIMATED_FEE_STROOPS ?? 250000),
   });
 }
 
@@ -211,10 +268,15 @@ app.use('/api/analytics', analyticsRoutes);
 app.use('/api-docs', createOpenApiRouter());
 
 const relayerService = new RelayerService({
-  rpcUrl: process.env.SOROBAN_RPC_URL,
+  rpcUrl: networkManifest?.rpcUrl ?? process.env.SOROBAN_RPC_URL,
   contractId:
-    process.env.REGISTRY_CONTRACT_ID || 'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-  networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE || 'Test SDF Network ; September 2015',
+    networkManifest?.contractId ||
+    process.env.REGISTRY_CONTRACT_ID ||
+    'CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+  networkPassphrase:
+    networkManifest?.networkPassphrase ||
+    process.env.STELLAR_NETWORK_PASSPHRASE ||
+    'Test SDF Network ; September 2015',
   maxBatchSize: Number(process.env.RELAYER_MAX_BATCH_SIZE) || 32,
   batchTtlMs: Number(process.env.RELAYER_BATCH_TTL_MS) || 10_000,
   persistPath: process.env.RELAYER_BATCH_QUEUE_PATH,

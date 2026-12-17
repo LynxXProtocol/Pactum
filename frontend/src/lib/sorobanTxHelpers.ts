@@ -1,7 +1,11 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
-import { signTransaction } from '@stellar/freighter-api';
 import type { WalletProvider } from './wallet';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
+import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
+import {
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type TransactionExplanation,
+} from './wallet-adapters/transaction-explanation';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -11,8 +15,17 @@ import {
   getOrCreatePool,
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
+import { authorizeProtectedAction } from './walletAuthority';
 
 const BASE_FEE = '100000';
+
+/** Per-provider signing prompt, shown while the capability boundary requests a signature. */
+const SIGNING_STATUS: Record<WalletProvider, string> = {
+  freighter: 'Awaiting signature in Freighter wallet...',
+  albedo: 'Awaiting signature in Albedo wallet...',
+  ledger: 'Awaiting signature on Ledger device...',
+  web3auth: 'Signing with your social-login Stellar key...',
+};
 
 export async function submitGenericSorobanTx({
   methodName,
@@ -20,6 +33,7 @@ export async function submitGenericSorobanTx({
   signerAddress,
   walletProvider = 'freighter',
   onStatusUpdate,
+  onExplain,
   rpcUrls,
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
@@ -30,6 +44,8 @@ export async function submitGenericSorobanTx({
   signerAddress: string;
   walletProvider?: WalletProvider;
   onStatusUpdate?: (msg: string) => void;
+  /** Optional callback receiving the bounded, hash-bound explanation before signing. */
+  onExplain?: (explanation: TransactionExplanation) => void;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -73,27 +89,26 @@ export async function submitGenericSorobanTx({
   }
   const unsignedXdr = preparedTx.toXDR();
 
-  let signedXdr = '';
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else if (walletProvider === 'web3auth') {
-    onStatusUpdate?.('Signing with your social-login Stellar key...');
-    const { signTransactionWithWeb3Auth } = await import('./web3auth');
-    signedXdr = signTransactionWithWeb3Auth(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
-      networkPassphrase,
-      address: signerAddress,
-    });
-    if (typeof signResult === 'string') signedXdr = signResult;
-    else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error)
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      signedXdr = (signResult as any).signedTxXdr || (signResult as any).signedXdr || '';
-    }
-  }
+  // Fail closed: decode and verify canonical transaction intent before any wallet signs.
+  const explanation = explainTransactionEnvelope(unsignedXdr, {
+    networkPassphrase,
+    signerAddress,
+    expectedContractIds: [contractId],
+  });
+  assertExplanationMatchesIntent(explanation, {
+    txHash: explanation.txHash,
+    networkPassphrase,
+    contractId,
+    functionName: methodName,
+    signerAddress,
+  });
+  onExplain?.(explanation);
+
+  onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
+  const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
+    address: signerAddress,
+    networkPassphrase,
+  });
 
   if (!signedXdr) throw new Error('Transaction signing was cancelled.');
 
@@ -145,6 +160,36 @@ export async function submitGenericSorobanTx({
 
   onStatusUpdate?.('Transaction confirmed successfully on-chain!');
   return { hash: txHash, status: 'SUCCESS' };
+}
+
+/**
+ * PACT-057 authority-gated submission.
+ *
+ * Every protected on-chain action is only signed and submitted once the account
+ * authority has issued a `ProtectedActionGrant` binding this `action`/`payload`
+ * to an *active* credential. A revoked or absent credential cannot produce a
+ * grant, so the transaction never reaches the signer — the enforcement boundary
+ * sits in front of signing, not after it.
+ */
+export async function submitAuthorizedSorobanTx({
+  action,
+  payload,
+  credentialId,
+  ...txParams
+}: Parameters<typeof submitGenericSorobanTx>[0] & {
+  /** Logical action being authorized, e.g. `commitment.create`. */
+  action: string;
+  /** Payload the grant is bound to; canonicalized before hashing. */
+  payload: unknown;
+  /** Active credential to sign with; defaults to the account's first active one. */
+  credentialId?: string;
+}) {
+  txParams.onStatusUpdate?.('Verifying device authority...');
+  const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
+  txParams.onStatusUpdate?.(
+    `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
+  );
+  return submitGenericSorobanTx(txParams);
 }
 
 export async function submitAttest(

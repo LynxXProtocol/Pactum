@@ -1090,6 +1090,13 @@ export default function CreateCommitmentWizard({
                       <span className="detail-key">Unix Ts</span>
                       <span className="detail-val mono">{dueAtUnix ?? '—'}</span>
                     </div>
+                    <div className="detail-row">
+                      <span className="detail-key">Dispute &amp; Refund</span>
+                      <span className="detail-val">
+                        7-day dispute window · Mutual cancellation requires both parties · Resolver
+                        allocations restricted to agreed buyer/seller
+                      </span>
+                    </div>
                   </div>
                 </div>
               </>
