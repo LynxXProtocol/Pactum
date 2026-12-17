@@ -8,10 +8,8 @@
   },
   "include": [
     "src/payments/**/*.ts",
-    "src/ws/**/*.ts",
-    "src/cache/**/*.ts",
-    "src/reputation/**/*.ts",
-    "src/logger/**/*.ts"
+    "src/middleware/correlationId.ts",
+    "src/middleware/operatorAuth.ts"
   ],
   "exclude": ["node_modules", "dist", "dist-payments-test"]
 }

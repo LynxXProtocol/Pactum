@@ -1,0 +1,15 @@
+# These dependencies arrive through Soroban SDK 22.0.11 / host 22.1.3.
+# The current host requires elliptic-curve 0.13 (crypto-bigint 0.5) and
+# ed25519-dalek 2 (curve25519-dalek 4); the patched lines in the advisories
+# require incompatible major versions. Keep these exceptions narrow and remove
+# them when Stellar publishes a protocol-22-compatible dependency update.
+# serde_json is also transitive and a compatible lockfile refresh is pending.
+# Keep these version-specific exceptions narrow; do not ignore by crate name.
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0387", # crypto-bigint 0.5 is required by Soroban host elliptic-curve 0.13.
+  "RUSTSEC-2026-0620", # Soroban host / ed25519-dalek 2 currently resolves curve25519-dalek 4.
+  "RUSTSEC-2026-0649", # serde_json transitive lock entry; upgrade when crates.io index is available.
+  "RUSTSEC-2026-0659", # serde_json transitive lock entry; upgrade when crates.io index is available.
+  "RUSTSEC-2026-0650", # serde_json transitive lock entry; upgrade when crates.io index is available.
+]

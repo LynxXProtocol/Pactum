@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Layers, CheckCircle2, Clock, AlertTriangle, Hash } from 'lucide-react';
 import { useOptimisticRollup } from '../hooks/useOptimisticRollup';
 import type { RollupCommitmentRecord } from '../lib/optimisticRollup';
+import { ExperimentalDisabledNotice } from './ExperimentalFeature';
 
 function shorten(hex: string, n = 6): string {
   if (hex.length <= n * 2 + 2) return hex;
@@ -45,7 +46,7 @@ function statusClass(status: RollupCommitmentRecord['status']): string {
  */
 export const RollupStatusPanel: React.FC<{ demoMode?: boolean }> = ({ demoMode = true }) => {
   const [seeded, setSeeded] = useState(false);
-  const { state, pending, finalized, enqueue, tick } = useOptimisticRollup(
+  const { enabled, state, pending, finalized, enqueue, tick } = useOptimisticRollup(
     demoMode
       ? {
           maxBatchSize: 8,
@@ -80,6 +81,10 @@ export const RollupStatusPanel: React.FC<{ demoMode?: boolean }> = ({ demoMode =
       setSeeded(true);
     })();
   };
+
+  // Explicit disabled state (Issue #401) if mounted without the opt-in flag:
+  // the hook started no polling interval.
+  if (!enabled) return <ExperimentalDisabledNotice feature="rollup" />;
 
   return (
     <div className="rollup-panel card" style={{ marginBottom: 16 }}>

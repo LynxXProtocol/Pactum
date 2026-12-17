@@ -80,7 +80,11 @@ review window enforced by the timelock. See
 
 See [`docs/module-federation.md`](./docs/module-federation.md) for how the frontend's host/remote micro-frontend split works.
 
+See [`docs/payment-pacts/`](./docs/payment-pacts/README.md) for generated, contract-validated Payment Pacts API examples (Buyer & Seller flows, authentication, idempotency, and unified error/correlation-ID responses).
+
 See [`docs/architecture.md`](./docs/architecture.md) for the full breakdown.
+
+See [`docs/payment-pacts/`](./docs/payment-pacts/README.md) for the frozen Payment Pacts public API compatibility policy: versioning rules, legacy read support, deprecation notices, exact endpoints, and status/error mapping examples.
 
 ---
 
@@ -135,7 +139,11 @@ The contract is currently deployed on the Stellar Testnet for testing and integr
 
 ## Getting started (local dev)
 
-**Prerequisites:** Rust + Cargo, `soroban-cli`, Node.js 18+, PostgreSQL, Docker (for TimescaleDB)
+**Prerequisites:** Rust (exact version in `rust-toolchain.toml`, via rustup),
+`soroban-cli`, Node.js 22.24.0 (`.nvmrc`; `nvm use`), PostgreSQL, Docker (for
+TimescaleDB). Dependency installation is reproducible by design — one root
+npm workspace, one lockfile, pinned toolchains; see
+[`docs/reproducible-installs.md`](./docs/reproducible-installs.md).
 
 ```bash
 # 1. Clone
@@ -143,7 +151,7 @@ git clone https://github.com/<your-username>/pactum.git
 cd pactum
 
 # 2. Build & test the contract
-cd contracts && cargo test
+cd contracts && cargo test --workspace --locked
 
 # 3. Set up TimescaleDB (for time-series analytics)
 docker run -d \
@@ -151,17 +159,21 @@ docker run -d \
   -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres \
   -e POSTGRES_DB=pactum_timeseries \
-  timescale/timescaledb:latest-pg16
+  timescale/timescaledb:2.32.3-pg16
 
-# 4. Set up the backend
-cd ../backend
-npm install
+# 4. Install all JavaScript dependencies (one root workspace install;
+#    never `npm install` inside a package directory)
+cd ..
+npm ci
+
+# 5. Set up the backend
+cd backend
 cp .env.example .env      # fill in DATABASE_URL, SOROBAN_RPC_URL, TIMESCALEDB_* config, etc.
 npm run build
 npm run migrate:up        # Run all pending migrations
 npm run dev
 
-# 5. Start analytics worker (optional, for background data processing)
+# 6. Start analytics worker (optional, for background data processing)
 npm run analytics:worker
 ```
 
@@ -218,7 +230,30 @@ That boots TimescaleDB, the backend (which applies `backend/src/db/migrations/*.
 | Backend     | http://localhost:3000 | `BACKEND_PORT`     |
 | TimescaleDB | `localhost:5432`      | `TIMESCALEDB_PORT` |
 
-The frontend is built to call the API on its own origin, and nginx proxies `/api`, `/reputation`, `/commitments` and `/health` to the backend container. Database credentials and Soroban settings come from the same `TIMESCALEDB_*` / `SOROBAN_*` variables as `backend/.env.example`; set them in a root `.env` to override the defaults.
+The frontend is built to call the API on its own origin, and nginx proxies `/api`, `/reputation`, `/commitments` and `/health` to the backend container. Database credentials and Soroban settings come from the same `TIMESCALEDB_*` / `SOROBAN_*` variables as `backend/.env.example`; set them in a root `.env` to override the defaults. The API and indexer validate the network manifest at startup and fail closed on wrong-network or missing settings; see [`docs/environment-manifests.md`](./docs/environment-manifests.md).
+
+#### Service health and readiness
+
+The backend exposes two probes with distinct semantics:
+
+| Endpoint  | Kind      | Semantics                                                                                        |
+| --------- | --------- | ------------------------------------------------------------------------------------------------ |
+| `/health` | liveness  | Always `200` while the process is running.                                                       |
+| `/ready`  | readiness | `200` only when every configured dependency is reachable; `503` otherwise, with per-dependency states in the body. |
+
+`docker compose` gates dependent services on readiness: the `backend` service's
+`healthcheck` polls `/ready`, and `frontend` waits for it via `depends_on:
+backend: { condition: service_healthy }`. Redis is a *required* dependency
+whenever it is configured (`REDIS_CLUSTER_NODES` / `REDIS_URL`) — a cluster that
+fails to initialize therefore surfaces as `503 not_ready`, never as a false
+"ok". `redis-cluster-init` fails closed too: a failed cluster creation exits
+non-zero and blocks the services that depend on it (`backend`, `indexer`).
+
+```bash
+curl -s http://localhost:3000/ready   # {"status":"ready","checks":{"redis":"ok","postgres":"ok"},...}
+docker compose ps                     # the STATE column reflects the probes above
+docker compose logs redis-cluster-init
+```
 
 ---
 

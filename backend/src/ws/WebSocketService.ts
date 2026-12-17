@@ -2,17 +2,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import { randomUUID } from 'node:crypto';
 import { createRedisClientFromEnv } from '../cache/reputationCache';
+import { getCorrelationId } from '../logger/correlation';
 import { logger } from '../logger/logger';
-import {
-  extractTokenFromUrl,
-  getSubscriptionSecretFromEnv,
-  verifySubscriptionToken,
-} from '../payments/subscriptionAuth';
-import {
-  type SubscriberSocket,
-  SubscriptionHub,
-  type SubscriptionHubOptions,
-} from '../payments/subscriptionHub';
 
 /**
  * Minimal Redis pub/sub surface used by WebSocketService. Injectable so tests
@@ -141,8 +132,7 @@ export class WebSocketService {
       });
 
       ws.on('error', (err) => {
-        // Error objects can include addresses; log only the error name.
-        logger.warn('WebSocket connection error', { errorName: err.name });
+        logger.error('[WebSocket] Connection error', err);
       });
     });
 
@@ -179,9 +169,9 @@ export class WebSocketService {
 
     this.redisSubscriber.subscribe('pactum:events', (err?: Error | null) => {
       if (err) {
-        logger.error('WebSocket failed to subscribe to Redis channel');
+        logger.error('[WebSocket] Failed to subscribe to redis channel', err);
       } else {
-        logger.info('WebSocket subscribed to pactum:events');
+        logger.info('[WebSocket] Subscribed to pactum:events');
       }
     });
 
@@ -201,12 +191,25 @@ export class WebSocketService {
     });
   }
 
-  /** Diagnostic counters only; contains no addresses, tokens or event data. */
-  public getStats() {
-    return {
-      ...this.hub.getStats(),
-      sockets: this.connectionIds.size,
-    };
+  private broadcast(data: string) {
+    let outbound = data;
+    const correlationId = getCorrelationId();
+    if (correlationId) {
+      try {
+        const parsed = JSON.parse(data);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && !parsed.correlationId) {
+          outbound = JSON.stringify({ ...parsed, correlationId });
+        }
+      } catch {
+        // Non-JSON payload: broadcast as-is
+      }
+    }
+
+    this.wss.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(outbound);
+      }
+    });
   }
 
   public close() {
