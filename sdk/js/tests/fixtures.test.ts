@@ -291,6 +291,18 @@ describe('payment-pact fixtures', () => {
     expect(await readdir(directory)).toEqual(['unrelated.txt']);
   });
 
+  it('preserves existing fixture data without a manifest', async () => {
+    const directory = await makeTempDirectory('unmanaged-fixture');
+    const path = join(directory, 'fixtures.json');
+    await writeFile(path, 'unrelated data');
+
+    await expect(writeFixtures({ network: 'testnet', outDir: directory })).rejects.toMatchObject({
+      code: 'OUT_DIR_NOT_EMPTY',
+    });
+    expect(await readFile(path, 'utf8')).toBe('unrelated data');
+    expect(await readdir(directory)).toEqual(['fixtures.json']);
+  });
+
   it('refuses to overwrite externally modified managed files', async () => {
     const directory = await makeTempDirectory('modified');
     await writeFixtures({ network: 'testnet', outDir: directory });

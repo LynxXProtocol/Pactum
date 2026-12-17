@@ -455,13 +455,7 @@ export async function writeFixtures({ network, outDir, mode = 'write' } = {}) {
   const existingManifestText = await readTextOrUndefined(manifestPath);
 
   if (existingManifestText === undefined) {
-    const unrelated = entries.filter(
-      (name) =>
-        name !== DATA_FILENAME &&
-        name !== MANIFEST_FILENAME &&
-        !name.startsWith('.fixture-tmp-') &&
-        !name.startsWith('.fixture-bak-'),
-    );
+    const unrelated = entries;
     if (unrelated.length > 0) {
       throw new FixtureError(
         'OUT_DIR_NOT_EMPTY',
