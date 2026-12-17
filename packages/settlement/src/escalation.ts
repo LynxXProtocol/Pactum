@@ -34,6 +34,98 @@ import type {
   SettlementPolicy,
 } from './types.js';
 
+/**
+ * The resolution action a buyer may request once the seller has gone silent
+ * past the review window (PACT-041 / issue #411).
+ *
+ * Derived from the accepted policy's remedies; never asserted by a caller.
+ */
+export type EscalationResolutionAction = 'refund' | 'dispute';
+
+/**
+ * Mapping from policy remedies to the agreed buyer-silence resolution action.
+ * Order matters: a policy that offers both refund and dispute resolves to
+ * `refund` first, because it is the least adversarial path.
+ */
+const RESOLUTION_ACTION_ORDER: readonly EscalationResolutionAction[] = ['refund', 'dispute'];
+
+/** Resolves the agreed action from the accepted policy's remedies, or `null`. */
+export function resolveResolutionAction(
+  remedies: readonly Remedy[],
+): EscalationResolutionAction | null {
+  for (const action of RESOLUTION_ACTION_ORDER) {
+    if (remedies.includes(action)) {
+      return action;
+    }
+  }
+  return null;
+}
+
+/**
+ * Assessment of buyer silence for a pact.
+ *
+ * `reviewExpiresAt` is derived from the canonical `dueAt` plus the accepted
+ * policy grace window. Silence never proves delivery: `deliveryProven` is
+ * always `false` and `reputationEffect` is always `'none'`.
+ */
+export interface BuyerSilenceAssessment {
+  readonly pactId: string;
+  readonly dueAt: number;
+  readonly graceSeconds: number;
+  /** `dueAt + graceSeconds`. The instant buyer silence becomes actionable. */
+  readonly reviewExpiresAt: number;
+  /** Seconds past `reviewExpiresAt`; `0` while the review window is open. */
+  readonly overdueSeconds: number;
+  /** `true` once the review window has elapsed. */
+  readonly reviewExpired: boolean;
+  /** Agreed resolution action resolved from the accepted policy remedies. */
+  readonly resolutionAction: EscalationResolutionAction;
+  readonly deliveryState: EscalationDeliveryState;
+  readonly policyId: string;
+  readonly policyVersion: number;
+  /** Open escalation for this pact, if one exists. */
+  readonly escalation: Escalation | null;
+  /** Always `false`: silence is never proof of successful delivery. */
+  readonly deliveryProven: false;
+  /** Always `'none'`: escalation itself never moves reputation. */
+  readonly reputationEffect: 'none';
+}
+
+export interface ResolveSilenceInput {
+  readonly pactId: string;
+  /** Must be `pact.buyer`. */
+  readonly actor: string;
+}
+
+export interface ResolveSilenceResult {
+  readonly escalation: Escalation;
+  /** `true` when an identical escalation was already open (idempotent replay). */
+  readonly duplicate: boolean;
+  readonly assessment: BuyerSilenceAssessment;
+  /** Always `false`: silence is never proof of successful delivery. */
+  readonly deliveryProven: false;
+  /** Always `'none'`: escalation itself never moves reputation. */
+  readonly reputationEffect: 'none';
+}
+
+export type BuyerSilenceEvent =
+  | {
+      readonly type: 'buyer_silence.resolved';
+      readonly pactId: string;
+      readonly attempt: number;
+      readonly action: EscalationResolutionAction;
+      readonly reviewExpiresAt: number;
+      readonly observedAt: number;
+    }
+  | {
+      readonly type: 'buyer_silence.duplicate';
+      readonly pactId: string;
+      readonly attempt: number;
+      readonly action: EscalationResolutionAction;
+      readonly observedAt: number;
+    };
+=======
+
 /** Read boundary for the delivery state owned by PACT-034 (`DeliveryLedger` satisfies it). */
 export interface DeliveryStateReader {
   getSettlementApprovalState(pactId: string): SettlementApprovalState;
@@ -168,7 +260,7 @@ export interface DeadlineEscalationDeps {
   readonly delivery: DeliveryStateReader;
   readonly clock: Clock;
   /** Optional audit sink. Events carry ids, remedies and timestamps only. */
-  readonly onEvent?: (event: EscalationEvent) => void;
+  readonly onEvent?: (event: EscalationEvent | BuyerSilenceEvent) => void;
 }
 
 /** Funding states that mean the money has already left the escrow. */
@@ -500,6 +592,16 @@ export class DeadlineEscalation {
     return pact;
   }
 
+  /** Current clock reading in seconds. Exposed for sibling escalation paths. */
+  nowSeconds(): number {
+    return this.deps.clock.nowSeconds();
+  }
+
+  /** Emits a buyer-silence audit event through the shared audit sink. */
+  emitSilenceEvent(event: BuyerSilenceEvent): void {
+    this.deps.onEvent?.(event as unknown as EscalationEvent);
+  }
+
   private emit(event: EscalationEvent): void {
     this.deps.onEvent?.(event);
   }
@@ -521,4 +623,153 @@ function summarize(state: SettlementApprovalState): EscalationDeliveryState {
 /** Convenience: remedies a policy offers for a missed deadline. */
 export function offeredRemedies(policy: SettlementPolicy): readonly Remedy[] {
   return policy.remedies;
+}
+
+/**
+ * Buyer-silence escalation (PACT-041 / issue #411).
+ *
+ * The case this module handles: the seller delivered work, the buyer never
+ * approved or rejected it, and the review window has elapsed.
+ *
+ * Rules:
+ *
+ * 1. **Review expiry is derived, never asserted.** `reviewExpiresAt` is
+ *    `canonical dueAt + accepted policy grace`. No client-supplied timestamp
+ *    and no ambient configuration can move it.
+ * 2. **Silence is not proof of delivery.** Records carry `deliveryProven: false`
+ *    and `reputationEffect: 'none'`; nothing here approves delivery, marks
+ *    settlement paid, or writes reputation.
+ * 3. **The resolution action is agreed, not chosen ad hoc.** It is resolved
+ *    from the accepted policy's remedies; when none is agreed the call fails
+ *    closed with `ESCALATION_ACTION_NOT_AGREED`.
+ */
+export class BuyerSilenceEscalation {
+  constructor(private readonly escalation: DeadlineEscalation) {}
+
+  /**
+   * Computes buyer-silence state from the canonical due time, the accepted
+   * policy grace window and the delivery state.
+   *
+   * Read-only and side-effect free: safe to call from a UI on every render.
+   */
+  assessBuyerSilence(pactId: string): BuyerSilenceAssessment {
+    const assessment = this.escalation.assess(pactId);
+    const reviewExpiresAt = assessment.escalationDeadlineAt;
+
+    if (!Number.isInteger(reviewExpiresAt) || reviewExpiresAt <= 0) {
+      fail(
+        'ESCALATION_NOT_AVAILABLE',
+        `Pact ${pactId} has no valid review expiry; buyer silence cannot be assessed.`,
+        { pactId, reason: 'invalid_review_expiry' },
+      );
+    }
+
+    const action = resolveResolutionAction(assessment.remedies);
+    if (!action) {
+      fail(
+        'ESCALATION_ACTION_NOT_AGREED',
+        `Policy ${assessment.policyId}@${assessment.policyVersion} agrees no resolution action for buyer silence on pact ${pactId}.`,
+        {
+          pactId,
+          policyId: assessment.policyId,
+          policyVersion: assessment.policyVersion,
+        },
+      );
+    }
+
+    const overdueSeconds = assessment.overdueSeconds;
+
+    return {
+      pactId,
+      dueAt: assessment.dueAt,
+      graceSeconds: assessment.graceSeconds,
+      reviewExpiresAt,
+      overdueSeconds,
+      reviewExpired: overdueSeconds > 0,
+      resolutionAction: action,
+      deliveryState: assessment.deliveryState,
+      policyId: assessment.policyId,
+      policyVersion: assessment.policyVersion,
+      escalation: assessment.escalation,
+      deliveryProven: false,
+      reputationEffect: 'none',
+    };
+  }
+
+  /**
+   * Opens an escalation with the agreed resolution action once the review
+   * window has elapsed.
+   *
+   * Rejections: unknown pact, non-buyer caller, unsupported network/asset,
+   * review window still open (`DEADLINE_NOT_ELAPSED`), pact not escalatable
+   * (`ESCALATION_NOT_AVAILABLE`), no agreed action
+   * (`ESCALATION_ACTION_NOT_AGREED`), stale/withdrawn escalation state.
+   *
+   * Idempotent per (pact, open escalation): repeating the call while an
+   * escalation with the agreed action is open replays it with
+   * `duplicate: true` instead of stacking a second one.
+   */
+  resolveSilence(input: ResolveSilenceInput): ResolveSilenceResult {
+    const assessment = this.assessBuyerSilence(input.pactId);
+
+    if (!assessment.reviewExpired) {
+      fail(
+        'DEADLINE_NOT_ELAPSED',
+        `Pact ${input.pactId} review window is still open; buyer silence resolves at ${assessment.reviewExpiresAt}.`,
+        {
+          pactId: input.pactId,
+          dueAt: assessment.dueAt,
+          graceSeconds: assessment.graceSeconds,
+          reviewExpiresAt: assessment.reviewExpiresAt,
+        },
+      );
+    }
+
+    const open = assessment.escalation;
+    if (open && open.status !== 'open') {
+      fail(
+        'ESCALATION_NOT_AVAILABLE',
+        `Pact ${input.pactId} has a stale escalation (attempt ${open.attempt}, status "${open.status}").`,
+        {
+          pactId: input.pactId,
+          reason: 'stale_escalation',
+          attempt: open.attempt,
+          status: open.status,
+        },
+      );
+    }
+
+    const result = this.escalation.open({
+      pactId: input.pactId,
+      actor: input.actor,
+      remedy: assessment.resolutionAction,
+    });
+
+    if (result.duplicate) {
+      this.escalation.emitSilenceEvent({
+        type: 'buyer_silence.duplicate',
+        pactId: input.pactId,
+        attempt: result.escalation.attempt,
+        action: assessment.resolutionAction,
+        observedAt: this.escalation.nowSeconds(),
+      });
+    } else {
+      this.escalation.emitSilenceEvent({
+        type: 'buyer_silence.resolved',
+        pactId: input.pactId,
+        attempt: result.escalation.attempt,
+        action: assessment.resolutionAction,
+        reviewExpiresAt: assessment.reviewExpiresAt,
+        observedAt: result.escalation.escalatedAt,
+      });
+    }
+
+    return {
+      escalation: result.escalation,
+      duplicate: result.duplicate,
+      assessment: { ...assessment, escalation: result.escalation },
+      deliveryProven: false,
+      reputationEffect: 'none',
+    };
+  }
 }
