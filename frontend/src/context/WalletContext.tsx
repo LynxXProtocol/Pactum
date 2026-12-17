@@ -11,7 +11,9 @@ import {
   getFreighterAddress,
   isFreighterInstalled,
   isFreighterConnected,
+  getWalletCapabilities,
   WalletConnectionError,
+  type WalletCapabilities,
   type WalletErrorCode,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
@@ -42,6 +44,8 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
+  /** Signing methods supported by the connected provider, or null when disconnected. */
+  capabilities: WalletCapabilities | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
   /**
@@ -367,6 +371,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
+        capabilities: provider ? getWalletCapabilities(provider) : null,
         isSocialLogin: provider === 'web3auth',
         capabilities: getWalletCapabilities(provider),
         connectWallet,
