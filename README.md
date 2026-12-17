@@ -226,7 +226,7 @@ That boots TimescaleDB, the backend (which applies `backend/src/db/migrations/*.
 | Backend     | http://localhost:3000 | `BACKEND_PORT`     |
 | TimescaleDB | `localhost:5432`      | `TIMESCALEDB_PORT` |
 
-The frontend is built to call the API on its own origin, and nginx proxies `/api`, `/reputation`, `/commitments` and `/health` to the backend container. Database credentials and Soroban settings come from the same `TIMESCALEDB_*` / `SOROBAN_*` variables as `backend/.env.example`; set them in a root `.env` to override the defaults.
+The frontend is built to call the API on its own origin, and nginx proxies `/api`, `/reputation`, `/commitments` and `/health` to the backend container. Database credentials and Soroban settings come from the same `TIMESCALEDB_*` / `SOROBAN_*` variables as `backend/.env.example`; set them in a root `.env` to override the defaults. The API and indexer validate the network manifest at startup and fail closed on wrong-network or missing settings; see [`docs/environment-manifests.md`](./docs/environment-manifests.md).
 
 #### Service health and readiness
 
