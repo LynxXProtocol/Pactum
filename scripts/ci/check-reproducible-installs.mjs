@@ -36,6 +36,7 @@ export const EXPECTED_WORKSPACES = [
   'frontend-wizard-remote',
   'sdk/js',
   'packages/cli',
+  'packages/wallet',
   'packages/settlement',
   'evm',
   'zk',

@@ -67,7 +67,9 @@ export type SettlementErrorCode =
   | 'TRANSFER_FAILED'
   | 'ISSUER_REJECTED'
   | 'DESTINATION_INVALID'
-  | 'REVALIDATION_REQUIRED';
+  | 'REVALIDATION_REQUIRED'
+  | 'TOKEN_RESTRICTION'
+  | 'FUNDS_NOT_PRESERVED';
 
 const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   PACT_NOT_FOUND: 404,
@@ -130,6 +132,8 @@ const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   ISSUER_REJECTED: 422,
   DESTINATION_INVALID: 422,
   REVALIDATION_REQUIRED: 409,
+  TOKEN_RESTRICTION: 409,
+  FUNDS_NOT_PRESERVED: 409,
 };
 
 export type SettlementErrorDetails = Readonly<Record<string, string | number | boolean | null>>;

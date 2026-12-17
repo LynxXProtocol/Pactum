@@ -412,7 +412,7 @@ export class PactumClient {
    */
   async getReviewExpiry(id: bigint): Promise<ReviewExpiry> {
     const stubPublicKey = this.opts.contract.address().toString();
-    let val: unknown;
+    let val: Awaited<ReturnType<typeof queryContract>>;
     try {
       val = await queryContract(this.opts, stubPublicKey, 'get_review_expiry', [encodeU64(id)]);
     } catch (err) {
@@ -449,7 +449,7 @@ export class PactumClient {
    */
   async getEscalationResolutionAction(id: bigint): Promise<EscalationResolutionAction> {
     const stubPublicKey = this.opts.contract.address().toString();
-    let val: unknown;
+    let val: Awaited<ReturnType<typeof queryContract>>;
     try {
       val = await queryContract(this.opts, stubPublicKey, 'get_escalation_resolution_action', [
         encodeU64(id),
@@ -565,10 +565,10 @@ export class PactumClient {
       };
     }
     return {
-      code: 'NO_FAILURE_DETECTED',
-      recoverable: true,
-      requiresRevalidation: false,
-      message: 'No token restriction or recipient failure detected.',
+      code: 'REVALIDATION_UNAVAILABLE',
+      recoverable: false,
+      requiresRevalidation: true,
+      message: 'Settlement preconditions cannot be verified by this client.',
     };
   }
 

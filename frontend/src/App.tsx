@@ -29,6 +29,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import { DisputeRefundJourneyPanel } from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
 
@@ -880,6 +881,11 @@ export default function App() {
                 </div>
                 <div className="stat-change">Not fulfilled</div>
               </div>
+            </div>
+
+            {/* PACT-057: device authority, second-device enrollment, and recovery */}
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
             </div>
 
             <div className="two-col">
