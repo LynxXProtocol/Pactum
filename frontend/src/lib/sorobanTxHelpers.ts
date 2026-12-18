@@ -31,7 +31,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   web3auth: 'Signing with your social-login Stellar key...',
 };
 
-export async function submitGenericSorobanTx({
+async function submitGenericSorobanTxUnlocked({
   methodName,
   args,
   signerAddress,
@@ -274,4 +274,43 @@ export async function submitInitRegistry(
     walletProvider: provider,
     onStatusUpdate,
   });
+}
+
+
+/**
+ * Serialize wallet submissions per source account in this browser context.
+ *
+ * The account sequence is fetched and the transaction is built only after the
+ * previous submission for that signer has completed. This prevents parallel
+ * UI actions from preparing transactions against the same sequence number.
+ * The lock intentionally covers signing, submission and confirmation: releasing
+ * it earlier would allow a second action to reuse a sequence that is still in
+ * flight. Each queued action therefore performs a fresh account read and a new
+ * Soroban simulation when it reaches the head of the queue.
+ */
+const accountSubmissionTails = new Map<string, Promise<void>>();
+
+export async function submitGenericSorobanTx(
+  params: Parameters<typeof submitGenericSorobanTxUnlocked>[0],
+) {
+  const key = params.signerAddress.trim();
+  if (!key) throw new Error('A source account is required to submit a Soroban transaction.');
+
+  const previous = accountSubmissionTails.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => current);
+  accountSubmissionTails.set(key, tail);
+
+  await previous;
+  try {
+    return await submitGenericSorobanTxUnlocked(params);
+  } finally {
+    release();
+    if (accountSubmissionTails.get(key) === tail) {
+      accountSubmissionTails.delete(key);
+    }
+  }
 }
