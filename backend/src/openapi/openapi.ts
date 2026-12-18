@@ -272,6 +272,64 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/notifications/preferences': {
+        get: {
+          summary: 'Get notification preferences',
+          description: 'Returns optional email reminder consent and the user timezone. Required in-app settlement notifications remain enabled independently.',
+          tags: ['Notifications'],
+          security: [{ bearerAuth: [] }],
+          responses: {
+            '200': { description: 'Current notification preferences' },
+            '401': { description: 'Authentication required' },
+            '503': { description: 'Preferences could not be loaded' },
+          },
+        },
+        patch: {
+          summary: 'Update notification preferences',
+          description: 'Updates optional email reminder consent and/or an IANA timezone. Enabling email reminders is explicit consent. The response includes a one-time unsubscribe token; store it securely when configuring email delivery.',
+          tags: ['Notifications'],
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {
+              type: 'object',
+              properties: {
+                emailReminders: { type: 'boolean' },
+                timezone: { type: 'string', minLength: 1, maxLength: 100, example: 'Africa/Lagos' },
+              },
+              additionalProperties: false,
+              minProperties: 1,
+            } } },
+          },
+          responses: {
+            '200': { description: 'Preferences updated' },
+            '400': { description: 'Invalid preferences or timezone' },
+            '401': { description: 'Authentication required' },
+            '503': { description: 'Preferences could not be saved' },
+          },
+        },
+      },
+      '/notifications/unsubscribe': {
+        post: {
+          summary: 'Unsubscribe from optional email reminders',
+          description: 'Processes an opaque one-click unsubscribe token. This does not disable required in-app settlement notifications.',
+          tags: ['Notifications'],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {
+              type: 'object',
+              properties: { token: { type: 'string' } },
+              required: ['token'],
+              additionalProperties: false,
+            } } },
+          },
+          responses: {
+            '200': { description: 'Email reminders disabled' },
+            '404': { description: 'Invalid or already-used unsubscribe token' },
+            '503': { description: 'Unsubscribe could not be processed' },
+          },
+        },
+      },
       '/commitments': {
         get: {
           summary: 'List Commitments',
