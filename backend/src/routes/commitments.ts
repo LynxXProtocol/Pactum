@@ -37,10 +37,6 @@ const defaultAuthService = new AuthService({
   store: new PostgresAuthStore(pool),
 });
 
-export function createCommitmentsRouter(authService: AuthService = defaultAuthService): Router {
-  const router = Router();
-  const authenticate = requireAuth(authService);
-
 export const commitmentQuerySchema = z.object({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -174,6 +170,10 @@ const validateCommitment = (req: Request, res: Response, next: NextFunction): vo
 };
 
 // POST /commitments - Create a new commitment
+export function createCommitmentsRouter(authService: AuthService = defaultAuthService): Router {
+  const router = Router();
+  const authenticate = requireAuth(authService);
+
 router.post(
   '/',
   strictLimiter,

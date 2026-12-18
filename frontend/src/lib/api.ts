@@ -137,6 +137,8 @@ export interface Commitment {
   attested_at?: number | null;
   /** True when the terms are stored as AES-GCM ciphertext on the backend. */
   encrypted?: boolean;
+  /** Optional payment snapshot; older API responses do not include it. */
+  payment_lifecycle?: PactPaymentLifecycleV1;
 }
 
 export interface CommitmentFilters {

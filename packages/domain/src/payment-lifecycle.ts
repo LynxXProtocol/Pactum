@@ -33,7 +33,7 @@ export type PactPaymentTransitionResult =
  */
 export const PACT_PAYMENT_TRANSITIONS = Object.freeze({
   draft: ['awaiting_funding', 'cancelled'],
-  awaiting_funding: ['funding_pending', 'cancelled'],
+  awaiting_funding: ['funding_pending', 'funded', 'cancelled'],
   funding_pending: ['awaiting_funding', 'funded', 'cancelled'],
   funded: ['released', 'refunded'],
   released: [],

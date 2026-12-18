@@ -28,6 +28,7 @@ export type {
   ResolveDisputeParams,
   Network,
 } from './types.js';
+export type { PactPaymentLifecycleV1, PactPaymentState } from './types.js';
 export type {
   ContractCall,
   PactBridgeBindingMap,
