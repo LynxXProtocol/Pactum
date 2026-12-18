@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "generate": "node cli.js generate --out fixtures",
-    "check": "node cli.js check --out fixtures"
+    "check": "node cli.js check --out fixtures",
+    "budget:measure": "node workload-budget-runner.mjs --check",
+    "budget:report": "node workload-budget-runner.mjs --check --format json --out fixtures/pilot-load-report.json",
+    "test:budget": "node --test ts/workload_budget.test.ts"
   }
 }
