@@ -128,7 +128,7 @@ the existing `/commitments` pagination convention.
   snapshot should treat the page sequence as a point-in-time view.
 - `PostgresPactStore` uses the `(updated_at, id) < (cursor_time, cursor_id)`
   tuple predicate and `ORDER BY updated_at DESC, id COLLATE "C" DESC`.
-  Migration [`014_pact_inbox_indexes.sql`](../../backend/src/db/migrations/014_pact_inbox_indexes.sql)
+  Migration [`017_pact_inbox_indexes.sql`](../../backend/src/db/migrations/017_pact_inbox_indexes.sql)
   adds `(role address, updated_at DESC, id COLLATE "C" DESC)` indexes for
   `seller`, `buyer`, and `resolver`.
 
