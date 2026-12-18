@@ -135,7 +135,6 @@ describe('generated payment contract bindings', () => {
       terms_digest: digest,
       provider: seller,
       provider_version: 3,
-      provider_code_hash: digest,
     });
     expect(bindingCall.method).toBe('bind_escrow');
     expect(bindingCall.args).toEqual([
@@ -149,7 +148,6 @@ describe('generated payment contract bindings', () => {
       encodeBytes32(digest),
       encodeAddress(seller),
       encodeU32(3),
-      encodeBytes32(digest),
     ]);
     expect(scValToNative(bindingCall.args[0])).toBe(15n);
   });

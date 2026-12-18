@@ -95,8 +95,7 @@
             { "name": "amount", "type": "i128" },
             { "name": "terms_digest", "type": "bytes32" },
             { "name": "provider", "type": "address" },
-            { "name": "provider_version", "type": "u32" },
-            { "name": "provider_code_hash", "type": "bytes32" }
+            { "name": "provider_version", "type": "u32" }
           ]
         },
         {

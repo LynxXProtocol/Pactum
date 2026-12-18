@@ -1,4 +1,4 @@
-import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
+import { formatOnChainId, isOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
 export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
@@ -78,8 +78,8 @@ const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> =
  * Fails closed when the id or timestamp is not a safe non-negative integer.
  */
 export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
-  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
-    throw new Error('Commitment id cannot be represented exactly as a string id');
+  if (!isOnChainId(commitment.id)) {
+    throw new Error('Commitment id must be a canonical on-chain id');
   }
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');

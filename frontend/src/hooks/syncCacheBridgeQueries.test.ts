@@ -9,7 +9,7 @@ import {
 
 function commitment(id: number, status: Commitment['status'], issuer = 'GISSUER'): Commitment {
   return {
-    id,
+    id: String(id),
     issuer,
     counterparty: 'GCOUNTERPARTY',
     terms_hash: 'hash',
@@ -53,12 +53,14 @@ describe('isFullCommitmentListKey', () => {
 describe('filterCommitmentsForQuery (bridge read-on-demand)', () => {
   it('seeds a newly requested status-filtered key with only matching persisted commitments', () => {
     const seeded = filterCommitmentsForQuery(persisted, ['commitments', { status: 'Pending' }]);
-    expect(seeded?.map((c) => c.id)).toEqual([1, 3]);
+    expect(seeded?.map((c) => c.id)).toEqual(['1', '3']);
   });
 
   it('seeds the unfiltered key with the full persisted list', () => {
     expect(filterCommitmentsForQuery(persisted, ['commitments', {}])?.map((c) => c.id)).toEqual([
-      1, 2, 3,
+      '1',
+      '2',
+      '3',
     ]);
   });
 
@@ -67,7 +69,7 @@ describe('filterCommitmentsForQuery (bridge read-on-demand)', () => {
       filterCommitmentsForQuery(persisted, ['commitments', { address: 'GOTHER' }])?.map(
         (c) => c.id,
       ),
-    ).toEqual([3]);
+    ).toEqual(['3']);
     expect(
       filterCommitmentsForQuery(persisted, ['commitments', { address: 'GCOUNTERPARTY' }]),
     ).toHaveLength(3);

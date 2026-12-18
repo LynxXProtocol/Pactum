@@ -15,6 +15,7 @@ import {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { experimentalFeatures, retireMeshServiceWorker } from './lib/experimentalFeatures';
 import { useCommitments } from './hooks/useCommitments';
+import { formatOnChainId } from '@pactum/domain';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
 import { useWallet } from './context/WalletContext';

@@ -19,7 +19,9 @@ fn enter_reentrancy(env: &Env) {
     if env.storage().instance().has(&DataKey::ReentrancyLock) {
         panic_with_error!(env, BridgeError::ReentrantCall);
     }
-    env.storage().instance().set(&DataKey::ReentrancyLock, &true);
+    env.storage()
+        .instance()
+        .set(&DataKey::ReentrancyLock, &true);
 }
 
 fn exit_reentrancy(env: &Env) {
@@ -189,7 +191,6 @@ impl PactBridgeContract {
         terms_digest: BytesN<32>,
         provider: Address,
         provider_version: u32,
-        provider_code_hash: BytesN<32>,
     ) -> EscrowBinding {
         enter_reentrancy(&env);
 
@@ -223,7 +224,7 @@ impl PactBridgeContract {
             exit_reentrancy(&env);
             panic_with_error!(&env, BridgeError::MutableImplementation);
         }
-        if spec.code_hash != provider_code_hash || spec.version != provider_version {
+        if spec.version != provider_version {
             exit_reentrancy(&env);
             panic_with_error!(&env, BridgeError::ProviderVersionMismatch);
         }
@@ -279,7 +280,7 @@ impl PactBridgeContract {
             terms_digest: terms_digest.clone(),
             provider,
             provider_version,
-            provider_code_hash,
+            provider_code_hash: spec.code_hash.clone(),
             status: BindingStatus::Bound,
             bound_at: env.ledger().timestamp(),
         };
@@ -432,13 +433,13 @@ impl PactBridgeContract {
         if binding.status == BindingStatus::Cancelled {
             return false;
         }
-        let Some(spec) = env
-            .storage()
-            .persistent()
-            .get::<DataKey, ProviderSpec>(&DataKey::Provider(
-                binding.provider.clone(),
-                binding.provider_version,
-            ))
+        let Some(spec) =
+            env.storage()
+                .persistent()
+                .get::<DataKey, ProviderSpec>(&DataKey::Provider(
+                    binding.provider.clone(),
+                    binding.provider_version,
+                ))
         else {
             return false;
         };

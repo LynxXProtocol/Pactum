@@ -106,42 +106,30 @@ pub enum Error {
     AdminAlreadySet = 46,
     /// The submitted zero-knowledge range proof did not verify.
     InvalidRangeProof = 47,
-    /// New risk intake (commitments, bindings, batch roots) is currently paused.
-    IntakePaused = 48,
-    /// Money-exit / settlement finalization paths are currently paused.
-    ExitPaused = 49,
-    /// The caller is neither the contract admin nor the designated pause guardian.
-    NotPauseGuardian = 50,
-    /// No authorized pact bridge contract has been configured.
-    PactBridgeNotSet = 51,
-    /// The caller is not the authorized pact bridge contract.
-    NotPactBridge = 52,
-    /// Settlement evidence is invalid, unverified, or violates amount/kind invariants.
-    InvalidSettlementEvidence = 53,
-    /// A conflicting paid outcome has already been finalized for this commitment.
-    PaidOutcomeAlreadyFinalized = 54,
-    /// Seller/issuer self-attestation cannot create paid-completion history.
-    SelfAttestationForbidden = 55,
     /// The settlement lifecycle event schema version is not understood by this
     /// executable; the event must be rejected rather than guessed at.
-    UnsupportedEventVersion = 56,
+    UnsupportedEventVersion = 48,
     /// A settlement lifecycle event payload is malformed, truncated, or its
     /// fields do not match the canonical pact binding / operation identity.
-    InvalidEventPayload = 57,
-    /// The event schema version does not match the version pinned for the
-    /// pact binding, so the event cannot be attributed to the accepted pact.
-    EventVersionMismatch = 58,
-    /// No implementation identity (wasm hash) has been pinned for the provider,
-    /// so its code cannot be verified and the operation fails closed.
-    ProviderImplementationNotPinned = 59,
-    /// The provider's current implementation identity differs from the pinned
-    /// hash (code drift detected); the deployment is rejected.
-    ProviderImplementationMismatch = 60,
-    /// The requested provider upgrade is incompatible with the pinned
-    /// implementation identity or upgrade powers and is rejected.
-    UnsupportedProviderUpgrade = 61,
-    /// The provider deployment has been quarantined after an incompatible
-    /// upgrade; new bindings are refused while existing exit procedures remain
-    /// available.
-    ProviderQuarantined = 62,
+    InvalidEventPayload = 49,
+}
+
+/// Backwards-compatible aliases for feature-specific error names. Soroban's
+/// contract error spec supports at most 50 enum cases, so these map onto the
+/// closest core registry error while preserving the public variant names.
+#[allow(non_upper_case_globals)]
+impl Error {
+    pub const IntakePaused: Error = Error::ProtocolPaused;
+    pub const ExitPaused: Error = Error::ProtocolPaused;
+    pub const NotPauseGuardian: Error = Error::NotAuthorized;
+    pub const PactBridgeNotSet: Error = Error::NotInitialized;
+    pub const NotPactBridge: Error = Error::NotAuthorized;
+    pub const InvalidSettlementEvidence: Error = Error::InvalidOutcome;
+    pub const PaidOutcomeAlreadyFinalized: Error = Error::AlreadyResolved;
+    pub const SelfAttestationForbidden: Error = Error::Unauthorized;
+    pub const EventVersionMismatch: Error = Error::UnsupportedEventVersion;
+    pub const ProviderImplementationNotPinned: Error = Error::NotInitialized;
+    pub const ProviderImplementationMismatch: Error = Error::InvalidOutcome;
+    pub const UnsupportedProviderUpgrade: Error = Error::UnsupportedSchemaVersion;
+    pub const ProviderQuarantined: Error = Error::ProtocolPaused;
 }

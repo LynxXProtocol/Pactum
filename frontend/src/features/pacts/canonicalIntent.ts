@@ -11,7 +11,7 @@ import type {
   ApprovalPactView,
   AssetRef,
   CanonicalReleaseIntent,
-  DeliveryRevision,
+  ApprovalDeliveryRevision,
   PactSnapshot,
   PayoutPreview,
   PayoutWarning,
@@ -148,7 +148,7 @@ export async function sha256Hex(input: string): Promise<string> {
  */
 export async function buildIdempotencyKey(
   pact: PactSnapshot,
-  revision: DeliveryRevision,
+  revision: ApprovalDeliveryRevision,
 ): Promise<string> {
   const material = `pactum:release:v1:${pact.network}:${pact.pactId}:${revision.revision}:${revision.contentDigest}:${pact.buyer}`;
   const digest = await sha256Hex(material);
@@ -161,7 +161,7 @@ export async function buildIdempotencyKey(
  */
 export async function buildCanonicalReleaseIntent(
   pact: PactSnapshot,
-  revision: DeliveryRevision,
+  revision: ApprovalDeliveryRevision,
   preview: PayoutPreview,
 ): Promise<CanonicalReleaseIntent> {
   const idempotencyKey = await buildIdempotencyKey(pact, revision);

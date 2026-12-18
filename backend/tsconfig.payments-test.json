@@ -1,13 +1,14 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "module": "Node16",
-    "moduleResolution": "Node16",
+    "module": "commonjs",
+    "moduleResolution": "node",
     "outDir": "./dist-payments-test",
     "rootDir": "."
   },
   "include": [
     "src/payments/**/*.ts",
+    "src/ws/**/*.ts",
     "src/middleware/correlationId.ts",
     "src/middleware/operatorAuth.ts"
   ],

@@ -6,7 +6,7 @@ export type PactBridgeBindingMap = {
   "initialize": (args: { admin: string; registry: string }) => ContractCall<"initialize">;
   "register_provider": (args: { provider: string; version: number; code_hash: string; immutable: boolean }) => ContractCall<"register_provider">;
   "revoke_provider": (args: { provider: string; version: number }) => ContractCall<"revoke_provider">;
-  "bind_escrow": (args: { pact_id: bigint; network: string; escrow_address: string; buyer: string; seller: string; asset: string; amount: bigint; terms_digest: string; provider: string; provider_version: number; provider_code_hash: string }) => ContractCall<"bind_escrow">;
+  "bind_escrow": (args: { pact_id: bigint; network: string; escrow_address: string; buyer: string; seller: string; asset: string; amount: bigint; terms_digest: string; provider: string; provider_version: number }) => ContractCall<"bind_escrow">;
   "mark_funded": (args: { pact_id: bigint; escrow_address: string }) => ContractCall<"mark_funded">;
   "finalize_binding": (args: { pact_id: bigint; escrow_address: string }) => ContractCall<"finalize_binding">;
   "cancel_binding": (args: { pact_id: bigint }) => ContractCall<"cancel_binding">;
@@ -29,9 +29,9 @@ export const PactBridgeBindings: PactBridgeBindingMap = {
     method: "revoke_provider",
     args: [encodeAddress(args.provider), encodeU32(args.version)],
   }),
-  "bind_escrow": (args: { pact_id: bigint; network: string; escrow_address: string; buyer: string; seller: string; asset: string; amount: bigint; terms_digest: string; provider: string; provider_version: number; provider_code_hash: string }): ContractCall<"bind_escrow"> => ({
+  "bind_escrow": (args: { pact_id: bigint; network: string; escrow_address: string; buyer: string; seller: string; asset: string; amount: bigint; terms_digest: string; provider: string; provider_version: number }): ContractCall<"bind_escrow"> => ({
     method: "bind_escrow",
-    args: [encodeU64(args.pact_id), encodeSymbol(args.network), encodeAddress(args.escrow_address), encodeAddress(args.buyer), encodeAddress(args.seller), encodeAddress(args.asset), encodeI128(args.amount), encodeBytes32(args.terms_digest), encodeAddress(args.provider), encodeU32(args.provider_version), encodeBytes32(args.provider_code_hash)],
+    args: [encodeU64(args.pact_id), encodeSymbol(args.network), encodeAddress(args.escrow_address), encodeAddress(args.buyer), encodeAddress(args.seller), encodeAddress(args.asset), encodeI128(args.amount), encodeBytes32(args.terms_digest), encodeAddress(args.provider), encodeU32(args.provider_version)],
   }),
   "mark_funded": (args: { pact_id: bigint; escrow_address: string }): ContractCall<"mark_funded"> => ({
     method: "mark_funded",

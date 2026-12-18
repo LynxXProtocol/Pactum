@@ -87,7 +87,7 @@ describe('pollOnce', () => {
     });
     const [commitment] = await listCommitments();
     expect(commitment).toMatchObject({
-      id: 42,
+      id: '42',
       issuer: ISSUER,
       counterparty: COUNTERPARTY,
       status: 'Pending',
@@ -131,7 +131,7 @@ describe('pollOnce', () => {
     await pollOnce(attestClient, { contractId: CONTRACT_ID, lookbackLedgers: 500 });
 
     const [commitment] = await listCommitments();
-    expect(commitment).toMatchObject({ id: 1, status: 'Fulfilled', outcome: 'Fulfilled' });
+    expect(commitment).toMatchObject({ id: '1', status: 'Fulfilled', outcome: 'Fulfilled' });
   });
 
   it('sets status to Disputed on a disputed event without touching outcome', async () => {
@@ -146,7 +146,7 @@ describe('pollOnce', () => {
     await pollOnce(disputeClient, { contractId: CONTRACT_ID, lookbackLedgers: 500 });
 
     const [commitment] = await listCommitments();
-    expect(commitment).toMatchObject({ id: 1, status: 'Disputed', outcome: null });
+    expect(commitment).toMatchObject({ id: '1', status: 'Disputed', outcome: null });
   });
 
   it('recovers from a retention-window error by resetting to latest - lookback, dropping stale local records', async () => {

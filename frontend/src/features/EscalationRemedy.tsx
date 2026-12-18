@@ -15,7 +15,7 @@ import {
   AlertCircle,
   Check,
   ArrowLeft,
-  FileText,
+  ArrowRight,
   Clock,
   MessageSquare,
 } from 'lucide-react';
@@ -38,7 +38,7 @@ export const AVAILABLE_REMEDIES: Record<RemedyType, EscalationRemedy> = {
     label: 'Request Refund',
     headline: 'Full Refund',
     description:
-      'Request an immediate refund of the escrowed amount. The seller agrees to forfeit the payment.',
+      'Request a full refund of the escrowed amount. The seller agrees to forfeit the payment.',
     implications: [
       'The escrowed funds are released back to you',
       'The commitment is marked as refunded in your history',
@@ -66,7 +66,7 @@ export const AVAILABLE_REMEDIES: Record<RemedyType, EscalationRemedy> = {
 
 interface EscalationRemedyProps {
   pactId: string;
-  onSelectRemedy: (remedy: RemedyType, reasoning: string) => void;
+  onSelectRemedy: (remedy: RemedyType, reasoning: string) => void | Promise<void>;
   onCancel: () => void;
   availableRemedies?: RemedyType[];
 }
@@ -246,7 +246,6 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
 };
 
 export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
-  pactId,
   onSelectRemedy,
   onCancel,
   availableRemedies = ['refund', 'dispute'],
@@ -270,7 +269,7 @@ export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
     setIsSubmitting(true);
     try {
       // Allow parent to handle async submission
-      onSelectRemedy(selectedRemedy, reasoning);
+      await onSelectRemedy(selectedRemedy, reasoning);
     } finally {
       setIsSubmitting(false);
     }

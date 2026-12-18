@@ -21,7 +21,7 @@ describe('transaction intent storage integration', { skip: !connectionString }, 
   };
   const store = new TransactionIntentStore(pool, security);
   before(async () => {
-    await pool.query(readFileSync('backend/src/db/migrations/012_transaction_intents.sql', 'utf8'));
+    await pool.query(readFileSync('backend/src/db/migrations/015_transaction_intents.sql', 'utf8'));
     await pool.query('TRUNCATE pact_transaction_outcomes, pact_transaction_intents RESTART IDENTITY');
   });
   after(async () => { await pool.end(); });

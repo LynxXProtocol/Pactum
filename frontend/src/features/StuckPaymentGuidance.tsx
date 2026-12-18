@@ -160,6 +160,12 @@ function getStatusLabel(commitment: CommitmentWithAssessment): string {
   if (escalationEligibility === 'settled') {
     return 'Settled';
   }
+  if (escalationEligibility === 'not_due') {
+    return 'On track — Pending';
+  }
+  if (escalationEligibility === 'invalid_due_time') {
+    return 'Timeline invalid';
+  }
 
   switch (status) {
     case 'Fulfilled':

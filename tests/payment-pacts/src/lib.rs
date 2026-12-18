@@ -297,7 +297,6 @@ mod tests {
             &terms,
             &provider,
             &1,
-            &code_hash,
         );
 
         let attacker_id = env.register(MaliciousCallbackContract, ());

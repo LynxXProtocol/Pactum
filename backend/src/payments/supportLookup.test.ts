@@ -138,7 +138,7 @@ before(async () => {
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => resolve());
   });
-  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  baseUrl = `http://127.0.0.1:${(server!.address() as AddressInfo).port}`;
 });
 
 after(async () => {

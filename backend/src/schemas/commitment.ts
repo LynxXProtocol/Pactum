@@ -92,7 +92,7 @@ export const pactCursorPageV1Schema = z
     next_cursor: z.string().nullable(),
     limit: z.number().int().min(1).max(100),
     has_more: z.boolean(),
-    filter: z.record(z.string()),
+    filter: z.record(z.string(), z.string()),
   })
   .superRefine((value, ctx) => {
     if (value.has_more && value.next_cursor === null) {

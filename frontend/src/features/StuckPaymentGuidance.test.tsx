@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * Tests for StuckPaymentGuidance component.
  *
@@ -11,7 +12,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import StuckPaymentGuidance, { CommitmentWithAssessment } from './StuckPaymentGuidance';
+import StuckPaymentGuidance, { type CommitmentWithAssessment } from './StuckPaymentGuidance';
 
 const NOW = Math.floor(Date.now() / 1000);
 const TOMORROW = NOW + 86400;
@@ -113,7 +114,7 @@ describe('StuckPaymentGuidance', () => {
 
       // Status headline indicates escalation is available
       expect(screen.getByText(/Payment is stuck/i)).toBeInTheDocument();
-      expect(screen.getByText(/escalation/i)).toBeInTheDocument();
+      expect(screen.getByText(/Stuck — Escalation available/i)).toBeInTheDocument();
 
       // Both actions are rendered for buyer role
       const refundButton = screen.getByRole('button', { name: /Request Refund/i });
@@ -188,7 +189,7 @@ describe('StuckPaymentGuidance', () => {
     it('shows countdown until deadline without escalation actions', () => {
       render(<StuckPaymentGuidance commitment={awaitingApprovalFixture} />);
 
-      expect(screen.getByText(/on track/i)).toBeInTheDocument();
+      expect(screen.getByText(/Payment is on track/i)).toBeInTheDocument();
       expect(screen.getByText(/due in 1 day/i)).toBeInTheDocument();
 
       // No escalation actions should be available
@@ -208,7 +209,7 @@ describe('StuckPaymentGuidance', () => {
 
       // Should not have red warning styling
       const badge = screen.getByText(/on track/i).closest('div');
-      expect(badge).toHaveStyle({ color: expect.not.stringMatching(/dc2626|be123c/) });
+      expect(badge).not.toHaveStyle({ color: '#be123c' });
     });
   });
 
@@ -242,7 +243,7 @@ describe('StuckPaymentGuidance', () => {
     it('displays error state with support contact guidance', () => {
       render(<StuckPaymentGuidance commitment={invalidDeadlineFixture} />);
 
-      expect(screen.getByText(/invalid/i)).toBeInTheDocument();
+      expect(screen.getByText(/Commitment timeline is invalid/i)).toBeInTheDocument();
       expect(screen.getByText(/Contact support/i)).toBeInTheDocument();
 
       // No escalation actions
@@ -286,7 +287,7 @@ describe('StuckPaymentGuidance', () => {
     });
 
     it('renders without color as the only status indicator', () => {
-      const { container } = render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
+      render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
 
       // Status text should always be present, not color-only
       expect(screen.getByText(/Stuck — Escalation available/i)).toBeInTheDocument();

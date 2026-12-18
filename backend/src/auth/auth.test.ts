@@ -10,6 +10,7 @@ import {
   InMemoryAuthStore,
   assertPactAccess,
   verifyStellarSignature,
+  type ContractAuthVerificationInput,
   type ContractAuthVerifier,
 } from './index';
 
@@ -279,8 +280,9 @@ describe('Contract-account (C-account) session verification (#491)', () => {
 
     assert.equal(session.subject.primaryAddress, CONTRACT_ACCOUNT);
     assert.ok(observedInput);
-    assert.equal(observedInput!.nonce, challenge.nonce);
-    assert.equal(observedInput!.challengeDigest, challenge.challengeDigest);
+    const capturedInput = observedInput as ContractAuthVerificationInput;
+    assert.equal(capturedInput.nonce, challenge.nonce);
+    assert.equal(capturedInput.challengeDigest, challenge.challengeDigest);
 
     const authenticated = await auth.authenticateToken(session.token);
     assert.equal(authenticated.primaryAddress, CONTRACT_ACCOUNT);

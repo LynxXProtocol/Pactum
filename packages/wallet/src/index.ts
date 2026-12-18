@@ -11,6 +11,9 @@
  */
 export * from './types';
 export * from './errors';
+export * from './capabilities';
+export * from './readiness';
+export * from './signing';
 export * from './crypto';
 export * from './persistence';
 export * from './provider';

@@ -11,13 +11,20 @@ import {
   getFreighterAddress,
   isFreighterInstalled,
   isFreighterConnected,
-  getWalletCapabilities,
   WalletConnectionError,
-  type WalletCapabilities,
   type WalletErrorCode,
-  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
+import {
+  getWalletCapabilities,
+  type WalletCapabilities,
+} from '../lib/wallet-adapters/capability-adapter';
+import {
+  WalletReadinessError,
+  preflightPaymentReadiness,
+  type PaymentReadinessParams,
+} from '../lib/walletReadiness';
+import type { ReadinessIssue, ReadinessResult } from '../../../packages/wallet/src/index.ts';
 import {
   authorityErrorInfo,
   enrollPrimaryDevice as enrollPrimaryDeviceService,
@@ -32,10 +39,6 @@ import type {
   AuthorityChangeEvent,
   RecoveryReadiness,
 } from '@pactum/wallet';
-import {
-  getWalletCapabilities,
-  type WalletCapabilities,
-} from '../lib/wallet-adapters/capability-adapter';
 
 export interface WalletContextType {
   address: string | null;
@@ -45,23 +48,29 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
-  /** Signing methods supported by the connected provider, or null when disconnected. */
-  capabilities: WalletCapabilities | null;
+  /** Signing capabilities of the connected provider (PACT-053). */
+  capabilities: WalletCapabilities;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
   /** True when the connected address is a Soroban contract account (C...). */
   isContractAccount: boolean;
   /** Authentication standard used for session verification (#491). */
   authStandard: 'ed25519' | 'soroban_check_auth' | null;
-  /**
-   * Signing capabilities of the connected provider (PACT-053): whether it can sign a
-   * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
-   * for an unrecognised provider, so UI can render a fail-closed disabled state without a crash.
-   */
-  capabilities: WalletCapabilities;
+  /** Signed backend session bearer token for object-level authorized routes. */
+  authToken: string | null;
+  /** Verified linked Stellar addresses belonging to this primary identity. */
+  linkedAddresses: string[];
+  isAuthenticated: boolean;
+  setAuthSession: (token: string, linkedAddresses?: string[]) => void;
+  clearAuthSession: () => void;
+  getAuthHeaders: () => Record<string, string>;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
   disconnectWallet: () => void;
   clearError: () => void;
+  /** Checks funding and recipient readiness for the connected signer before signing. */
+  checkReadiness: (
+    input: Omit<PaymentReadinessParams, 'sourceAddress'>,
+  ) => Promise<ReadinessResult>;
   /** PACT-057 device authority for the connected account (null when disconnected). */
   authority: AccountAuthority | null;
   /** Whether losing one device would strand the account. */
@@ -190,10 +199,49 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<WalletErrorCode | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [linkedAddresses, setLinkedAddresses] = useState<string[]>([]);
   const [authority, setAuthority] = useState<AccountAuthority | null>(null);
   const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
   const [authorityChanges, setAuthorityChanges] = useState<AuthorityChangeEvent[]>([]);
   const [authorityError, setAuthorityError] = useState<string | null>(null);
+
+  const setAuthSession = useCallback(
+    (token: string, nextLinkedAddresses: string[] = []) => {
+      setAuthToken(token);
+      setLinkedAddresses(nextLinkedAddresses);
+      if (address) {
+        persistAuthSession({ address, token, linkedAddresses: nextLinkedAddresses });
+      }
+    },
+    [address],
+  );
+
+  const clearAuthSession = useCallback(() => {
+    setAuthToken(null);
+    setLinkedAddresses([]);
+    clearPersistedAuthSession();
+  }, []);
+
+  const getAuthHeaders = useCallback((): Record<string, string> => {
+    return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  }, [authToken]);
+
+  useEffect(() => {
+    if (!address) {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+      return;
+    }
+    const existing = loadAuthSession(address);
+    if (existing) {
+      setAuthToken(existing.token);
+      setLinkedAddresses(existing.linkedAddresses);
+    } else {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+    }
+  }, [address]);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -418,7 +466,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
-  }, [provider]);
+  }, [provider, clearAuthSession]);
 
   useEffect(() => {
     // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
@@ -441,7 +489,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
-        capabilities: provider ? getWalletCapabilities(provider) : null,
+        capabilities: getWalletCapabilities(provider),
         isSocialLogin: provider === 'web3auth',
         isContractAccount: Boolean(address && /^C[A-Z2-7]{55}$/i.test(address)),
         authStandard: address
@@ -449,10 +497,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ? 'soroban_check_auth'
             : 'ed25519'
           : null,
-        capabilities: getWalletCapabilities(provider),
+        authToken,
+        linkedAddresses,
+        isAuthenticated: Boolean(address && authToken),
+        setAuthSession,
+        clearAuthSession,
+        getAuthHeaders,
         connectWallet,
         disconnectWallet,
         clearError,
+        checkReadiness,
         authority,
         recoveryReadiness,
         authorityChanges,

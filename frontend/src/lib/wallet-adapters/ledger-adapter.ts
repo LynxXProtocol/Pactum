@@ -44,7 +44,7 @@ async function openTransport(): Promise<LedgerTransport> {
   if (hasWebUSB()) {
     const TransportWebUSB = (await import('@ledgerhq/hw-transport-webusb')).default;
     // request() always triggers the browser's native device-picker prompt.
-    transport = await TransportWebUSB.request();
+    transport = (await TransportWebUSB.request()) as unknown as LedgerTransport;
   } else if (hasWebBluetooth()) {
     const BluetoothTransport = (await import('@ledgerhq/hw-transport-web-ble')).default;
     const descriptor = await new Promise<any>((resolve, reject) => {
@@ -57,7 +57,7 @@ async function openTransport(): Promise<LedgerTransport> {
         complete: () => {},
       });
     });
-    transport = await BluetoothTransport.open(descriptor);
+    transport = (await BluetoothTransport.open(descriptor)) as unknown as LedgerTransport;
   } else {
     throw new WalletSigningError(
       'PROVIDER_UNAVAILABLE',

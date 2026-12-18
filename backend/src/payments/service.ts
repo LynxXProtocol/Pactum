@@ -2,9 +2,12 @@ import {
   DeadlineEscalation,
   DeliveryLedger,
   type Clock,
+  type BuyerSilenceEvent,
   type DeadlineAssessment,
   type DeliveryApprovalResult,
+  type DeliveryEvent,
   type DeliverySubmission,
+  type EscalationEvent,
   type OpenEscalationResult,
   type PactReader,
   type PactSnapshot,
@@ -105,7 +108,7 @@ export class PaymentPactService {
       pacts: deps.pacts,
       policies: deps.policies,
       clock,
-      onEvent: (event) => {
+      onEvent: (event: DeliveryEvent) => {
         logger.info(`Settlement event: ${event.type}`, {
           correlationId: getCorrelationId(),
           ...event,
@@ -117,7 +120,7 @@ export class PaymentPactService {
       policies: deps.policies,
       delivery: this.ledger,
       clock,
-      onEvent: (event) => {
+      onEvent: (event: EscalationEvent | BuyerSilenceEvent) => {
         logger.info(`Escalation event: ${event.type}`, {
           correlationId: getCorrelationId(),
           ...event,

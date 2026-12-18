@@ -20,7 +20,7 @@ const DEFAULT_META: LocalIndexerMeta = { cursor: null, lastLedgerSeq: null, last
 
 interface PactumLocalIndexerDB extends DBSchema {
   [COMMITMENTS_STORE]: {
-    key: number;
+    key: string;
     value: Commitment;
     indexes: { 'by-issuer': string; 'by-counterparty': string };
   };
@@ -63,7 +63,7 @@ export async function upsertCommitment(commitment: Commitment): Promise<void> {
  * commitment straight from the contract.
  */
 export async function patchCommitmentStatus(
-  id: number,
+  id: string,
   updates: { status: Commitment['status']; outcome?: Commitment['outcome'] },
 ): Promise<void> {
   const db = await getDb();
@@ -92,7 +92,13 @@ function matchesFilters(commitment: Commitment, filters: CommitmentFilters): boo
 export async function listCommitments(filters: CommitmentFilters = {}): Promise<Commitment[]> {
   const db = await getDb();
   const all = await db.getAll(COMMITMENTS_STORE);
-  const filtered = all.filter((c) => matchesFilters(c, filters)).sort((a, b) => b.id - a.id);
+  const filtered = all
+    .filter((c) => matchesFilters(c, filters))
+    .sort((a, b) => {
+      const left = BigInt(a.id);
+      const right = BigInt(b.id);
+      return left === right ? 0 : left < right ? 1 : -1;
+    });
 
   if (!filters.limit) return filtered;
   const page = filters.page && filters.page > 0 ? filters.page : 1;

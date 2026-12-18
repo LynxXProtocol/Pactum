@@ -17,7 +17,9 @@ const pactTermsSchema = z.object({
   amountMinor: z.number().int().positive(),
   currency: z.string().min(1).max(16),
   dueAt: z.string().datetime(),
-  metadata: z.record(z.union([z.string(), z.number(), z.boolean()])).optional(),
+  metadata: z
+    .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+    .optional(),
 });
 
 const createDraftSchema = z.object({

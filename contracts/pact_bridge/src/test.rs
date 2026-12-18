@@ -75,7 +75,7 @@ fn binds_and_verifies_unique_escrow_to_registry_commitment() {
         asset,
         provider,
         escrow,
-        code_hash,
+        _code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -103,7 +103,6 @@ fn binds_and_verifies_unique_escrow_to_registry_commitment() {
         &terms_digest,
         &provider,
         &1,
-        &code_hash,
     );
 
     assert_eq!(binding.pact_id, pact_id);
@@ -150,7 +149,7 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         asset,
         provider,
         escrow,
-        code_hash,
+        _code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -189,7 +188,6 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         &terms_digest,
         &provider,
         &1,
-        &code_hash,
     );
 
     bridge.bind_escrow(
@@ -203,7 +201,6 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         &terms_digest,
         &provider,
         &1,
-        &code_hash,
     );
 }
 
@@ -220,7 +217,7 @@ fn rejects_binding_when_terms_digest_mismatches_registry() {
         asset,
         provider,
         escrow,
-        code_hash,
+        _code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -249,6 +246,5 @@ fn rejects_binding_when_terms_digest_mismatches_registry() {
         &wrong_digest,
         &provider,
         &1,
-        &code_hash,
     );
 }
