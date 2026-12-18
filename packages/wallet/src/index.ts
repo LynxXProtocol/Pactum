@@ -17,3 +17,6 @@ export * from './provider';
 export * from './chain';
 export * from './authority';
 export * from './soroban';
+
+/** PACT-063 serialized Soroban submission and retry coordination. */
+export * from './submission';
