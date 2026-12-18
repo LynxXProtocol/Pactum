@@ -69,9 +69,9 @@ export interface PaidPactEvidence {
  * `subject` is the party whose completion history is evaluated. `counterparty` is the
  * other party. Amounts are integer minor units so no floating point is involved.
  *
- * The input contract is a documented fixture boundary while PACT-002 is incomplete:
- * the upstream projector must supply one final record per pact. Subjective fields such
- * as ratings, reviews, or quality claims are not part of this type and are ignored.
+ * The input contract remains a documented fixture boundary until PACT-117 wires the
+ * settlement projector to supply one final record per pact. Subjective fields such as
+ * ratings, reviews, or quality claims are not part of this type and are ignored.
  */
 export interface PaidPactRecord {
   pactId: string;
@@ -135,6 +135,46 @@ export interface PaidHistoryDiagnostics {
   rejectedRecords: number;
   duplicateRecordsIgnored: number;
   rejectionReasons: Partial<Record<PaidHistoryRejectionReason, number>>;
+}
+
+/**
+ * How confident the eligibility projection is. This is deliberately coarse and is
+ * never a "certain" value: `low` is the best achievable because the policy cannot
+ * prove that distinct counterparties are not one controlling entity.
+ */
+export type PaidHistoryUncertaintyLevel = 'high' | 'moderate' | 'low';
+
+/**
+ * Machine-readable reasons the projection is uncertain. Ordered deterministically by
+ * {@link PAID_HISTORY_UNCERTAINTY_FACTOR_ORDER}; callers must not depend on insertion.
+ */
+export type PaidHistoryUncertaintyFactor =
+  | 'no_verified_history'
+  | 'ineligible'
+  | 'at_completion_threshold'
+  | 'at_counterparty_threshold'
+  | 'counterparty_cap_applied'
+  | 'rejected_records_present'
+  | 'duplicate_conflicts_present'
+  | 'identity_diversity_unverified';
+
+/**
+ * Uncertainty envelope for an eligibility projection.
+ *
+ * It exposes how far the subject is from each threshold and which eligibility-shaping
+ * factors are in play, so a consumer reports "eligible, with these reasons and this
+ * uncertainty" instead of a single universal trust rating. It contains counts and
+ * reason codes only — never names, addresses, amounts, or timestamps.
+ */
+export interface PaidHistoryUncertainty {
+  level: PaidHistoryUncertaintyLevel;
+  factors: PaidHistoryUncertaintyFactor[];
+  /** Counted completions still needed to reach the completion threshold (0 when met). */
+  qualifyingCompletionsNeeded: number;
+  /** Distinct counted counterparties still needed to reach the counterparty threshold. */
+  distinctCounterpartiesNeeded: number;
+  /** Qualifying pacts left out of the counted totals by the per-counterparty cap. */
+  countedExcludedByCap: number;
 }
 
 /**

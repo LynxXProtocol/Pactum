@@ -36,6 +36,48 @@ export {
   type TrustProofRequest,
 } from './prove.ts';
 export {
+  ARTIFACT_MANIFEST_VERSION,
+  buildArtifactManifest,
+  CONSENT_DISCLOSURE_VERSION,
+  CONSENT_MAX_AGE_MS,
+  LOCAL_PROVER_PROTOCOL,
+  LocalProofError,
+  SUPPORTED_CIRCUITS,
+  assertConsent,
+  createWitnessSafeFetch,
+  detectProvingSupport,
+  isLocalProofError,
+  parseArtifactManifest,
+  runLocalProof,
+  type ArtifactManifest,
+  type ArtifactRef,
+  type LocalProofConsent,
+  type LocalProofDiagnostics,
+  type LocalProofErrorCode,
+  type LocalProofJob,
+  type LocalProofResult,
+  type LocalProofStage,
+  type LocalProverDeps,
+  type NetworkRequestRecord,
+  type ProvingSupport,
+} from './localProver.ts';
+export {
+  browserProverDeps,
+  createProverWorkerHandler,
+  subtleSha256Hex,
+  toWireError,
+  type ProverRequestMessage,
+  type ProverResponseMessage,
+} from './proverWorker.ts';
+export {
+  LocalProofClient,
+  detectPageProvingSupport,
+  grantLocalProofConsent,
+  type LocalProofClientOptions,
+  type LocalProofRequest,
+  type WorkerLike,
+} from './localProofClient.ts';
+export {
   parsePublicSignals,
   verifyTrustThresholdProof,
   PUBLIC_SIGNAL_ORDER,

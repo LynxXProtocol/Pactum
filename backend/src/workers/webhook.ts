@@ -1,4 +1,11 @@
-import { saveToDLQ, DLQEntry } from '../db/dlq';
+import { saveToDLQ } from '../db/dlq';
+import {
+  generateCorrelationId,
+  getCorrelationId,
+  parseCorrelationId,
+  withCorrelationContext,
+} from '../logger/correlation';
+import { logger } from '../logger/logger';
 
 export interface WebhookJob {
   id: string;
@@ -6,6 +13,7 @@ export interface WebhookJob {
   payload: Record<string, any>;
   attempts: number;
   maxAttempts: number;
+  correlationId: string;
   nextRetryAt?: number;
   lastError?: string;
 }
@@ -31,9 +39,14 @@ export class WebhookWorker {
 
   private async defaultDispatcher(url: string, payload: Record<string, any>): Promise<boolean> {
     try {
+      const correlationId = getCorrelationId();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (correlationId) {
+        headers['X-Correlation-Id'] = correlationId;
+      }
       const response = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload),
       });
       return response.ok;
@@ -61,21 +74,31 @@ export class WebhookWorker {
   /**
    * Enqueue a new webhook dispatch job asynchronously without blocking the main event loop.
    */
-  public enqueue(url: string, payload: Record<string, any>): string {
+  public enqueue(
+    url: string,
+    payload: Record<string, any>,
+    correlationId?: string,
+  ): string {
     const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    const resolvedCorrelationId =
+      parseCorrelationId(correlationId) ?? getCorrelationId() ?? generateCorrelationId();
     const job: WebhookJob = {
       id: jobId,
       url,
       payload,
       attempts: 0,
       maxAttempts: this.maxAttempts,
+      correlationId: resolvedCorrelationId,
     };
     this.queue.push(job);
 
     // Asynchronously trigger processing without blocking caller
     setImmediate(() => {
       this.processQueue().catch((err) => {
-        console.error('[WebhookWorker] Unhandled error processing queue:', err);
+        logger.error('[WebhookWorker] Unhandled error processing queue', err, {
+          correlationId: job.correlationId,
+          jobId: job.id,
+        });
       });
     });
 
@@ -97,33 +120,44 @@ export class WebhookWorker {
       for (const job of readyJobs) {
         job.attempts += 1;
 
-        try {
-          const success = await this.dispatcher(job.url, job.payload);
-          if (success) {
-            // Delivery succeeded, remove from queue
-            this.removeFromQueue(job.id);
-          } else {
-            throw new Error('HTTP status non-ok');
-          }
-        } catch (error: any) {
-          const errorMessage = error?.message || 'Delivery failed';
-          job.lastError = errorMessage;
+        await withCorrelationContext(
+          { correlationId: job.correlationId, jobId: job.id },
+          async () => {
+            try {
+              const success = await this.dispatcher(job.url, job.payload);
+              if (success) {
+                // Delivery succeeded, remove from queue
+                this.removeFromQueue(job.id);
+              } else {
+                throw new Error('HTTP status non-ok');
+              }
+            } catch (error: any) {
+              const errorMessage = error?.message || 'Delivery failed';
+              job.lastError = errorMessage;
 
-          if (job.attempts >= job.maxAttempts) {
-            // Exceeded maximum retries (5 attempts) -> Dump payload into PostgreSQL DLQ table
-            await saveToDLQ({
-              url: job.url,
-              payload: job.payload,
-              attempts: job.attempts,
-              lastError: errorMessage,
-            });
-            this.removeFromQueue(job.id);
-          } else {
-            // Schedule exponential backoff retry
-            const backoff = this.calculateBackoff(job.attempts);
-            job.nextRetryAt = Date.now() + backoff;
-          }
-        }
+              if (job.attempts >= job.maxAttempts) {
+                // Exceeded maximum retries (5 attempts) -> Dump payload into PostgreSQL DLQ table
+                logger.warn('[WebhookWorker] Max attempts reached, moving job to DLQ', {
+                  jobId: job.id,
+                  attempts: job.attempts,
+                  correlationId: job.correlationId,
+                });
+                await saveToDLQ({
+                  url: job.url,
+                  payload: job.payload,
+                  attempts: job.attempts,
+                  lastError: errorMessage,
+                  correlationId: job.correlationId,
+                });
+                this.removeFromQueue(job.id);
+              } else {
+                // Schedule exponential backoff retry
+                const backoff = this.calculateBackoff(job.attempts);
+                job.nextRetryAt = Date.now() + backoff;
+              }
+            }
+          },
+        );
       }
     } finally {
       this.isProcessing = false;
@@ -145,6 +179,10 @@ export class WebhookWorker {
 
 export const webhookWorker = new WebhookWorker();
 
-export function enqueueWebhook(url: string, payload: Record<string, any>): string {
-  return webhookWorker.enqueue(url, payload);
+export function enqueueWebhook(
+  url: string,
+  payload: Record<string, any>,
+  correlationId?: string,
+): string {
+  return webhookWorker.enqueue(url, payload, correlationId);
 }

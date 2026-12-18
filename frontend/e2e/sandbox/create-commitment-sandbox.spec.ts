@@ -169,7 +169,7 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
     const commitmentCard = page.locator('#commitments-list-page .commitment-item', {
       hasText: `Commitment #${commitmentId}`,
     });
-    await expect(commitmentCard).toBeVisible({ timeout: 25_000 }); // indexer poll latency
+    await expect(commitmentCard).toBeVisible({ timeout: 60_000 }); // indexer poll latency
     await expect(commitmentCard.locator('.badge')).toHaveText(/Pending/i);
     // The in-app "Dashboard" nav item (#nav-dashboard) is also wired to the
     // commitments view, and the Dashboard page's "Recent Commitments" widget is

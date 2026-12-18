@@ -162,6 +162,108 @@ For larger deployments the snapshot should be served as a compact binary and cac
 "give me the path for my address" endpoint would be smaller but would destroy the
 privacy property, so it is deliberately not offered.
 
+### 3.1 Worker integration, consent and cancellation (PACT-148)
+
+The flow above is packaged for the browser as a worker-backed prover. The pieces:
+
+| Module                                                                                    | Runs in | Role                                                               |
+| ----------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------ |
+| [`zk/src/localProofClient.ts`](../zk/src/localProofClient.ts)                             | page    | Consent check, device check, one worker per job, cancellation      |
+| [`zk/src/proverWorker.ts`](../zk/src/proverWorker.ts)                                     | worker  | Message handler and production deps (fetch, SubtleCrypto, snarkjs) |
+| [`zk/src/localProver.ts`](../zk/src/localProver.ts)                                       | worker  | The pipeline, artifact manifest, network guard, typed errors       |
+| [`frontend/src/workers/zkProver.worker.ts`](../frontend/src/workers/zkProver.worker.ts)   | worker  | Vite worker entry: three lines wiring the handler to `self`        |
+| [`frontend/src/lib/localReputationProof.ts`](../frontend/src/lib/localReputationProof.ts) | page    | App entry point, consent disclosure text, per-error user guidance  |
+
+```ts
+import {
+  LOCAL_PROOF_CONSENT_DISCLOSURE,
+  grantLocalProofConsent,
+  proveTrustThresholdLocally,
+} from './lib/localReputationProof';
+
+// Show LOCAL_PROOF_CONSENT_DISCLOSURE; on the user's "Generate proof" click:
+const consent = grantLocalProofConsent({ threshold: 800, contextId: daoContextId });
+const controller = new AbortController(); // wire controller.abort() to a Cancel button
+const { proof, publicSignals, diagnostics } = await proveTrustThresholdLocally({
+  address: connectedAddress,
+  threshold: 800,
+  contextId: daoContextId,
+  consent,
+  signal: controller.signal,
+  onProgress: (stage) => setStage(stage),
+});
+```
+
+**Consent.** No worker is started without a `LocalProofConsent` whose
+`disclosureVersion` equals `CONSENT_DISCLOSURE_VERSION`
+(`pact-148.local-proof-consent.v1`). A grant is bound to one threshold and one
+`contextId`, expires after 10 minutes, and is single-use per client. Changing the
+disclosure text means bumping the version, which invalidates every outstanding grant.
+
+**Cancellation.** Aborting the signal rejects the promise with `CANCELLED` at once,
+posts `cancel` to the worker (which stops at the next stage boundary), and then
+terminates the worker, because `groth16.fullProve` cannot be interrupted
+cooperatively. Every job uses a fresh worker that is terminated when it settles, so the
+address and the proving key do not outlive the job.
+
+**No witness upload.** All worker network access goes through
+`createWitnessSafeFetch`: only `GET`, no body, `credentials: 'omit'`, caller headers
+dropped, and only to URLs fixed before the address is used — the manifest URL, the
+snapshot URL, and the two artifact URLs the manifest names. A request with a query
+string, a body, or another method is refused before it reaches the network with
+`NETWORK_POLICY_VIOLATION`, and a configured snapshot/manifest URL that contains the
+address is refused outright. `diagnostics.requests` lists every request made (method
+and URL only), which is the in-app equivalent of the network panel.
+
+**Artifact versioning.** `npm run build:circuit` now also writes
+`build/artifact-manifest.json` (`npm run build:manifest` regenerates it alone):
+
+```json
+{
+  "manifestVersion": "pactum-zk-artifacts/v1",
+  "circuit": "trust_threshold",
+  "circuitVersion": "1.0.0",
+  "treeDepth": 16,
+  "publicSignals": ["aboveThreshold", "root", "threshold", "contextId"],
+  "wasm": { "url": "trust_threshold_js/trust_threshold.wasm", "sha256": "<64 hex>" },
+  "zkey": { "url": "trust_threshold_final.zkey", "sha256": "<64 hex>" }
+}
+```
+
+Serve it next to the artifacts; artifact URLs resolve relative to the manifest URL. The
+prover accepts manifest schema `v1` and circuit `trust_threshold@1` (any `1.x.y`), and
+refuses any other depth or public-signal layout. Downloaded bytes must match the pinned
+SHA-256. Configure the frontend with `VITE_ZK_SNAPSHOT_URL` and
+`VITE_ZK_ARTIFACT_MANIFEST_URL`; without them local proving fails with
+`ARTIFACT_UNAVAILABLE` instead of guessing a location.
+
+**Failure codes.** Every failure is a `LocalProofError` with a stable `code`. Messages
+may include public values (URLs, versions, snapshot root, threshold) but never the
+address, score, leaf index or path; prover exceptions, which can quote witness values,
+are replaced with a fixed message.
+
+| Code                           | When                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------- |
+| `CONSENT_REQUIRED`             | No grant, wrong disclosure version, wrong claim, expired, or already used          |
+| `UNSUPPORTED_DEVICE`           | Missing `Worker`, `WebAssembly`, `BigInt`, `SubtleCrypto` or `fetch`               |
+| `MISSING_CREDENTIALS`          | No connected wallet, invalid address, or address not in the snapshot               |
+| `UNSUPPORTED_PROTOCOL`         | Page and worker disagree on `pactum-local-prover/v1`                               |
+| `UNSUPPORTED_ARTIFACT_VERSION` | Manifest schema, circuit, major version, depth or signal layout unknown            |
+| `ARTIFACT_UNAVAILABLE`         | URLs not configured, or a download failed (URL and HTTP status included)           |
+| `ARTIFACT_INTEGRITY`           | Malformed manifest, or artifact bytes do not match the pinned SHA-256              |
+| `SNAPSHOT_INVALID`             | Malformed snapshot, wrong depth, or entries rebuild to a different root            |
+| `THRESHOLD_NOT_MET`            | Score does not strictly exceed the threshold (checked before downloading the zkey) |
+| `NETWORK_POLICY_VIOLATION`     | The worker attempted a request outside the download-only allowlist                 |
+| `CANCELLED`                    | The caller aborted                                                                 |
+| `PROVER_FAILED`                | Groth16 proving failed, or wrong number of public signals                          |
+| `WORKER_FAILED`                | The worker crashed (commonly out of memory on low-end devices)                     |
+
+**Compatibility.** Additive only: `generateTrustThresholdProof`,
+`verifyTrustThresholdProof`, the snapshot format and the public-signal layout are
+unchanged, and `fetchVerifiedReputation` (backend state proofs about a public address)
+is untouched. The backend gains no new route; `GET /api/zk/snapshot` remains the
+documented interface from §8.
+
 ---
 
 ## 4. Verification (AC #2): off-chain
@@ -346,8 +448,8 @@ verifier-facing UI should still use one to avoid blocking the main thread.
   shipping code that nobody, including CI, can verify. Wiring `GET /api/zk/snapshot`
   and `POST /api/zk/verify` is a small job once that is fixed; the request and response
   shapes are fully specified in §3 and §4.
-- **A frontend proving UI.** `zk/src` is isomorphic and the flow is documented, but no
-  React component was added to `frontend/`.
+- **A frontend proving UI.** The worker-backed prover, consent disclosure and error
+  guidance exist (§3.1), but no React component renders them yet.
 - **A Soroban verifier contract.** See §6 for the reasoning and the migration path.
 - **A nullifier / double-claim guard.** See §5 for why a naive one is worse than none.
 
@@ -362,7 +464,11 @@ npm install
 # Unit tests (score, strkey, tree, verifier semantics) — no circom needed.
 npm test
 
-# Compile the circuit and run the Groth16 setup. Needs `circom` on PATH.
+# Browser-local prover only: consent, cancellation, versioning, network inspection.
+node --test test/localProver.test.ts
+
+# Compile the circuit, run the Groth16 setup, write build/artifact-manifest.json.
+# Needs `circom` on PATH.
 npm run build:circuit
 
 # Full circuit suite: above/below threshold, boundary, invalid path, range checks.

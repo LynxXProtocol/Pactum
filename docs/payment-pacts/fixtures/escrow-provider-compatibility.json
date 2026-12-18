@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "deliverable": "PACT-003",
+  "issueNumber": 474,
+  "ruleVersion": "pact-002.v1",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "pinnedLedger": 6292302,
+  "observedLiveLedger": 6313758,
+  "observedLiveLedgerCloseTime": "1797592445",
+  "registryContract": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+  "usdcIssuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  "trustlessWorkApiBaseUrl": "https://dev.api.trustlesswork.com",
+  "trustlessWorkOpenApiVersion": "1.0",
+  "decisions": [
+    {
+      "providerId": "trustless-work-single-release",
+      "version": "tw-single-release@1.0",
+      "decision": "no_go"
+    },
+    {
+      "providerId": "trustless-work-single-release-guarded",
+      "version": "tw-single-release@1.0+pact-bridge",
+      "decision": "conditional_go"
+    },
+    {
+      "providerId": "pactum-registry",
+      "version": "pact-009.v1",
+      "decision": "no_go"
+    },
+    {
+      "providerId": "pactum-native-escrow",
+      "version": "pact-002.v1",
+      "decision": "go"
+    }
+  ]
+}
