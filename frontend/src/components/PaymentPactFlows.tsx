@@ -33,6 +33,7 @@ import './PaymentPactFlows.css';
 import { parseLocalDateTime } from '../lib/deadlinePresentation';
 import {
   buildTransactionPreview,
+  DISPUTE_STAKE_AMOUNT_RAW,
   type MoneyAction,
 } from '../lib/transactionPreview';
 import { TransactionPreviewSummary } from '../features/pacts/components/TransactionPreviewDialog';
@@ -742,6 +743,7 @@ export default function PaymentPactFlows() {
     const action = PREVIEW_ACTIONS[screen.action];
     if (!action) return null;
     const movesFunds = ['fund', 'approve_release', 'refund'].includes(action);
+    const isDispute = action === 'dispute';
     const destination =
       action === 'refund' || action === 'accept' ? activePact.buyer : activePact.seller;
     return buildTransactionPreview({
@@ -754,14 +756,15 @@ export default function PaymentPactFlows() {
           : null,
         networkPassphrase: 'Test SDF Network ; September 2015',
         token:
-          movesFunds || action === 'create'
-            ? { code: activePact.asset, assetId: 'native', decimals: 7, supported: true }
+          movesFunds || action === 'create' || isDispute
+            ? { code: isDispute ? 'XLM' : activePact.asset, assetId: 'native', decimals: 7, supported: true }
             : null,
-        amounts:
-          movesFunds || action === 'create'
+        amounts: isDispute
+          ? [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }]
+          : movesFunds || action === 'create'
             ? [{ label: 'Escrow amount', amountRaw: toAtomicAmount(activePact.amount) }]
             : [],
-        destination,
+        destination: isDispute ? 'Pactum registry (dispute stake escrow)' : destination,
         warnings:
           scenario === 'rejected'
             ? ['The wallet or network rejected the last action. No funds moved.']
@@ -773,7 +776,9 @@ export default function PaymentPactFlows() {
               ? 'Refund to buyer'
               : action === 'approve_release'
                 ? 'Release to seller'
-                : 'Counterparty',
+                : isDispute
+                  ? 'Dispute stake escrow'
+                  : 'Counterparty',
       },
       phase:
         scenario === 'pending' ? 'loading' : scenario === 'unavailable' ? 'error' : undefined,

@@ -56,7 +56,14 @@ const TRANSFER_ACTIONS: ReadonlySet<MoneyAction> = new Set([
   'approve_release',
   'refund',
   'transfer',
+  // dispute pulls the stake from the signer; resolve_dispute pays the
+  // escrowed stake to the winner. Both must name token/amount/destination.
+  'dispute',
+  'resolve_dispute',
 ]);
+
+/** Registry dispute stake (contracts/registry DISPUTE_STAKE_AMOUNT): 10 XLM in base units. */
+export const DISPUTE_STAKE_AMOUNT_RAW = '100000000';
 
 export interface PreviewToken {
   readonly code: string;
@@ -324,18 +331,46 @@ export function buildTransactionPreview(input: BuildTransactionPreviewInput): Tr
       // amounts while Soroban transfers report atomic amounts; both must
       // equal the exact amount shown to the user.
       if (isTransfer && token && primaryAmount && intent.destination) {
-        const formatted = formatPreviewAmount(primaryAmount.amountRaw, token.decimals);
-        const normalizeDecimal = (value: string | undefined) =>
-          value?.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value;
-        const matches = explanation.operations.some(
+        // Compare in the operation's own unit: Soroban contract transfers
+        // report atomic amounts, classic payments report decimal amounts.
+        // Never compare an atomic string against a formatted display value
+        // (250 atomic would otherwise pass for a displayed 250).
+        const decimalToAtomic = (value: string): string | null => {
+          const m = /^(\d+)(?:\.(\d+))?$/.exec(value);
+          if (!m) return null;
+          const frac = m[2] ?? '';
+          if (frac.length > token.decimals && /[^0]/.test(frac.slice(token.decimals))) return null;
+          return (BigInt(m[1]) * 10n ** BigInt(token.decimals) +
+            BigInt(frac.slice(0, token.decimals).padEnd(token.decimals, '0') || '0')).toString();
+        };
+        const amountMatches = (op: (typeof explanation.operations)[number]) => {
+          if (op.kind === 'unsupported' || !op.transfer) return false;
+          const actual =
+            op.kind === 'payment'
+              ? decimalToAtomic(op.transfer.amountRaw)
+              : op.transfer.amountRaw;
+          return actual === primaryAmount.amountRaw;
+        };
+        const transferOps = explanation.operations.filter(
           (op) =>
-            op.kind !== 'unsupported' &&
-            op.recipient === intent.destination &&
-            op.transfer?.assetId === token.assetId &&
-            (op.transfer.amountRaw === primaryAmount.amountRaw ||
-              normalizeDecimal(op.transfer.amountRaw) === formatted ||
-              normalizeDecimal(op.transfer.amountFormatted) === formatted),
+            (op.kind === 'payment' || op.kind === 'contract_call') &&
+            op.transfer !== undefined,
         );
+        // dispute/resolve_dispute move the stake in a contract sub-call the
+        // top-level explanation does not decode; when no transfer is decoded
+        // the stake intent above is the preview. A decoded transfer must match.
+        const stakeSubCall =
+          (intent.action === 'dispute' || intent.action === 'resolve_dispute') &&
+          transferOps.length === 0;
+        const matches =
+          stakeSubCall ||
+          transferOps.some(
+            (op) =>
+              op.kind !== 'unsupported' &&
+              op.recipient === intent.destination &&
+              op.transfer?.assetId === token.assetId &&
+              amountMatches(op),
+          );
         if (!matches) {
           blockers.push({
             code: 'INTENT_MISMATCH',
@@ -393,6 +428,10 @@ export function buildTransactionPreview(input: BuildTransactionPreviewInput): Tr
   }
   if (intent.action === 'dispute') {
     warnings.push('Opening a dispute locks the escrow until an arbitrator resolves it.');
+    warnings.push('The dispute stake is taken from your wallet when you sign.');
+  }
+  if (intent.action === 'resolve_dispute') {
+    warnings.push('The escrowed dispute stake is paid to the winning party; your wallet is not debited.');
   }
 
   const status: TransactionPreviewStatus = !intent.signerAddress

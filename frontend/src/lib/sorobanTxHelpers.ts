@@ -21,6 +21,7 @@ import { authorizeProtectedAction } from './walletAuthority';
 import {
   buildTransactionPreview,
   requireTransactionPreviewApproval,
+  DISPUTE_STAKE_AMOUNT_RAW,
   type MoneyAction,
   type MoneyActionIntent,
   type TransactionPreview,
@@ -393,6 +394,14 @@ export async function submitDispute(
     walletProvider: provider,
     onStatusUpdate,
     ...previewOptions,
+    previewIntent: {
+      token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+      amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+      destination:
+        import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+      destinationLabel: 'Dispute stake escrow (registry)',
+      ...previewOptions?.previewIntent,
+    },
   });
 }
 
@@ -415,6 +424,13 @@ export async function submitResolve(
     walletProvider: provider,
     onStatusUpdate,
     ...previewOptions,
+    previewIntent: {
+      token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+      amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+      destination: 'Winning party',
+      destinationLabel: 'Stake paid to',
+      ...previewOptions?.previewIntent,
+    },
   });
 }
 
