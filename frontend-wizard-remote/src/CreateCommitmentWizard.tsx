@@ -450,9 +450,11 @@ export default function CreateCommitmentWizard({
           setShowSimModal(false);
           return;
         }
-        // Non-fatal: if preflight itself errors, proceed anyway with a warning
-        console.warn('[Preflight] simulation error, proceeding anyway:', simErr);
+        // PACT-105 fail-closed: without a successful preview the user has not
+        // reviewed signer/network/destination, so never proceed to signing.
+        console.warn('[Preflight] simulation error, aborting before signing:', simErr);
         setShowSimModal(false);
+        throw simErr;
       }
 
       // Best-effort registration with the backend so the dashboard can list
@@ -1191,6 +1193,18 @@ export default function CreateCommitmentWizard({
       <SimulationPreviewModal
         isOpen={showSimModal}
         preview={simulationPreview}
+        details={{
+          signerAddress: connectedAddress ?? null,
+          networkLabel: 'Stellar Testnet',
+          destinationLabel: 'Counterparty',
+          destination: values.counterparty || null,
+          tokenLabel: 'No token transfer',
+          amountLabel: 'No funds move in this action (network fee only)',
+          warnings: [
+            'Stellar Testnet: no mainnet funds will move.',
+            'Creating a pact records its terms hash on-chain.',
+          ],
+        }}
         onConfirm={() => {
           if (modalResolverRef.current) {
             modalResolverRef.current.resolve();

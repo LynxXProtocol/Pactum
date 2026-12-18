@@ -1,11 +1,23 @@
 import { Loader2, X, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { SimulationPreview } from '../lib/soroban';
 
+export interface TransactionPreviewDetails {
+  signerAddress: string | null;
+  networkLabel: string;
+  destinationLabel: string;
+  destination: string | null;
+  tokenLabel: string;
+  amountLabel: string;
+  warnings: readonly string[];
+}
+
 interface SimulationPreviewModalProps {
   preview: SimulationPreview | null;
   onConfirm: () => void;
   onCancel: () => void;
   isOpen: boolean;
+  /** PACT-105: signer/network/token/amount/destination/warnings, always shown. */
+  details?: TransactionPreviewDetails;
 }
 
 export default function SimulationPreviewModal({
@@ -13,6 +25,7 @@ export default function SimulationPreviewModal({
   onConfirm,
   onCancel,
   isOpen,
+  details,
 }: SimulationPreviewModalProps) {
   if (!isOpen) return null;
   const isLoading = preview === null;
@@ -122,7 +135,53 @@ export default function SimulationPreviewModal({
           </p>
         </div>
 
-        <div style={{ padding: '20px 24px 24px' }}>
+        <div
+          style={{
+            padding: '20px 24px 24px',
+            overflowY: 'auto',
+            maxHeight: 'calc(100dvh - 220px)',
+          }}
+        >
+          {details && (
+            <dl
+              aria-label="Transaction preview details"
+              style={{ margin: '0 0 16px', display: 'grid', gap: '6px', fontSize: '13px' }}
+            >
+              {(
+                [
+                  ['Signer', details.signerAddress ?? 'Wallet disconnected'],
+                  ['Network', details.networkLabel],
+                  ['Token', details.tokenLabel],
+                  ['Amount', details.amountLabel],
+                  [details.destinationLabel, details.destination ?? 'Not applicable'],
+                ] as const
+              ).map(([label, value]) => (
+                <div
+                  key={label}
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'minmax(88px, 130px) 1fr',
+                    gap: '6px 12px',
+                  }}
+                >
+                  <dt style={{ fontWeight: 700, color: '#64748b' }}>{label}</dt>
+                  <dd style={{ margin: 0, overflowWrap: 'anywhere', minWidth: 0 }}>{value}</dd>
+                </div>
+              ))}
+              {details.warnings.length > 0 && (
+                <ul aria-label="Warnings" style={{ margin: '6px 0 0', paddingLeft: '18px' }}>
+                  {details.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              )}
+              {!details.signerAddress && (
+                <p role="alert" style={{ margin: 0, color: '#b91c1c', fontWeight: 700 }}>
+                  Wallet disconnected. Connect your wallet to approve this action.
+                </p>
+              )}
+            </dl>
+          )}
           {isLoading && (
             <div
               style={{
@@ -296,6 +355,7 @@ export default function SimulationPreviewModal({
                 type="button"
                 id="sim-modal-confirm"
                 onClick={onConfirm}
+                disabled={details !== undefined && !details.signerAddress}
                 style={{
                   flex: 2,
                   padding: '11px',
