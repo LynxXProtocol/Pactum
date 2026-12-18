@@ -8,10 +8,10 @@
  *    belong to the same profile's active wallet set).
  * 4. Delegating final eligibility computation to `evaluatePaidHistory` (`pact-005.v1`).
  */
-import { evaluatePaidHistory } from '../policy.ts';
-import type { PaidHistorySummary, PaidPactRecord } from '../types.ts';
-import { normalizeWallet } from './profileStore.ts';
-import { PROFILE_OWNERSHIP_POLICY_VERSION } from './types.ts';
+import { evaluatePaidHistory } from '../policy';
+import type { PaidHistorySummary, PaidPactRecord } from '../types';
+import { normalizeWallet } from './profileStore';
+import { PROFILE_OWNERSHIP_POLICY_VERSION } from './types';
 
 export interface LinkedProfileHistoryResult {
   readonly profilePolicyVersion: typeof PROFILE_OWNERSHIP_POLICY_VERSION;

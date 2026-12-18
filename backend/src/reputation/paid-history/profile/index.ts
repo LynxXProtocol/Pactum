@@ -10,7 +10,7 @@ export {
   type PublicProfile,
   type SignedActionProof,
   type WalletSignatureVerifier,
-} from './types.ts';
+} from './types';
 
 export {
   buildCreateProfilePayload,
@@ -22,9 +22,9 @@ export {
   normalizeWallet,
   ProfileOwnershipService,
   type ProfileOwnershipDeps,
-} from './profileStore.ts';
+} from './profileStore';
 
 export {
   evaluateLinkedProfileHistory,
   type LinkedProfileHistoryResult,
-} from './profileHistory.ts';
+} from './profileHistory';
