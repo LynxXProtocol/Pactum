@@ -277,7 +277,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Get notification preferences',
           description: 'Returns optional email reminder consent and the user timezone. Required in-app settlement notifications remain enabled independently.',
           tags: ['Notifications'],
-          security: [{ bearerAuth: [] }],
+          security: [{ ActorAddress: [] }],
           responses: {
             '200': { description: 'Current notification preferences' },
             '401': { description: 'Authentication required' },
@@ -288,7 +288,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Update notification preferences',
           description: 'Updates optional email reminder consent and/or an IANA timezone. Enabling email reminders is explicit consent. The response includes a one-time unsubscribe token; store it securely when configuring email delivery.',
           tags: ['Notifications'],
-          security: [{ bearerAuth: [] }],
+          security: [{ ActorAddress: [] }],
           requestBody: {
             required: true,
             content: { 'application/json': { schema: {
