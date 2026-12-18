@@ -74,3 +74,26 @@ export {
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
+
+export {
+  ArchivedStorageRestoration,
+  StorageRestoration,
+  RestorationHandler,
+  ArchivedStorageHandler,
+  PactRestorer,
+  ArchivedPactRestorer,
+  RestoreHandler,
+  ArchivedStorageRestorer,
+  StorageRestorationHandler,
+  type ArchivedStorageRestorationDeps,
+  type RestoreInput,
+  type RestoreRecord,
+  type RestoreRequirement,
+  type RestorationAssessment,
+  type RestorationEligibility,
+  type RestorationEvent,
+  type RestoreResult,
+  type RetryInput,
+  type RetryResult,
+  type StorageState,
+} from './restoration.js';
