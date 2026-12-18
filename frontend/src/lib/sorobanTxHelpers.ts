@@ -306,7 +306,24 @@ export async function submitGenericSorobanTx(
 
   await previous;
   try {
-    return await submitGenericSorobanTxUnlocked(params);
+    // A stale sequence or an expired Soroban simulation is recoverable only
+    // by rebuilding from a newly fetched account and simulating again. Never
+    // resubmit the old signed envelope. The second pass invokes onExplain and
+    // the wallet signer again, so the user approves the refreshed transaction.
+    const retryable = (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      return /tx_bad_seq|bad sequence|sequence number|tx_too_late|expired simulation|simulation expired/i.test(message);
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await submitGenericSorobanTxUnlocked(params);
+      } catch (error) {
+        if (attempt >= 1 || !retryable(error)) throw error;
+        params.onStatusUpdate?.(
+          'The account sequence or simulation became stale. Refreshing account state and requesting a new approval...',
+        );
+      }
+    }
   } finally {
     release();
     if (accountSubmissionTails.get(key) === tail) {
