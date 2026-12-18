@@ -51,7 +51,7 @@ function safeSend(ws: WebSocket, frame: Record<string, unknown>): void {
 }
 
 /**
- * Authenticated status subscriptions over `GET /ws?token=***
+ * Authenticated status subscriptions over `GET /ws?token=***`
  *
  * Compatibility note (PACT-085): the legacy unauthenticated firehose is
  * intentionally removed. A connection without a valid scoped token receives
