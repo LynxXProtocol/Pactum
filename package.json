@@ -52,6 +52,7 @@
   },
   "overrides": {
     "lodash": "^4.18.1",
-    "@jridgewell/sourcemap-codec": "^1.6.0"
+    "@jridgewell/sourcemap-codec": "^1.6.0",
+    "@ledgerhq/logs": "6.19.0"
   }
 }

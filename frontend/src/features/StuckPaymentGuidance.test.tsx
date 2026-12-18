@@ -15,7 +15,7 @@ import type {} from '@testing-library/jest-dom/vitest';
 import { describe, it, expect, vi } from 'vitest';
 expect.extend(matchers);
 import { render, screen, fireEvent } from '@testing-library/react';
-import StuckPaymentGuidance, { CommitmentWithAssessment } from './StuckPaymentGuidance';
+import StuckPaymentGuidance, { type CommitmentWithAssessment } from './StuckPaymentGuidance';
 
 const NOW = Math.floor(Date.now() / 1000);
 const TOMORROW = NOW + 86400;
@@ -290,7 +290,7 @@ describe('StuckPaymentGuidance', () => {
     });
 
     it('renders without color as the only status indicator', () => {
-      const { container } = render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
+      render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
 
       // Status text should always be present, not color-only
       expect(screen.getByText(/Stuck — Escalation available/i)).toBeInTheDocument();

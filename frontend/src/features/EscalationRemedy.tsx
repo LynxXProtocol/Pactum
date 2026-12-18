@@ -16,7 +16,6 @@ import {
   Check,
   ArrowLeft,
   ArrowRight,
-  FileText,
   Clock,
   MessageSquare,
 } from 'lucide-react';
@@ -247,7 +246,6 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
 };
 
 export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
-  pactId,
   onSelectRemedy,
   onCancel,
   availableRemedies = ['refund', 'dispute'],

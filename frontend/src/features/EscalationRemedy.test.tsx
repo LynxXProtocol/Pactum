@@ -419,7 +419,7 @@ describe('EscalationRemedy', () => {
     it('shows loading state while submitting', async () => {
       const selectHandler = vi.fn(
         () =>
-          new Promise((resolve) => {
+          new Promise<void>((resolve) => {
             setTimeout(resolve, 100);
           })
       );

@@ -78,9 +78,7 @@ const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> =
  * Fails closed when the id or timestamp is not a safe non-negative integer.
  */
 export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
-  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
-    throw new Error('Commitment id cannot be represented exactly as a string id');
-  }
+  formatOnChainId(commitment.id);
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
   }

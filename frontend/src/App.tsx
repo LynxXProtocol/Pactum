@@ -1,3 +1,4 @@
+import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, lazy, Suspense } from 'react';
 
 import './App.css';
