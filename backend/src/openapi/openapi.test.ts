@@ -39,6 +39,14 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/reputation/{address}']);
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
+    assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries']);
+    assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries/{revision}/approve']);
+    assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation']);
+    assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation/withdraw']);
+
+    // Check unified error & security scheme definitions
+    assert.ok(spec.components.securitySchemes?.ActorAddress);
+    assert.ok(spec.components.schemas.ApiError);
 
     // Check Zod schema derivation
     assert.ok(spec.components.schemas.Commitment);

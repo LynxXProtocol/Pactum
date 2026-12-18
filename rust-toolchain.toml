@@ -1,0 +1,9 @@
+# Pinned Rust toolchain for every Cargo workspace in this repository
+# (contracts/ and contracts/fraud_verifier/). CI installs this exact
+# version; bump it deliberately, together with the workflow pins that
+# scripts/ci/check-reproducible-installs.mjs cross-checks.
+# See docs/reproducible-installs.md.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown", "wasm32v1-none"]
