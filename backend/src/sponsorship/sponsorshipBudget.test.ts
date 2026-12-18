@@ -1,4 +1,4 @@
-﻿import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 import {
   SPONSORSHIP_EXHAUSTED_CODE,
   SponsorshipBudget,
@@ -124,9 +124,6 @@ describe('sponsorshipBudget', () => {
     now = new Date('2026-12-17T00:00:01Z');
     expect(budget.reserve(1).sponsored).toBe(true);
   });
-});
-
-
 
   it('does not block when enforcement is not enabled (legacy mode)', () => {
     const budget = new SponsorshipBudget({

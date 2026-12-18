@@ -1,0 +1,39 @@
+name: Frontend Tests (Module Federation)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Install host and remote dependencies
+    run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
+    shell: bash
+  - name: Typecheck and build dashboard remote
+    working-directory: frontend-dashboard-remote
+    run: npm run build
+    shell: bash
+  - name: Typecheck and build wizard remote
+    working-directory: frontend-wizard-remote
+    run: npm run build
+    shell: bash
+  - name: Typecheck and build host
+    working-directory: frontend
+    run: npx tsc -b && npx vite build
+    shell: bash
+  - name: Install Playwright Chromium
+    working-directory: frontend
+    run: npx playwright install --with-deps chromium
+    shell: bash
+  - name: Run Module Federation e2e tests
+    working-directory: frontend
+    run: npx playwright test --config=playwright.module-federation.config.ts
+    shell: bash
+  - name: Upload Playwright report
+    if: always()
+    uses: actions/upload-artifact@v4
+    with:
+      name: playwright-report-module-federation
+      path: frontend/playwright-report/
+      retention-days: 7
