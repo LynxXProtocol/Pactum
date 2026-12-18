@@ -1298,6 +1298,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pact_bridge"
+version = "0.1.0"
+dependencies = [
+ "registry",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "pactum-fraud-verifier"
 version = "0.1.0"
 dependencies = [
