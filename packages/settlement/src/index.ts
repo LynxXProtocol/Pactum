@@ -212,6 +212,8 @@ export { ResolverAllocator } from './resolution.js';
 
 export {
   EscrowProviderBoundary,
+  type EscrowAccountSupport,
+  type EscrowAccountType,
   type EscrowLifecycleStatus,
   type EscrowOperationContext,
   type EscrowOperationResult,
@@ -219,8 +221,34 @@ export {
   type EscrowProviderCapabilities,
   type EscrowProviderCapability,
   type EscrowReadRequest,
+  type EscrowReconcileRequest,
+  type EscrowReconcileResult,
   type EscrowStateSnapshot,
 } from './provider.js';
+
+export {
+  evaluateEscrowProviderCompatibility,
+  PINNED_TESTNET_ARTIFACTS,
+  runEscrowCompatibilityPrototype,
+  SimulatedTestnetEscrowAdapter,
+  validateTrustlessWorkRoleMapping,
+  verifyPreparedEscrowEnvelope,
+  type CompatibilityDecision,
+  type CompatibilityProviderProfile,
+  type ExerciseSummary,
+  type FeeAccountingSummary,
+  type FindingSeverity,
+  type MissingSemanticCode,
+  type MissingSemanticFinding,
+  type ProviderCompatibilityReport,
+  type ProviderFeeModel,
+  type ProviderRoleProfile,
+  type ProviderSemanticsProfile,
+  type SimulatedTestnetEscrowConfig,
+  type SupportLevel,
+  type TrustlessWorkRolesInput,
+  type ValidateTrustlessWorkRolesInput,
+} from './compatibility.js';
 
 export {
   computeCancellationStateDigest,
