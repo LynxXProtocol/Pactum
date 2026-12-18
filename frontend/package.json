@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@pactum/domain": "*",
+    "@pactum/zk-reputation": "*",
     "@albedo-link/intent": "^0.13.0",
     "@creit.tech/stellar-wallets-kit": "2.8.0",
     "@hookform/resolvers": "^5.9.2",
