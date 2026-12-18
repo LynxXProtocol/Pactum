@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "environment": "mainnet",
+  "network": "mainnet",
+  "networkPassphrase": "Public Global Stellar Network ; September 2015",
+  "networkFingerprint": "7ac33997544e3175d266bd022439b22cdb16508c01163f26e5cb2a3e1045a979",
+  "rpcUrl": "https://mainnet.sorobanrpc.com",
+  "contracts": {
+    "registry": {
+      "contractId": null,
+      "crate": "registry",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:30248e92881bb00a7d0c618357637e8a8ddb073cd85109f7270f537a2f3375cc",
+      "abiManifest": "config/networks/abi/registry.abi.json",
+      "storageSchemaVersion": 2,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Mainnet contract ID intentionally excluded until artifact review is signed off (PACT-045/PACT-051)."
+      }
+    },
+    "timelock": {
+      "contractId": null,
+      "crate": "timelock",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:2f9ebb5ed4b23c671e1ae7b63b2923da39d898f6b04c36fedd21ff2bfda36e6e",
+      "abiManifest": "config/networks/abi/timelock.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Mainnet contract ID intentionally excluded until artifact review is signed off (PACT-045/PACT-051)."
+      }
+    },
+    "state_channel": {
+      "contractId": null,
+      "crate": "state_channel",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:a0577580a572125d0a69c7474fe61398acadf82e9bb9b9961883538e0bf42690",
+      "abiManifest": "config/networks/abi/state_channel.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Mainnet contract ID intentionally excluded until artifact review is signed off (PACT-045/PACT-051)."
+      }
+    },
+    "fraud_verifier": {
+      "contractId": null,
+      "crate": "pactum-fraud-verifier",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:4366bb4e9669105022372c76761cbdf81fdac53dd901e306b33c60d75a72aec1",
+      "abiManifest": "config/networks/abi/fraud_verifier.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Mainnet contract ID intentionally excluded until artifact review is signed off (PACT-045/PACT-051)."
+      }
+    },
+    "pact_bridge": {
+      "contractId": null,
+      "crate": "pact_bridge",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:bbad6a16ce798d726d3708bb8e74c5990dd063631d23f44c7278eb128bca40fc",
+      "abiManifest": "config/networks/abi/pact_bridge.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Mainnet contract ID intentionally excluded until artifact review is signed off (PACT-045/PACT-051)."
+      }
+    }
+  },
+  "compatibility": {
+    "requiresPact045": "reproducible build artifact & Wasm code hash pipeline",
+    "requiresPact051": "signed-off artifact review attestation format",
+    "mainnetPolicy": "exclude-contract-id-until-artifact-review-signed-off"
+  }
+}

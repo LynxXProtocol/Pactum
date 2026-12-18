@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "contract": "fraud_verifier",
+  "crate": "pactum-fraud-verifier",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/fraud_verifier/src/lib.rs",
+  "abiHash": "sha256:4366bb4e9669105022372c76761cbdf81fdac53dd901e306b33c60d75a72aec1",
+  "methodCount": 6,
+  "errorCount": 0,
+  "methods": [
+    {
+      "name": "get_stake",
+      "params": [],
+      "returns": "i128"
+    },
+    {
+      "name": "is_batch_fraudulent",
+      "params": [
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "is_slashed",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "register_batch",
+      "params": [
+        {
+          "name": "sequencer",
+          "type": "Address"
+        },
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        },
+        {
+          "name": "claimed_batch_root",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "register_sequencer",
+      "params": [
+        {
+          "name": "sequencer",
+          "type": "Address"
+        },
+        {
+          "name": "stake",
+          "type": "i128"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "submit_fraud_proof",
+      "params": [
+        {
+          "name": "challenger",
+          "type": "Address"
+        },
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        },
+        {
+          "name": "leaf_pos",
+          "type": "u32"
+        },
+        {
+          "name": "commitment",
+          "type": "CommitmentData"
+        },
+        {
+          "name": "proof",
+          "type": "MerkleProof"
+        }
+      ],
+      "returns": "bool"
+    }
+  ],
+  "errors": []
+}
