@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import type { Pool } from 'pg';
 import { Keypair } from '@stellar/stellar-sdk';
 import {
   InMemoryPactStore,
   PactConflictError,
   PactForbiddenError,
   PactGoneError,
+  PostgresPactStore,
+  PactValidationError,
   PactTerms,
 } from './index';
 
@@ -76,6 +79,119 @@ describe('Versioned draft and invitation APIs (#496)', () => {
           terms: { ...BASE_TERMS, amountMinor: 70_000 },
         }),
       (err: unknown) => err instanceof PactConflictError && err.code === 'PACT_FROZEN',
+    );
+  });
+
+  test('keeps accepted parties and resolver immutable', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const resolver = Keypair.random().publicKey();
+    const replacement = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS, resolver });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+    const accepted = await store.acceptInvitation({
+      rawToken: token,
+      buyerAddress: buyer,
+      actorAddresses: [buyer],
+    });
+
+    for (const targetRole of ['buyer', 'seller', 'resolver'] as const) {
+      await assert.rejects(
+        () =>
+          store.updateRole({
+            pactId: draft.id,
+            targetRole,
+            newAddress: replacement,
+            actorAddresses: [seller, buyer, resolver],
+          }),
+        (err: unknown) => err instanceof PactConflictError && err.code === 'PACT_FROZEN',
+      );
+    }
+
+    assert.deepEqual(await store.getPact(draft.id), accepted);
+  });
+
+  test('guards Postgres role updates atomically against concurrent acceptance', async () => {
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const replacement = Keypair.random().publicKey();
+    const draftRow = {
+      id: 'pact-fixture',
+      seller,
+      buyer: null,
+      resolver: null,
+      status: 'draft',
+      current_version: 1,
+      accepted_version: null,
+      terms_hash: 'draft-hash',
+      terms: BASE_TERMS,
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+      accepted_at: null,
+    };
+    const acceptedRow = {
+      ...draftRow,
+      buyer,
+      status: 'accepted',
+      accepted_version: 1,
+      terms_hash: 'accepted-hash',
+      accepted_at: '2026-01-02T00:00:00.000Z',
+    };
+    const statements: string[] = [];
+    let pactReads = 0;
+    const pool = {
+      async query(sql: string) {
+        statements.push(sql);
+        if (sql.startsWith('UPDATE pacts')) return { rows: [] };
+        pactReads += 1;
+        return { rows: [pactReads === 1 ? draftRow : acceptedRow] };
+      },
+    } as unknown as Pool;
+    const store = new PostgresPactStore(pool);
+
+    await assert.rejects(
+      () =>
+        store.updateRole({
+          pactId: 'pact-fixture',
+          targetRole: 'seller',
+          newAddress: replacement,
+          actorAddresses: [seller],
+        }),
+      (err: unknown) => err instanceof PactConflictError && err.code === 'PACT_FROZEN',
+    );
+    assert.match(statements.find((sql) => sql.startsWith('UPDATE pacts')) ?? '', /status = 'draft'/);
+  });
+
+  test('rejects accepting a pact when the buyer is also its designated resolver', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyerAndResolver = Keypair.random().publicKey();
+    const draft = await store.createDraft({
+      seller,
+      terms: BASE_TERMS,
+      resolver: buyerAndResolver,
+    });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+
+    await assert.rejects(
+      () =>
+        store.acceptInvitation({
+          rawToken: token,
+          buyerAddress: buyerAndResolver,
+          actorAddresses: [buyerAndResolver],
+        }),
+      (err: unknown) => err instanceof PactValidationError && err.code === 'INVALID_RESOLVER',
     );
   });
 

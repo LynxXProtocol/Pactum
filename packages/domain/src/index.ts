@@ -58,6 +58,22 @@ export {
 } from './lifecycle.js';
 
 export {
+  PACT_ACCEPTED_FIELDS,
+  PACT_MONEY_ACTIONS,
+  PACT_MONEY_RULES_VERSION,
+  evaluatePactAction,
+  type PactAgreementState,
+  type PactMoneyAction,
+  type PactMoneyRuleContext,
+  type PactMoneyRuleDecision,
+  type PactMoneyRuleDenial,
+  type PactPartyRole,
+  type PactRuleActor,
+  type PactRuleLifecycle,
+  type PactRuleWorkState,
+} from './payment-rules.js';
+
+export {
   PACT_STELLAR_ADDRESS,
   assertPactDtoV1,
   assertPactListResponseV1,

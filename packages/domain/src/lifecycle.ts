@@ -3,10 +3,9 @@
  *
  * The registry contract exposes `CommitmentStatus` (Pending, Fulfilled, Late,
  * Breached, Disputed). The backend indexer and settlement layer add funding
- * and terminal states. PACT-002 owns the full lifecycle/authorization matrix
- * and is not complete in this tree, so this module defines the agreed
- * compatibility mapping against those existing representations instead of
- * re-implementing transition rules.
+ * and terminal states. The PACT-002 action/actor/state contract is defined in
+ * `payment-rules.ts`; this module remains the compatibility mapping for the
+ * existing lifecycle representations.
  */
 
 export const PACT_LIFECYCLE_STATES = [
@@ -144,7 +143,7 @@ export function outcomeFromLifecycleState(state: PactLifecycleState): PactOutcom
   return null;
 }
 
-/** Income/funding states owned by PACT-031/PACT-002, kept separate from lifecycle. */
+/** Funding states owned by PACT-031, kept separate from lifecycle. */
 export const PACT_FUNDING_STATES = [
   'draft',
   'awaiting_funding',

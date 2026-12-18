@@ -114,6 +114,7 @@ export {
 
 export {
   ExactAmountFunding,
+  InsufficientFundingError,
   type AcceptedTerms,
   type AcceptedTermsReader,
   type FundingEscrow,

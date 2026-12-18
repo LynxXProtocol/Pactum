@@ -39,6 +39,7 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = 
   PACT_NOT_FUNDED: 'This pact must be funded before delivery actions can be performed.',
   PACT_ALREADY_SETTLED: 'This pact has already been settled and can no longer be modified.',
   PACT_FROZEN: 'This pact is currently frozen while a dispute is active.',
+  INSUFFICIENT_FUNDS: 'The buyer has insufficient available balance to fund this pact.',
   DELIVERY_EMPTY: 'Delivery content cannot be empty.',
   DIGEST_MISMATCH: 'The provided content or evidence digest does not match the payload.',
   IDEMPOTENCY_KEY_REUSED:

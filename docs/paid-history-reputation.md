@@ -27,11 +27,11 @@ primary owner of settlement projection and storage is PACT-117 (issue #506); the
 scoring presentation layer is PACT-118 (issue #507); repeated-party eligibility UI and
 projection is PACT-119 (issue #508).
 
-### Dependency assumption: PACT-002
+### PACT-002 rules and PACT-117 projection dependency
 
-PACT-002 (issue #404, pact lifecycle and authorization matrix) is not complete in this
-tree. This policy therefore works against a documented final-record fixture interface,
-not a live event store:
+PACT-002 (pact lifecycle and authorization matrix) is defined as `pact-002.v1`.
+This policy still works against a documented final-record fixture interface, not a
+live event store, because PACT-117 owns the settlement projector:
 
 ```ts
 interface PaidPactRecord {
@@ -50,7 +50,7 @@ interface PaidPactRecord {
 
 The upstream projector must supply one final record per pact, with verified evidence.
 The policy does not authorize actions, move funds, or decide whether a pact is
-disputed; it evaluates outcomes after PACT-002/PACT-117 finalization.
+disputed; it evaluates outcomes after settlement finalization by PACT-117.
 
 ## 2. Category rules
 

@@ -27,7 +27,18 @@ export interface FundingReceiptStore {
 /** PACT-031 adapter: escrow identity and exact asset units are already bound. */
 export interface FundingEscrow {
   balance(escrow: string, asset: AssetRef): Promise<bigint>;
+  /**
+   * Throw `InsufficientFundingError` only for a definitive rejection before
+   * any funds move. Other failures may be ambiguous and keep the reservation.
+   */
   deposit(input: { escrow: string; buyer: string; asset: AssetRef; amount: bigint; idempotencyKey: string }): Promise<string>;
+}
+/** Definitive buyer-balance rejection; safe to retry after the wallet is funded. */
+export class InsufficientFundingError extends Error {
+  constructor() {
+    super('Buyer has insufficient available balance.');
+    this.name = 'InsufficientFundingError';
+  }
 }
 export interface FundPactInput { pactId: string; actor: string; idempotencyKey: string }
 export interface FundPactResult { receipt: FundingReceipt; duplicate: boolean }
@@ -55,9 +66,11 @@ export class ExactAmountFunding {
       if (replay) return { receipt: replay, duplicate: true };
       fail('FUNDING_IN_PROGRESS', `A funding attempt is already reserved for pact ${pact.pactId}.`, { pactId: pact.pactId });
     }
+    let depositAttempted = false;
     try {
       const before = await this.deps.escrow.balance(pact.escrowAddress, pact.asset);
       if (before !== 0n) fail('ESCROW_BALANCE_CONFLICT', 'Escrow balance is not empty before funding.', { pactId: pact.pactId, observedBalance: before.toString() });
+      depositAttempted = true;
       const transactionHash = await this.deps.escrow.deposit({ escrow: pact.escrowAddress, buyer: pact.buyer, asset: pact.asset, amount: pact.amount, idempotencyKey: input.idempotencyKey });
       const credited = await this.deps.escrow.balance(pact.escrowAddress, pact.asset);
       if (credited !== pact.amount) fail('CREDITED_AMOUNT_MISMATCH', 'Escrow credited balance does not equal the agreed amount.', { pactId: pact.pactId, expectedAmount: pact.amount.toString(), observedBalance: credited.toString() });
@@ -65,6 +78,13 @@ export class ExactAmountFunding {
       this.deps.receipts.complete(receipt);
       return { receipt, duplicate: false };
     } catch (error) {
+      if (depositAttempted && error instanceof InsufficientFundingError) {
+        this.deps.receipts.release(pact.pactId, input.idempotencyKey);
+        fail('INSUFFICIENT_FUNDS', error.message, { pactId: pact.pactId });
+      }
+      if (!depositAttempted) {
+        this.deps.receipts.release(pact.pactId, input.idempotencyKey);
+      }
       // Keep a reservation after ambiguous submission failures: blindly releasing
       // it could let a retry create a second deposit. Reconciliation owns recovery.
       throw error;

@@ -140,7 +140,7 @@ jobs:
             ${{ runner.os }}-node-
 
       - name: Install backend dependencies
-        run: npm ci -w backend --include-workspace-root=false
+        run: npm ci -w backend -w packages/domain --include-workspace-root=false
 
       - name: Build backend
         working-directory: backend
@@ -205,7 +205,7 @@ jobs:
       # lockfile drift fails this step explicitly instead of resolving a
       # different graph (docs/reproducible-installs.md).
       - name: Install backend dependencies
-        run: npm ci -w backend --include-workspace-root=false
+        run: npm ci -w backend -w packages/domain --include-workspace-root=false
 
       - name: Run backend linter
         working-directory: backend

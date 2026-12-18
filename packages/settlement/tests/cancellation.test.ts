@@ -33,6 +33,7 @@ function setup(options: { releaseLock?: ReleaseLockReader } = {}) {
     lifecycle: 'active',
     fundingState: 'funded',
     amount: 2_500_000n,
+    resolverAddress: null,
   });
   pacts.put(pact);
 
@@ -160,8 +161,9 @@ describe('MutualCancellationCoordinator (#485)', () => {
     delivery.submitDelivery({
       pactId: pact.pactId,
       actor: FIXTURE_SELLER,
-      contentDigest: digestPayload('new-work-v1'),
-      evidenceDigest: digestPayload('new-evidence-v1'),
+      expectedRevision: 1,
+      content: 'new-work-v1',
+      evidence: 'new-evidence-v1',
       idempotencyKey: 'deliv-1',
     });
 

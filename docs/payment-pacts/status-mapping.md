@@ -7,6 +7,8 @@ Status must mean one thing. This page maps the existing vocabulary from
 `@pactum/settlement`, the backend and `@pactum/sdk` to the public API values frozen
 for Payment Pacts. The same tables are stored in
 [`fixtures/compatibility-contract.json`](fixtures/compatibility-contract.json).
+The shared action/actor/state rules are in
+[`lifecycle-and-money-rules.md`](lifecycle-and-money-rules.md).
 
 ## 1. Payment state is independent of work state and legacy reputation
 
@@ -118,7 +120,7 @@ bytes, terms content and wallet material must never appear.
 | `DIGEST_MISMATCH` | `422` | `NO_SUPPORTED_REMEDY` | `409` |
 | `IDEMPOTENCY_KEY_REUSED` | `409` | `ESCALATION_NOT_AVAILABLE` | `409` |
 | `REVISION_CONFLICT` | `409` | | |
-| `REVISION_LIMIT_EXCEEDED` | `409` | | |
+| `REVISION_LIMIT_EXCEEDED` | `409` | `INSUFFICIENT_FUNDS` | `409` |
 
 Recovery rules:
 
@@ -129,6 +131,9 @@ Recovery rules:
   after that time, do not poll in a tight loop.
 - `UNSUPPORTED_NETWORK` / `UNSUPPORTED_ASSET` are policy rejections; do not fall back
   to another asset or network.
+- `INSUFFICIENT_FUNDS` is a definitive pre-transfer rejection. The escrow remains
+  unfunded, no partial amount is credited, and the same idempotency key may be retried
+  after the buyer has replenished their wallet.
 - `PACT_NOT_FUNDED`, `PACT_ALREADY_SETTLED`, `PACT_FROZEN` carry the observed state;
   do not retry as a transient error.
 
