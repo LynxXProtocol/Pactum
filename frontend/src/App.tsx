@@ -33,6 +33,12 @@ import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
+import {
+  BUYER_FUNDING_DEMO_PREFIX,
+  BuyerFundingDemo,
+  parseBuyerFundingDemoRoute,
+  type FixtureScenario,
+} from './features/pacts/buyerFunding';
 import { fetchArbitrator } from './lib/soroban';
 
 interface CommitmentItemProps {
@@ -258,6 +264,7 @@ export default function App() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
+  const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -339,6 +346,12 @@ export default function App() {
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      const buyerFundingScenarioFromPath = parseBuyerFundingDemoRoute(path);
+      if (buyerFundingScenarioFromPath) {
+        setBuyerFundingScenario(buyerFundingScenarioFromPath);
+        setActivePage('buyer-funding-demo');
+        return;
+      }
       const demoRoleFromPath = parseDemoRoute(path);
       if (demoRoleFromPath) {
         setDemoRole(demoRoleFromPath);
@@ -402,6 +415,23 @@ export default function App() {
           onLaunchApp={() => setActivePage('dashboard')}
         />
       </>
+    );
+  }
+
+  if (activePage === 'buyer-funding-demo') {
+    return (
+      <BuyerFundingDemo
+        key={buyerFundingScenario}
+        scenario={buyerFundingScenario}
+        onSelectScenario={(scenario) => {
+          setBuyerFundingScenario(scenario);
+          window.history.pushState({}, '', `${BUYER_FUNDING_DEMO_PREFIX}/${scenario}`);
+        }}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
     );
   }
 
