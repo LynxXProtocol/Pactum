@@ -6,7 +6,13 @@ import exportRouter from './routes/export';
 import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
-import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  createIndexerPactInboxAsOfProvider,
+  createPactsRouter,
+  PostgresPactStore,
+} from './routes/pacts';
+import { PostgresIndexerStore } from './indexer/store';
 import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
@@ -208,7 +214,13 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
+  inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
+  inboxFreshnessMaxAgeSeconds: Number(
+    process.env.PACT_INBOX_FRESHNESS_MAX_AGE_SECONDS ??
+      PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  ),
+});
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
 

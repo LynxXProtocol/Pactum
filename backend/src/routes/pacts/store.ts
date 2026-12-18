@@ -13,6 +13,7 @@ import {
   PactForbiddenError,
   PactGoneError,
   PactInvitationRecord,
+  PactInboxStoreQuery,
   PactNotFoundError,
   PactRecord,
   PactStatus,
@@ -66,7 +67,10 @@ export interface PactStore {
   }): Promise<PactRecord>;
 
   getPact(pactId: string): Promise<PactRecord | null>;
-  listPactsForAddresses(addresses: readonly string[]): Promise<PactRecord[]>;
+  listPactsForAddresses(
+    addresses: readonly string[],
+    query?: PactInboxStoreQuery,
+  ): Promise<PactRecord[]>;
   listVersions(pactId: string): Promise<PactVersionRecord[]>;
 
   updateDraft(input: {
@@ -122,6 +126,20 @@ function hasAnyAddress(target: string | null | undefined, actorAddresses: readon
   if (!target) return false;
   const norm = normalizeStellarAddress(target);
   return actorAddresses.some((addr) => normalizeStellarAddress(addr) === norm);
+}
+
+/**
+ * Resolves the caller-visible role for an inbox item, matching the priority
+ * used by the HTTP authorization boundary: seller, then buyer, then resolver.
+ */
+export function resolvePactInboxRole(
+  pact: Pick<PactRecord, 'seller' | 'buyer' | 'resolver'>,
+  actorAddresses: readonly string[],
+): PactRole | null {
+  if (hasAnyAddress(pact.seller, actorAddresses)) return 'seller';
+  if (hasAnyAddress(pact.buyer, actorAddresses)) return 'buyer';
+  if (hasAnyAddress(pact.resolver, actorAddresses)) return 'resolver';
+  return null;
 }
 
 function ruleContext(
@@ -231,18 +249,31 @@ export class InMemoryPactStore implements PactStore {
     return pact ? structuredClone(pact) : null;
   }
 
-  async listPactsForAddresses(addresses: readonly string[]): Promise<PactRecord[]> {
+  async listPactsForAddresses(
+    addresses: readonly string[],
+    query: PactInboxStoreQuery = {},
+  ): Promise<PactRecord[]> {
+    const cursorMs = query.after ? Date.parse(query.after.time) : null;
     const out: PactRecord[] = [];
     for (const pact of this.pacts.values()) {
-      if (
-        hasAnyAddress(pact.seller, addresses) ||
-        hasAnyAddress(pact.buyer, addresses) ||
-        hasAnyAddress(pact.resolver, addresses)
-      ) {
-        out.push(structuredClone(pact));
+      const role = resolvePactInboxRole(pact, addresses);
+      if (!role) continue;
+      if (query.role && role !== query.role) continue;
+      if (query.after) {
+        const updatedMs = Date.parse(pact.updatedAt);
+        if (!(updatedMs < cursorMs! || (updatedMs === cursorMs && pact.id < query.after.id))) {
+          continue;
+        }
       }
+      out.push(structuredClone(pact));
     }
-    return out.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+    out.sort((a, b) => {
+      const timeDiff = Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+      if (timeDiff !== 0) return timeDiff;
+      if (a.id === b.id) return 0;
+      return a.id < b.id ? 1 : -1;
+    });
+    return query.limit !== undefined ? out.slice(0, query.limit) : out;
   }
 
   async listVersions(pactId: string): Promise<PactVersionRecord[]> {
@@ -681,13 +712,57 @@ export class PostgresPactStore implements PactStore {
     return res.rows[0] ? this.mapPactRow(res.rows[0]) : null;
   }
 
-  async listPactsForAddresses(addresses: readonly string[]): Promise<PactRecord[]> {
+  async listPactsForAddresses(
+    addresses: readonly string[],
+    query: PactInboxStoreQuery = {},
+  ): Promise<PactRecord[]> {
     const normalized = addresses.map(normalizeStellarAddress);
+    const params: unknown[] = [];
+    const conditions: string[] = [];
+
+    if (query.role) {
+      params.push(normalized);
+      const addressParam = `$${params.length}`;
+      if (query.role === 'seller') {
+        conditions.push(`seller = ANY(${addressParam})`);
+      } else if (query.role === 'buyer') {
+        conditions.push(
+          `buyer = ANY(${addressParam}) AND NOT (seller = ANY(${addressParam}))`,
+        );
+      } else {
+        conditions.push(
+          `resolver = ANY(${addressParam}) AND NOT (seller = ANY(${addressParam})) AND NOT (COALESCE(buyer, '') = ANY(${addressParam}))`,
+        );
+      }
+    } else {
+      params.push(normalized);
+      const addressParam = `$${params.length}`;
+      conditions.push(
+        `(seller = ANY(${addressParam}) OR buyer = ANY(${addressParam}) OR resolver = ANY(${addressParam}))`,
+      );
+    }
+
+    if (query.after) {
+      params.push(query.after.time);
+      const timeParam = `$${params.length}`;
+      params.push(query.after.id);
+      const idParam = `$${params.length}`;
+      conditions.push(
+        `(updated_at, id COLLATE "C") < (${timeParam}::timestamptz, ${idParam}::text COLLATE "C")`,
+      );
+    }
+
+    let limitClause = '';
+    if (query.limit !== undefined) {
+      params.push(query.limit);
+      limitClause = ` LIMIT $${params.length}`;
+    }
+
     const res = await this.pool.query(
       `SELECT * FROM pacts
-       WHERE seller = ANY($1) OR buyer = ANY($1) OR resolver = ANY($1)
-       ORDER BY updated_at DESC`,
-      [normalized],
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY updated_at DESC, id COLLATE "C" DESC${limitClause}`,
+      params,
     );
     return res.rows.map((r) => this.mapPactRow(r));
   }
