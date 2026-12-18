@@ -272,3 +272,13 @@ The test suite also covers futurenet generation/checking, usage exit code `2`,
 unsupported-network exit code `1` with no writes, JSON summaries without
 secret material, drift detection without writes, and cross-network manifest
 rejection.
+
+## Workload and resource budget checks (PACT-140 / #464)
+
+See [`docs/payment-pacts/workload-and-resource-budgets.md`](../../docs/payment-pacts/workload-and-resource-budgets.md) for the measured pilot limits, saturation/degradation contracts, and dependency interface assumptions.
+
+```bash
+npm --prefix tests/payment-pacts run test:budget
+npm --prefix tests/payment-pacts run budget:measure
+npm --prefix tests/payment-pacts run budget:report
+```
