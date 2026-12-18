@@ -4,7 +4,8 @@ export type { BaseUnits, OnChainId };
 
 /**
  * Mirrors the on-chain CommitmentStatus enum defined in contracts/registry/src/commitments.rs.
- * Values match the Soroban u32 discriminant ordering.
+ * Numeric values preserve the SDK's public API; transaction bindings encode the corresponding
+ * Soroban unit-variant symbols from the contract ABI.
  */
 export enum CommitmentStatus {
   Pending = 0,
@@ -34,8 +35,22 @@ export interface Commitment {
   createdAt: bigint;
   /** Unix timestamp (seconds) when attested, or null if not yet attested. */
   attestedAt: bigint | null;
+  /** Designated dispute resolver, when returned by the deployed contract. */
+  resolverAddress?: string;
+  /** Optional automated attestor/oracle address. */
+  oracle?: string | null;
+  /** Optional terms-schema identifier. */
+  schemaId?: number | null;
   /** Assigned attestors for M-of-N voting (empty for simple commitments). */
   attestors: string[];
+  /** Packed milestone counters returned by current Registry contracts. */
+  counters?: bigint;
+  /** Number of milestones in the commitment, decoded from `counters`. */
+  milestoneCount?: number;
+  /** Number of milestones attested, decoded from `counters`. */
+  milestonesAttested?: number;
+  /** Number of milestones attested late, decoded from `counters`. */
+  lateMilestones?: number;
   /** Number of attestor votes required to resolve (0 for simple commitments). */
   threshold: number;
 }
