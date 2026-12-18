@@ -40,7 +40,7 @@ export function createAttestorRouter(cache: AttestorCache, repository: AttestorR
       if (error instanceof ZodError) {
         res.status(400).json({
           error: 'Bad Request',
-          details: error.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+          details: error.issues.map((e) => ({ field: e.path.join('.'), message: e.message })),
         });
         return;
       }
@@ -83,7 +83,7 @@ export function createAttestorRouter(cache: AttestorCache, repository: AttestorR
         if (error instanceof ZodError) {
           res.status(400).json({
             error: 'Bad Request',
-            details: error.errors.map((e) => ({ field: e.path.join('.'), message: e.message })),
+            details: error.issues.map((e) => ({ field: e.path.join('.'), message: e.message })),
           });
           return;
         }
