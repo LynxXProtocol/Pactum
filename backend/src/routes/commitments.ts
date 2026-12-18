@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { formatOnChainId, isDomainError, parseOnChainId, type OnChainId } from '@pactum/domain';
+import { formatOnChainId, isDomainError, parseOnChainId, PACT_PAYMENT_LIFECYCLE_VERSION, type OnChainId } from '@pactum/domain';
 import { commitmentSchema } from '../schemas/commitment';
 import { z, ZodError } from 'zod';
 import { strictLimiter } from '../middleware/rateLimiter';
@@ -107,6 +107,9 @@ export function toApiCommitment(row: CommitmentOutcomeRow) {
     outcome: status === 'Pending' ? null : status,
     created_at: toUnixSeconds(row.createdAt),
     attested_at: row.completedAt ? toUnixSeconds(row.completedAt) : null,
+    // commitment_outcomes has no authoritative escrow/payment state. Never infer
+    // payment from work status or legacy reputation fields.
+    payment_lifecycle: { version: PACT_PAYMENT_LIFECYCLE_VERSION, state: null },
   };
 }
 
