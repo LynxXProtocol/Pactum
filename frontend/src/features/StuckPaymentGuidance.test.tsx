@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import * as matchers from '@testing-library/jest-dom/matchers';
+import type {} from '@testing-library/jest-dom/vitest';
 /**
  * Tests for StuckPaymentGuidance component.
  *
