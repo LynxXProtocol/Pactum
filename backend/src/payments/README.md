@@ -44,3 +44,38 @@ The tests use deterministic stub security callbacks to exercise database
 behavior, not to claim a production authentication or provider integration. The
 complete backend check must also be run once unrelated baseline build failures
 are repaired.
+
+# Delivery and revision commands (PACT-079)
+
+`PaymentPactService` serves the delivery routes in `backend/src/routes/payments.ts`.
+Each command loads the pact's stored history (`deliveryStore.ts`, migration
+`014_delivery_revisions.sql`), rebuilds a `DeliveryLedger` with
+`DeliveryLedger.restore`, lets the ledger decide, and then stores the result.
+Uniqueness on (pact, revision), (pact, idempotency key) and (pact, approved
+revision) settles races between processes. A writer that loses reloads and lets
+the ledger decide again, which gives an idempotent replay, `REVISION_CONFLICT` or
+`STALE_REVISION`. Audit events are logged only after the write is stored.
+
+Uploaded evidence (PACT-075) is linked by id. Each id must name evidence on the
+same pact uploaded by the seller. The revision stores metadata only (id, version,
+sha256, content type, size), and `evidenceDigest` is the sha256 of the canonical
+manifest built by `evidenceReferences.ts`. Evidence bytes, file names and keys are
+never read or returned. Interface assumption: evidence `uploaderId` is the
+uploader's Stellar address, the same value as the pact `seller`.
+
+Funded pact snapshots and accepted policies still come from the in-memory readers
+in `service.ts` until the payment schema (PACT-069/PACT-031) provides them.
+
+## Focused verification
+
+```sh
+cd backend
+npx tsc -p tsconfig.payments-test.json   # existing TS1479/support errors are baseline; JS is still emitted
+node --test dist-payments-test/src/payments/deliveryCommands.test.js dist-payments-test/src/payments/service.test.js
+# Needs a disposable PostgreSQL database; the test applies migration 014 and truncates its tables:
+PACTUM_DELIVERY_TEST_DATABASE_URL='<disposable-postgres-url>' node --test dist-payments-test/src/payments/deliveryStore.test.js
+```
+
+Rollback: revert the route, service and store changes, then apply
+`backend/src/db/rollbacks/014_delivery_revisions_rollback.sql` manually, and only
+after exporting the delivery tables (see the file header).

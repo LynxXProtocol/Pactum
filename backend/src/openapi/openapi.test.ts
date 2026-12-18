@@ -40,6 +40,9 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries']);
+    assert.ok((spec.paths['/api/v1/pacts/{pactId}/deliveries'] as Record<string, unknown>).get);
+    assert.ok(spec.components.schemas.DeliveryHistoryResponse);
+    assert.ok(spec.components.schemas.DeliveryEvidenceRef);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries/{revision}/approve']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation/withdraw']);

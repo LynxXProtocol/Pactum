@@ -32,6 +32,9 @@ repeated in each row.
 | 13 | `GET` | `/api/v1/proofs/trust-score/:address` | `/proofs/trust-score/:address`, `/api/proofs/trust-score/:address` | `v1` | `200` | `400`, `429`, `500` | Zero-trust state proof; optional `ledgerSeq` must be a uint32 positive integer. | `backend/src/routes/proofs.ts:13` |
 | 14 | `GET` | `/api/v1/proofs/batch` | `/proofs/batch`, `/api/proofs/batch` | `v1` | `200` | `404`, `429` | Return the latest flushed aggregated batch proof. | `backend/src/routes/proofs.ts:59` |
 | 15 | `POST` | `/api/v1/proofs/batch` | `/proofs/batch`, `/api/proofs/batch` | `v1` | `200` | `400`, `429`, `500` | Generate a batched proof for `{addresses?, ledgerSeq?}`. | `backend/src/routes/proofs.ts:73` |
+| 16 | `GET` | `/api/v1/pacts/:pactId/deliveries` | — | `v1` | `200` | `400`, `401`, `403`, `404`, `500` | Buyer or seller reads every delivery revision (oldest first) with its linked evidence metadata, previous-revision reference, approvals and approval state. | `backend/src/routes/payments.ts:119` |
+| 17 | `POST` | `/api/v1/pacts/:pactId/deliveries` | — | `v1` | `201`, `200` (idempotent replay) | `400`, `401`, `403`, `404`, `409`, `422`, `500`, `503` | Seller records the next immutable delivery revision of a funded, active pact, linking uploaded evidence by id. Requires `Idempotency-Key`. | `backend/src/routes/payments.ts:142` |
+| 18 | `POST` | `/api/v1/pacts/:pactId/deliveries/:revision/approve` | — | `v1` | `200` | `400`, `401`, `403`, `404`, `409`, `422`, `500` | Buyer approves the latest revision bound to its exact `contentDigest`. | `backend/src/routes/payments.ts:178` |
 
 ### Route details that clients depend on
 
@@ -45,6 +48,24 @@ repeated in each row.
 - `POST /reputation/export/certificate`, `POST /commitments` and
   `POST /commitments/encrypted` are write endpoints; clients should use the strict
   rate limits and handle `429` with `Retry-After`.
+- Delivery routes (16–18) take a bearer session token when the server has sessions
+  configured, which `backend/src/index.ts` does. The session must control the
+  seller (submit) or buyer (approve) address; `X-Actor-Address`, when sent, must be
+  one of the session's addresses (`403 FORBIDDEN` otherwise). Without a configured
+  session service (tests and fixtures) `X-Actor-Address` alone names the actor.
+- `POST /api/v1/pacts/:pactId/deliveries` accepts exactly one of `evidenceIds`
+  (1–20 ids of evidence the seller uploaded to this pact, PACT-075) or the legacy
+  inline `evidence` string. With `evidenceIds`, `revision.evidence` lists the
+  linked evidence metadata and `revision.evidenceDigest` is the sha256 of the
+  canonical `pact-079.delivery-evidence.v1` manifest
+  (`backend/src/payments/evidenceReferences.ts`). An id that is unknown or belongs
+  to another pact returns `422 EVIDENCE_REFERENCE_INVALID` with
+  `details.reason: "not_found"`; evidence uploaded by the buyer returns
+  `details.reason: "not_uploaded_by_seller"`.
+- A stale `expectedRevision` returns `409 REVISION_CONFLICT` with
+  `details.currentRevision` and `details.nextRevision`; reload with `GET` and retry.
+  Every revision after the first carries `previousRevision` and
+  `previousContentDigest`; stored history is append-only.
 - `GET /ready` and `GET /health` are system probes and are covered by
   `docs/api-reference.md` / the OpenAPI document, not by this Payment Pacts list.
 
@@ -59,15 +80,17 @@ endpoints:
 No authentication, signature or settlement mutation is exposed by these files.
 On-chain `attest` and `dispute` are invoked through `@pactum/sdk` and the contract.
 
-## 3. Payment domain commands not yet on HTTP
+## 3. Payment domain commands and HTTP
 
-PACT-079 (delivery API commands) is not complete in this tree. The public domain
-surface is [`@pactum/settlement`](../../packages/settlement/README.md):
+PACT-079 puts the [`@pactum/settlement`](../../packages/settlement/README.md)
+`DeliveryLedger` commands on HTTP as rows 16–18. The ledger is rebuilt from durable
+storage (`backend/src/db/migrations/014_delivery_revisions.sql`) with
+`DeliveryLedger.restore` before each command, so it stays the only place the
+delivery rules are decided.
 
-- `DeliveryLedger.submitDelivery`, `approveDelivery`, `getSettlementApprovalState`,
-  `assertSettlementApproved`, `getRevisions`, `getApprovals`;
-- `DeadlineEscalation.assess`, `open`, `withdraw`, `getOpenEscalation`,
-  `getEscalations`.
+The `DeadlineEscalation` commands (`assess`, `open`, `withdraw`) are mounted by
+PACT-021 under `/api/v1/pacts/:pactId/escalation` but are not yet listed or
+versioned on this page; their escalation records are still held in memory.
 
 Future HTTP routes for these commands must be additive under `/api/v1/...`, must
 preserve the `SettlementError` codes and HTTP statuses in
@@ -86,6 +109,7 @@ The endpoint list above matches these mounts in `backend/src/index.ts`:
 /api/reputation               -> same two routers
 /proofs, /api/proofs,
 /api/v1/proofs                -> routes/proofs.ts
+/api/v1/pacts                 -> routes/payments.ts    (rows 16–18; escalation not listed)
 ```
 
 To verify the fixture still matches the mounted paths:
