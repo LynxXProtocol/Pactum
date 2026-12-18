@@ -1,11 +1,19 @@
 /**
- * The Trust Score: a single 0..1000 number derived from the on-chain
+ * Legacy Trust Score: a single 0..1000 number derived from the on-chain
  * fulfilled / late / breached counts the registry contract keeps per address.
  *
  * The contract deliberately stores only counts (see `contracts/registry/src/reputation.rs`)
- * so the weighting stays an off-chain policy decision. This module is that policy, and
- * both the indexer building a snapshot and the browser rebuilding it must agree on it
- * exactly — a one-point disagreement changes every leaf and invalidates every proof.
+ * so the weighting stays an off-chain policy decision. This module is that legacy
+ * policy, and both the indexer building a snapshot and the browser rebuilding it must
+ * agree on it exactly — a one-point disagreement changes every leaf and invalidates
+ * every proof.
+ *
+ * This score is **not** the PACT-005 paid-history completion policy (`pact-005.v1`,
+ * see `docs/paid-history-reputation.md`). It only summarizes legacy contract outcome
+ * counters: paid receipts, refunds, split resolutions, cancellations, self-dealing
+ * exclusion, minimum history, and repeated-counterparty limits are not represented
+ * here. Keep the formula stable for existing proofs and label its results as legacy;
+ * do not equate them with paid-history eligibility.
  */
 
 /** Aggregate outcome counts for an address, as returned by `get_reputation`. */
@@ -14,6 +22,9 @@ export interface ReputationCounts {
   late: number;
   breached: number;
 }
+
+/** Identifier for the legacy contract-outcome score model. */
+export const LEGACY_TRUST_SCORE_MODEL = 'legacy-contract-outcomes-v0' as const;
 
 /** Upper bound of the Trust Score range; an address that only ever delivered on time. */
 export const MAX_TRUST_SCORE = 1000;

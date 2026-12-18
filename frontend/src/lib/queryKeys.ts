@@ -1,9 +1,9 @@
-import type { CommitmentFilters } from './api'
+import type { CommitmentFilters } from './api';
 
 export const reputationKeys = {
   all: ['reputation'] as const,
   detail: (address: string) => ['reputation', address] as const,
-}
+};
 
 export const commitmentKeys = {
   all: ['commitments'] as const,

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-funded-agreement-walkthroughs-synthetic",
+  "walkthroughs": [
+    {
+      "id": "w-001",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 250,
+        "asset": "SYN",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Both parties agreed to reserve the full amount before kickoff; the work was delivered on time."
+    },
+    {
+      "id": "w-002",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 400,
+        "asset": "SYN",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": true,
+        "category": "cost_of_reservation",
+        "resolution": "staged_release",
+        "resolved": true
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "The buyer objected to locking the full amount; a two-milestone staged release was accepted and the work was completed."
+    },
+    {
+      "id": "w-003",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 150,
+        "asset": "SYN",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": true,
+        "category": "unclear_release_conditions",
+        "resolution": "escrow_terms_documented",
+        "resolved": true
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "The seller wanted clearer release terms; the terms were documented before work started and the work was completed."
+    },
+    {
+      "id": "w-004",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 300,
+        "asset": "SYN",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": true,
+        "category": "liquidity_constraint",
+        "resolution": "partial_upfront",
+        "resolved": true
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "The buyer could not fund the full amount upfront; partial upfront payment with the remainder at a milestone was accepted and the work was completed."
+    },
+    {
+      "id": "w-005",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 200,
+        "asset": "SYN",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "partially_completed"
+      },
+      "notes": "The work covered most of the scope; the remaining item was still in progress at the observation cutoff."
+    }
+  ]
+}

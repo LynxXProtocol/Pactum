@@ -3,11 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { test } from 'node:test';
 import { Pool } from 'pg';
-import {
-  FinalityIndexer,
-  LedgerLinkageError,
-  NoCommonAncestorError,
-} from './listener';
+import { FinalityIndexer, LedgerLinkageError, NoCommonAncestorError } from './listener';
 import { SorobanLedgerSource } from './rpc-source';
 import { InMemoryIndexerStore, PostgresIndexerStore } from './store';
 import { LedgerSnapshot, LedgerSource } from './types';
@@ -101,7 +97,10 @@ test('awaits the cache projector immediately after each finalized commit', async
     store,
     finalityDepth: 0,
     async onLedgerCommitted(ledger) {
-      assert.deepEqual(await store.getCheckpoint(), { sequence: ledger.sequence, hash: ledger.hash });
+      assert.deepEqual(await store.getCheckpoint(), {
+        sequence: ledger.sequence,
+        hash: ledger.hash,
+      });
       projected.push(ledger.sequence);
     },
   });
@@ -336,6 +335,32 @@ test('scopes getEvents to the deployed contract when configured', async () => {
   ]);
 });
 
+test('reads previous hash from a direct XDR ledger header', async () => {
+  const source = new SorobanLedgerSource({
+    async getLatestLedger() { return { sequence: 2 }; },
+    async getLedgers() {
+      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
+        headerXdr: { previousLedgerHash: () => Buffer.from('ledger-1') } }] };
+    },
+    async getEvents() { return { events: [] }; },
+  });
+  const ledger = await source.getLedger(2);
+  assert.equal(ledger?.previousHash, Buffer.from('ledger-1').toString('hex'));
+});
+
+test('reads the parent hash from SDK 17 ledger header objects', async () => {
+  const hash = Buffer.alloc(32, 0x2a);
+  const source = new SorobanLedgerSource({
+    async getLatestLedger() { return { sequence: 2 }; },
+    async getLedgers() {
+      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
+        headerXdr: { header: { previousLedgerHash: { toBytes: () => hash } } } }] };
+    },
+    async getEvents() { return { events: [] }; },
+  });
+  assert.equal((await source.getLedger(2))?.previousHash, hash.toString('hex'));
+});
+
 test('maps Soroban RPC ledger headers and events into the indexer model', async () => {
   const firstPageEvents = Array.from({ length: 100 }, (_, index) => ({
     id: `event-2-${index}`,
@@ -370,13 +395,15 @@ test('maps Soroban RPC ledger headers and events into the indexer model', async 
         return { events: firstPageEvents, cursor: 'page-2' };
       }
       return {
-        events: [{
-          id: 'event-2-final',
-          type: 'contract',
-          ledger: 2,
-          value: { toXDR: () => 'value-xdr-final' },
-          ignored: undefined,
-        }],
+        events: [
+          {
+            id: 'event-2-final',
+            type: 'contract',
+            ledger: 2,
+            value: { toXDR: () => 'value-xdr-final' },
+            ignored: undefined,
+          },
+        ],
         cursor: 'page-2-final',
       };
     },

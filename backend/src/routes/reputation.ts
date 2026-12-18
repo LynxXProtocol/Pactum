@@ -3,6 +3,25 @@ import { z, ZodError } from 'zod';
 import { ReputationCache } from '../cache/reputationCache';
 import { CertificateService } from '../services/CertificateService';
 import { queryTimescale } from '../db/timescale';
+import pool from '../db/timescale';
+import { SorobanClient } from '../soroban/client';
+import {
+  AuthService,
+  PostgresAuthStore,
+  getSubjectAddresses,
+  handleAuthError,
+  requireAuth,
+  subjectControlsAddress,
+} from '../auth';
+import {
+  CorrectionError,
+  PaidHistoryCorrectionService,
+  PaidHistoryProjectorStore,
+  PostgresPaidHistoryCorrectionStore,
+  PostgresPaidHistoryProjectorStore,
+  redactCorrectionForSubject,
+  toPublicPaidHistory,
+} from '../reputation/paid-history';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 const DEFAULT_HISTORY_DAYS = 30;
@@ -10,8 +29,8 @@ const MAX_HISTORY_DAYS = 365;
 
 // Zod schema for validating the export certificate request
 const exportCertificateSchema = z.object({
-  did: z.string().min(1, "DID is required"),
-  trustScore: z.number().min(0).max(100, "Trust score must be between 0 and 100")
+  did: z.string().min(1, 'DID is required'),
+  trustScore: z.number().min(0).max(100, 'Trust score must be between 0 and 100'),
 });
 
 const validateExportRequest = (req: Request, res: Response, next: NextFunction): void => {
@@ -21,7 +40,7 @@ const validateExportRequest = (req: Request, res: Response, next: NextFunction):
     next();
   } catch (error) {
     if (error instanceof ZodError) {
-      const formattedErrors = error.errors.map(err => ({
+      const formattedErrors = error.issues.map((err) => ({
         field: err.path.join('.'),
         message: err.message,
       }));
@@ -36,28 +55,253 @@ const validateExportRequest = (req: Request, res: Response, next: NextFunction):
   }
 };
 
-export function createReputationRouter(cache: ReputationCache): Router {
+const appendCorrectionSchema = z.object({
+  pactId: z.string().min(1),
+  expectedVersion: z.number().int().min(0),
+  action: z.enum(['reclassify', 'exclude', 'restore']),
+  reason: z.string().min(3).max(1000),
+  ticketRef: z.string().max(128).optional(),
+  idempotencyKey: z.string().max(128).optional(),
+  correctedFields: z
+    .object({
+      category: z
+        .enum(['paid', 'late', 'split_resolved', 'refunded', 'disputed', 'cancelled', 'legacy'])
+        .optional(),
+      dueAt: z.string().datetime().optional(),
+      finalizedAt: z.string().datetime().optional(),
+      paidAmountMinor: z.number().int().min(0).optional(),
+      refundAmountMinor: z.number().int().min(0).optional(),
+      evidence: z
+        .object({
+          kind: z.enum([
+            'settlement_receipt',
+            'refund_receipt',
+            'split_resolution',
+            'dispute_record',
+            'cancellation_record',
+            'legacy_attestation',
+          ]),
+          verified: z.boolean(),
+          reference: z.string().min(1).optional(),
+        })
+        .optional(),
+      legacyOutcome: z.enum(['fulfilled', 'late', 'breached']).optional(),
+    })
+    .optional(),
+});
+
+export interface ReputationRouterOptions {
+  authService?: AuthService;
+  projectorStore?: PaidHistoryProjectorStore;
+  correctionService?: PaidHistoryCorrectionService;
+}
+
+export function createReputationRouter(
+  cache: ReputationCache,
+  sorobanClient?: SorobanClient,
+  options: ReputationRouterOptions = {},
+): Router {
   const router = Router();
+  const authService = options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
+  const projectorStore =
+    options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
+  const correctionService =
+    options.correctionService ??
+    new PaidHistoryCorrectionService({
+      projectorStore,
+      correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
+    });
+  const authenticate = requireAuth(authService);
 
   // POST /export/certificate - Exports a Reputation Certificate (VC)
-  router.post('/export/certificate', validateExportRequest, async (req: Request, res: Response, next: NextFunction) => {
+  router.post(
+    '/export/certificate',
+    validateExportRequest,
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { did, trustScore } = req.body;
+
+        // Generate the Verifiable Credential using our KMS-backed service
+        const token = await CertificateService.generateReputationCertificate(did, trustScore);
+
+        res.status(200).json({
+          message: 'Certificate generated successfully',
+          certificate: token,
+        });
+      } catch (error) {
+        console.error('Error generating certificate:', error);
+        res.status(500).json({
+          error: 'Internal Server Error',
+        });
+      }
+    },
+  );
+
+  /**
+   * GET /reputation/:address/trust-score
+   *
+   * Returns the on-chain Soroban trust score for a Stellar address.
+   * Handles the three distinct states:
+   *
+   * 200 { score: number }
+   *     The entry is live and readable.  Score is 0–100 (50 = neutral baseline).
+   *
+   * 503 { archived: true, address: string, message: string, restore_hint: string }
+   *     The trust-history entry for this address has been archived by Soroban state
+   *     expiration.  The indexer's TTL monitor will restore it proactively, or the
+   *     caller can submit a RestoreFootprint + restore_reputation(address) transaction.
+   *
+   * 404 { error: "Soroban client not configured" }
+   *     The backend was started without SOROBAN_RPC_URL / ORACLE_PRIVATE_KEY / etc.
+   *     (development mode with no live Soroban connection).
+   *
+   * 400 { error: "Invalid Stellar account address" }
+   *     The address parameter is not a valid Stellar G… address.
+   *
+   * 500 { error: string }
+   *     Unexpected error querying the Soroban RPC.
+   */
+  router.get('/:address/trust-score', async (req: Request, res: Response) => {
+    const rawAddress = req.params.address;
+    const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+
+    if (!STELLAR_ADDRESS.test(address)) {
+      res.status(400).json({ error: 'Invalid Stellar account address' });
+      return;
+    }
+
+    if (!sorobanClient) {
+      res.status(404).json({
+        error: 'Soroban client not configured',
+        hint: 'Set SOROBAN_RPC_URL, SOROBAN_CONTRACT_ID, ORACLE_PRIVATE_KEY, and SOROBAN_NETWORK_PASSPHRASE to enable on-chain trust score queries.',
+      });
+      return;
+    }
+
     try {
-      const { did, trustScore } = req.body;
+      const scoreResult = await sorobanClient.getTrustScore(address);
 
-      // Generate the Verifiable Credential using our KMS-backed service
-      const token = await CertificateService.generateReputationCertificate(did, trustScore);
+      // null means the entry is archived (Option<u32> returned None from the contract).
+      if (scoreResult === null) {
+        res.status(503).json({
+          archived: true,
+          address,
+          message:
+            'The trust-score entry for this address has been archived by Soroban state ' +
+            'expiration.  The TTL monitor will restore it automatically on its next run.  ' +
+            'To restore immediately, submit a RestoreFootprint + restore_reputation transaction.',
+          restore_hint:
+            'Wait for the next TTL monitor cycle, or submit a RestoreFootprint + restore_reputation(address) transaction on-chain.',
+        });
+        return;
+      }
 
-      res.status(200).json({
-        message: 'Certificate generated successfully',
-        certificate: token
-      });
+      res.status(200).json({ address, score: scoreResult });
     } catch (error) {
-      console.error('Error generating certificate:', error);
-      res.status(500).json({
-        error: 'Internal Server Error'
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`[reputation] Failed to fetch trust score for ${address}:`, message);
+      res.status(500).json({ error: 'Failed to query trust score', details: message });
     }
   });
+
+  router.get('/:address/paid-history', async (req: Request, res: Response) => {
+    const rawAddress = req.params.address;
+    const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+
+    if (!STELLAR_ADDRESS.test(address)) {
+      res.status(400).json({ error: 'Invalid Stellar account address' });
+      return;
+    }
+
+    try {
+      const rebuilt = await correctionService.rebuildForSubject(address);
+      res.status(200).json(toPublicPaidHistory(rebuilt.summary));
+    } catch (error) {
+      console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
+      res.status(500).json({ error: 'Failed to evaluate paid history' });
+    }
+  });
+
+  router.get(
+    '/:address/paid-history/corrections',
+    authenticate,
+    async (req: Request, res: Response) => {
+      const rawAddress = req.params.address;
+      const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+      if (!STELLAR_ADDRESS.test(address)) {
+        res.status(400).json({ error: 'Invalid Stellar account address' });
+        return;
+      }
+
+      const actorAddresses = getSubjectAddresses(req.auth!);
+      const isReviewer = correctionService.isAuthorizedReviewer(actorAddresses);
+      const isSubject = subjectControlsAddress(req.auth, address);
+      if (!isReviewer && !isSubject) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Only the subject or an authorized reviewer may inspect paid-history corrections',
+        });
+        return;
+      }
+
+      try {
+        const pactId = typeof req.query.pactId === 'string' ? req.query.pactId : undefined;
+        const corrections = await correctionService.listCorrections(address, pactId);
+        const sanitized = isReviewer ? corrections : corrections.map(redactCorrectionForSubject);
+        res.status(200).json({ address, corrections: sanitized });
+      } catch (error) {
+        if (handleAuthError(res, error)) return;
+        console.error(`[reputation] Failed to list corrections for ${address}:`, error);
+        res.status(500).json({ error: 'Failed to list paid-history corrections' });
+      }
+    },
+  );
+
+  router.post(
+    '/:address/paid-history/corrections',
+    authenticate,
+    async (req: Request, res: Response) => {
+      const rawAddress = req.params.address;
+      const address = (Array.isArray(rawAddress) ? rawAddress[0] : rawAddress).toUpperCase();
+      if (!STELLAR_ADDRESS.test(address)) {
+        res.status(400).json({ error: 'Invalid Stellar account address' });
+        return;
+      }
+
+      const parsed = appendCorrectionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const correction = await correctionService.appendCorrection({
+          subject: address,
+          pactId: parsed.data.pactId,
+          expectedVersion: parsed.data.expectedVersion,
+          action: parsed.data.action,
+          reason: parsed.data.reason,
+          reviewerAddress: req.auth!.primaryAddress,
+          ticketRef: parsed.data.ticketRef,
+          idempotencyKey: parsed.data.idempotencyKey,
+          correctedFields: parsed.data.correctedFields,
+        });
+        const rebuilt = await correctionService.rebuildForSubject(address);
+        res.status(201).json({
+          correction,
+          summary: toPublicPaidHistory(rebuilt.summary),
+        });
+      } catch (error) {
+        if (handleAuthError(res, error)) return;
+        if (error instanceof CorrectionError) {
+          res.status(error.statusCode).json({ error: error.code, message: error.message });
+          return;
+        }
+        console.error(`[reputation] Failed to append correction for ${address}:`, error);
+        res.status(500).json({ error: 'Failed to append paid-history correction' });
+      }
+    },
+  );
 
   router.get('/:address', async (req: Request, res: Response) => {
     const rawAddress = req.params.address;
@@ -94,23 +338,14 @@ export function createReputationRouter(cache: ReputationCache): Router {
       // the window carries the most recent snapshot at or before it forward.
       const result = await queryTimescale(
         `SELECT
-           to_char(series.day, 'YYYY-MM-DD') AS date,
-           COALESCE(snapshot.fulfilled, 0) AS fulfilled,
-           COALESCE(snapshot.late, 0) AS late,
-           COALESCE(snapshot.breached, 0) AS breached
-         FROM generate_series(
-           CURRENT_DATE - $1::interval,
-           CURRENT_DATE,
-           '1 day'::interval
-         ) AS series(day)
-         LEFT JOIN LATERAL (
-           SELECT fulfilled, late, breached
-           FROM reputation_snapshots
-           WHERE address = $2 AND date <= series.day
-           ORDER BY date DESC
-           LIMIT 1
-         ) snapshot ON true
-         ORDER BY series.day ASC`,
+           to_char(bucket, 'YYYY-MM-DD') AS date,
+           COALESCE(fulfilled_count, 0) AS fulfilled,
+           COALESCE(late_count, 0) AS late,
+           COALESCE(breached_count, 0) AS breached
+         FROM reputation_snapshots_daily
+         WHERE address = $2
+           AND bucket >= CURRENT_DATE - $1::interval
+         ORDER BY bucket ASC`,
         [`${days - 1} days`, address],
       );
       res.json(result.rows);

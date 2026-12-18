@@ -18,6 +18,11 @@ export interface TxOptions {
   networkPassphrase: string;
 }
 
+export interface ContractCall<Method extends string = string> {
+  method: Method;
+  args: xdr.ScVal[];
+}
+
 /**
  * Builds a transaction envelope that calls a single contract function, then
  * simulates it.  Returns the simulation result and the unsigned transaction
@@ -26,8 +31,7 @@ export interface TxOptions {
 async function buildAndSimulate(
   opts: TxOptions,
   signerPublicKey: string,
-  method: string,
-  args: xdr.ScVal[],
+  call: ContractCall,
 ): Promise<{
   simulation: rpc.Api.SimulateTransactionResponse;
   tx: ReturnType<TransactionBuilder['build']>;
@@ -37,7 +41,7 @@ async function buildAndSimulate(
     fee: BASE_FEE,
     networkPassphrase: opts.networkPassphrase,
   })
-    .addOperation(opts.contract.call(method, ...args))
+    .addOperation(opts.contract.call(call.method, ...call.args))
     .setTimeout(30)
     .build();
 
@@ -52,21 +56,13 @@ async function buildAndSimulate(
 export async function invokeContract(
   opts: TxOptions,
   secret: string,
-  method: string,
-  args: xdr.ScVal[],
+  call: ContractCall,
 ): Promise<string> {
   const keypair = Keypair.fromSecret(secret);
-  const { simulation, tx } = await buildAndSimulate(
-    opts,
-    keypair.publicKey(),
-    method,
-    args,
-  );
+  const { simulation, tx } = await buildAndSimulate(opts, keypair.publicKey(), call);
 
   if (rpc.Api.isSimulationError(simulation)) {
-    throw new Error(
-      `Soroban simulation error in '${method}': ${simulation.error}`,
-    );
+    throw new Error(`Soroban simulation error in '${call.method}': ${simulation.error}`);
   }
 
   const prepared = rpc.assembleTransaction(tx, simulation).build();
@@ -75,15 +71,13 @@ export async function invokeContract(
   const sendResult = await opts.rpcServer.sendTransaction(prepared);
   if (sendResult.errorResult) {
     throw new Error(
-      `Transaction send error in '${method}': ${JSON.stringify(sendResult.errorResult)}`,
+      `Transaction send error in '${call.method}': ${JSON.stringify(sendResult.errorResult)}`,
     );
   }
 
   const finalResult = await opts.rpcServer.pollTransaction(sendResult.hash);
   if (finalResult.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(
-      `Transaction failed in '${method}': status=${finalResult.status}`,
-    );
+    throw new Error(`Transaction failed in '${call.method}': status=${finalResult.status}`);
   }
 
   return sendResult.hash;
@@ -96,8 +90,7 @@ export async function invokeContract(
 export async function queryContract(
   opts: TxOptions,
   publicKey: string,
-  method: string,
-  args: xdr.ScVal[],
+  call: ContractCall,
 ): Promise<xdr.ScVal> {
   // For read-only calls we use a stub account (sequence 0) so no network
   // round-trip is needed to fetch the real sequence number.
@@ -106,21 +99,19 @@ export async function queryContract(
     fee: BASE_FEE,
     networkPassphrase: opts.networkPassphrase,
   })
-    .addOperation(opts.contract.call(method, ...args))
+    .addOperation(opts.contract.call(call.method, ...call.args))
     .setTimeout(30)
     .build();
 
   const simulation = await opts.rpcServer.simulateTransaction(tx);
 
   if (rpc.Api.isSimulationError(simulation)) {
-    throw new Error(
-      `Soroban simulation error in '${method}': ${simulation.error}`,
-    );
+    throw new Error(`Soroban simulation error in '${call.method}': ${simulation.error}`);
   }
 
   const successSim = simulation as rpc.Api.SimulateTransactionSuccessResponse;
   if (!successSim.result) {
-    throw new Error(`No result returned from simulation of '${method}'.`);
+    throw new Error(`No result returned from simulation of '${call.method}'.`);
   }
 
   return successSim.result.retval;

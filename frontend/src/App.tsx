@@ -1,3 +1,67 @@
+import { useState, useEffect, lazy, Suspense } from 'react';
+
+import './App.css';
+import LandingPage from './components/LandingPage';
+import DocsPage from './components/DocsPage';
+import PaymentPactFlows from './components/PaymentPactFlows';
+import RemoteErrorBoundary from './components/RemoteErrorBoundary';
+import FreighterInstallModal from './components/FreighterInstallModal';
+import WalletConnectButton from './components/WalletConnectButton';
+import DecryptTermsModal from './components/DecryptTermsModal';
+import {
+  ExperimentalFeatureErrorNotice,
+  ExperimentalFeatureGate,
+} from './components/ExperimentalFeature';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { experimentalFeatures, retireMeshServiceWorker } from './lib/experimentalFeatures';
+import { useCommitments } from './hooks/useCommitments';
+import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
+import type { Commitment, CommitmentStatus } from './lib/api';
+import { useWallet } from './context/WalletContext';
+import { wsClient } from './lib/wsClient';
+import type { WalletProvider } from './lib/wallet';
+import {
+  submitAttest,
+  submitDispute,
+  submitResolve,
+  submitInitRegistry,
+} from './lib/sorobanTxHelpers';
+import { ThemeToggle } from './components/ThemeToggle';
+import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
+import { Menu, X, User, Lock } from 'lucide-react';
+import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
+import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
+import { fetchArbitrator } from './lib/soroban';
+
+interface CommitmentItemProps {
+  commitment: Commitment;
+  connectedAddress: string | null;
+  provider: WalletProvider | null;
+}
+
+function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentItemProps) {
+  const [showDecryptModal, setShowDecryptModal] = useState(false);
+  const [ciphertext, setCiphertext] = useState<string | null>(null);
+  const [loadingCiphertext, setLoadingCiphertext] = useState(false);
+
+  const handleDecryptClick = async () => {
+    if (ciphertext) {
+      setShowDecryptModal(true);
+      return;
+    }
+    setLoadingCiphertext(true);
+    try {
+      const res = await fetchEncryptedTerms(String(commitment.id));
+      setCiphertext(res.ciphertext);
+      setShowDecryptModal(true);
+    } catch (err) {
+      console.error('[CommitmentItem] Failed to fetch ciphertext:', err);
+    } finally {
+      setLoadingCiphertext(false);
+    }
+  };
 
 import { useState, useEffect } from 'react'
 
@@ -31,16 +95,59 @@ function renderCommitmentItem(commitment: Commitment, onViewDetail?: (id: number
         <div className="commitment-parties">
           {commitment.issuer} &rarr; {commitment.counterparty}
         </div>
-        <div className="commitment-due">{new Date(commitment.due_at * 1000).toLocaleDateString()}</div>
       </div>
-      <div className="commitment-status">
-        <span className={`badge ${commitment.status.toLowerCase()}`}>
-          <span className="badge-dot"></span>
-          {commitment.status}
-        </span>
+
+      {showDecryptModal && ciphertext && connectedAddress && (
+        <DecryptTermsModal
+          commitmentId={commitment.id}
+          ciphertext={ciphertext}
+          issuerAddress={commitment.issuer}
+          counterpartyAddress={commitment.counterparty}
+          viewerAddress={connectedAddress}
+          isFreighter={provider === 'freighter'}
+          onClose={() => setShowDecryptModal(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function renderCommitmentItem(
+  commitment: Commitment,
+  connectedAddress: string | null,
+  provider: WalletProvider | null,
+) {
+  return (
+    <CommitmentItem
+      key={commitment.id}
+      commitment={commitment}
+      connectedAddress={connectedAddress}
+      provider={provider}
+    />
+  );
+}
+
+function LocalIndexerNotice() {
+  const { mode, syncState, lastError, retentionGapDetected } = useIndexerMode();
+  if (mode !== 'local') return null;
+
+  if (syncState === 'error') {
+    return (
+      <div className="inline-alert warning">
+        Local Indexer error: {lastError ?? 'unknown error'}. Switch back to Cloud Indexer if this
+        persists.
       </div>
+    );
+  }
+
+  return (
+    <div className="inline-alert info">
+      Local Indexer is active — commitments are read directly from Soroban RPC via this browser's
+      IndexedDB, bypassing the backend.
+      {retentionGapDetected &&
+        " Some older history may be missing (outside the RPC provider's event retention window) — switch to Cloud Indexer for full history."}
     </div>
-  )
+  );
 }
 
 function InlineWalletError() {
@@ -50,16 +157,68 @@ function InlineWalletError() {
   ) : null;
 }
 
+// Loaded at runtime from independently compiled/deployed remotes over Module Federation, not
+// bundled into the host — see vite.config.ts `remotes` and docs/module-federation.md.
+const CreateCommitmentWizard = lazy(() => import('wizard/CreateCommitmentWizard'));
+const ReputationDashboard = lazy(() => import('dashboard/ReputationDashboard'));
+
+// Experimental entrypoints (Issue #401): mesh, optimistic rollup, and the CRDT
+// sync bridge are disabled by default (see lib/experimentalFeatures.ts) and
+// must not be part of the payment shell's startup graph. They are therefore
+// only ever reached through these lazy imports, and only rendered when their
+// explicit opt-in flag is on — a disabled feature loads no module, starts no
+// worker/service worker/interval, and shows an explicit disabled notice at
+// its entrypoint instead.
+const MeshNetworkMonitor = lazy(() =>
+  import('./components/MeshNetworkMonitor').then((m) => ({ default: m.MeshNetworkMonitor })),
+);
+const RollupStatusPanel = lazy(() => import('./components/RollupStatusPanel'));
+const ExperimentalSyncCache = lazy(() => import('./components/ExperimentalSyncCache'));
+
+function RemoteFallback({ label }: { label: string }) {
+  return <div className="inline-alert info">Loading {label}…</div>;
+}
+
 export default function App() {
+  const wallet = useWallet();
+  // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
+  // enabled, via a lazy chunk, so production-default builds never load the
+  // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
+  // WebRTC peer sync still needs a wallet that can sign an arbitrary message
+  // to attest its session key (SEP-53 `signMessage`) — today that's Freighter
+  // only, same gating the encryption flow already uses; wallet-disconnected
+  // (address null) keeps the offline cache bridge without peer sync.
+  // The bridge sits behind its own error boundary: Suspense alone does not
+  // catch a rejected lazy chunk, and without a local boundary that failure
+  // would reach the app-level boundary and replace/unmount the whole shell
+  // (landing, docs, payments) — the opposite of the isolation this flag is
+  // meant to provide. A rejected lazy import is cached, so the contained
+  // notice offers a page reload rather than an in-place retry.
+  const syncCacheBridge = experimentalFeatures.crdtBridge ? (
+    <ErrorBoundary
+      fallback={({ error }) => (
+        <ExperimentalFeatureErrorNotice
+          feature="crdtBridge"
+          loadingLabel="CRDT sync bridge"
+          error={error}
+        />
+      )}
+    >
+      <Suspense fallback={null}>
+        <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
+      </Suspense>
+    </ErrorBoundary>
+  ) : null;
 
   const [activePage, setActivePage] = useState('landing');
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
-  const [reputationAddress, setReputationAddress] = useState('GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C');
+  const [reputationAddress, setReputationAddress] = useState(
+    'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
+  );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [selectedPactId, setSelectedPactId] = useState<number | null>(null);
 
   const commitmentsQuery = useCommitments(commitmentStatus ? { status: commitmentStatus } : {});
-  const wallet = useWallet();
 
   const handleNavigateReputation = (addr: string) => {
     setReputationAddress(addr);
@@ -77,9 +236,22 @@ export default function App() {
     }
   };
 
+  const handleNavigateDemo = (role: DemoRole) => {
+    setDemoRole(role);
+    setActivePage('demo');
+    setIsMobileMenuOpen(false);
+    window.history.pushState({}, '', `/demo/pacts/${role}`);
+  };
+
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      const demoRoleFromPath = parseDemoRoute(path);
+      if (demoRoleFromPath) {
+        setDemoRole(demoRoleFromPath);
+        setActivePage('demo');
+        return;
+      }
       if (path.startsWith('/reputation/')) {
         const addr = path.replace('/reputation/', '').trim();
         if (addr) {
@@ -87,33 +259,81 @@ export default function App() {
           setActivePage('reputation');
         }
       }
+      if (path === '/design/payment-pacts') {
+        setActivePage('mobile-flows');
+      }
     };
 
     handleUrlChange();
     window.addEventListener('popstate', handleUrlChange);
-    return () => window.removeEventListener('popstate', handleUrlChange);
+
+    wsClient.connect();
+
+    return () => {
+      window.removeEventListener('popstate', handleUrlChange);
+      wsClient.disconnect();
+    };
+  }, []);
+
+  // Mesh disabled (production default): the flag stops new registration,
+  // but a browser that registered the root-scope mesh worker under an
+  // earlier opted-in/pre-flag build stays controlled by it. Retire that
+  // registration on startup so the disabled build is actually isolated;
+  // already-controlled pages are replaced on their next navigation/reload.
+  useEffect(() => {
+    if (experimentalFeatures.mesh) return;
+    retireMeshServiceWorker().catch((err: unknown) => {
+      console.warn('[mesh] Failed to retire existing mesh service worker:', err);
+    });
   }, []);
 
   if (activePage === 'landing') {
-    return <LandingPage onLaunchApp={() => setActivePage('dashboard')} onOpenDocs={() => setActivePage('docs')} />;
+    return (
+      <>
+        {syncCacheBridge}
+        <LandingPage
+          onLaunchApp={() => setActivePage('dashboard')}
+          onOpenDocs={() => setActivePage('docs')}
+          onOpenDemo={handleNavigateDemo}
+        />
+      </>
+    );
   }
 
   if (activePage === 'docs') {
-    return <DocsPage onBack={() => setActivePage('landing')} onLaunchApp={() => setActivePage('dashboard')} />;
+    return (
+      <>
+        {syncCacheBridge}
+        <DocsPage
+          onBack={() => setActivePage('landing')}
+          onLaunchApp={() => setActivePage('dashboard')}
+        />
+      </>
+    );
+  }
+
+  if (activePage === 'demo') {
+    return (
+      <PactsDemoMode
+        role={demoRole}
+        onSelectRole={handleNavigateDemo}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
+    );
   }
 
   return (
-    <>
+    <SentryErrorBoundary>
+      {syncCacheBridge}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
-        <div
-          className="mobile-backdrop"
-          onClick={() => setIsMobileMenuOpen(false)}
-        />
+        <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
       )}
 
       <div className="app-shell">
-
         {/* ── Sidebar / Off-Canvas Mobile Drawer ── */}
         <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
           <div
@@ -140,15 +360,22 @@ export default function App() {
             <span className="nav-section-label">Overview</span>
 
             <button
-              className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
+              className={`nav-item ${activePage === 'commitments' ? 'active' : ''}`}
               id="nav-dashboard"
               onClick={() => {
-                setActivePage('dashboard');
+                setActivePage('commitments');
                 setIsMobileMenuOpen(false);
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <rect x="1" y="1" width="6" height="6" rx="1.5" />
                   <rect x="9" y="1" width="6" height="6" rx="1.5" />
                   <rect x="1" y="9" width="6" height="6" rx="1.5" />
@@ -167,12 +394,21 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M2 4h12M2 8h12M2 12h8" />
                 </svg>
               </span>
               Commitments
-              <span className="nav-badge" id="badge-commitments">4</span>
+              <span className="nav-badge" id="badge-commitments">
+                4
+              </span>
             </button>
 
             <span className="nav-section-label">Actions</span>
@@ -180,17 +416,49 @@ export default function App() {
             <button
               className={`nav-item ${activePage === 'create' ? 'active' : ''}`}
               id="nav-create"
+              aria-label="Create Commitment navigation"
               onClick={() => {
                 setActivePage('create');
                 setIsMobileMenuOpen(false);
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                >
                   <path d="M8 2v12M2 8h12" />
                 </svg>
               </span>
               Create Commitment
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
+              id="nav-delivery"
+              aria-label="Proof of Delivery navigation"
+              onClick={() => {
+                setActivePage('delivery');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 8l3 3 7-7" />
+                  <rect x="1.5" y="2" width="13" height="12" rx="2" />
+                </svg>
+              </span>
+              Proof of Delivery
             </button>
 
             <button
@@ -202,7 +470,14 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M2.5 8.5l3.5 3.5 7.5-7.5" />
                 </svg>
               </span>
@@ -218,7 +493,14 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M8 2L1 14h14L8 2z" />
                   <path d="M8 6v4M8 11.5v.5" />
                 </svg>
@@ -235,7 +517,14 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="8" cy="8" r="6" />
                   <path d="M5 8l2 2 4-4" />
                 </svg>
@@ -245,11 +534,7 @@ export default function App() {
 
             <span className="nav-section-label">Lookup & Profile</span>
 
-            <button
-              className="nav-item"
-              id="nav-my-profile"
-              onClick={handleMyProfile}
-            >
+            <button className="nav-item" id="nav-my-profile" onClick={handleMyProfile}>
               <span className="nav-icon">
                 <User size={16} />
               </span>
@@ -265,7 +550,14 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="8" cy="5" r="3" />
                   <path d="M2 14c0-3.3 2.7-6 6-6s6 2.7 6 6" />
                 </svg>
@@ -282,7 +574,13 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                >
                   <circle cx="6.5" cy="6.5" r="4.5" />
                   <path d="M14 14l-3-3" />
                 </svg>
@@ -290,7 +588,54 @@ export default function App() {
               Get Commitment
             </button>
 
+            <span className="nav-section-label">Design</span>
+
+            <button
+              className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
+              id="nav-mobile-flows"
+              onClick={() => {
+                setActivePage('mobile-flows');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="4" y="1" width="8" height="14" rx="2" />
+                  <path d="M7 12.5h2" />
+                </svg>
+              </span>
+              Mobile Flows
+            </button>
+
             <span className="nav-section-label">System</span>
+
+            <button
+              className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
+              id="nav-demo"
+              onClick={() => handleNavigateDemo('buyer')}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M6.5 5.5l4 2.5-4 2.5z" />
+                </svg>
+              </span>
+              Demo Mode
+            </button>
 
             <button
               className={`nav-item ${activePage === 'docs' ? 'active' : ''}`}
@@ -301,12 +646,43 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M3 2.5h10a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-9.5a1 1 0 0 1 1-1z" />
                   <path d="M5 5.5h6M5 8.5h6M5 11.5h4" />
                 </svg>
               </span>
               Docs
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'mesh' ? 'active' : ''}`}
+              id="nav-mesh"
+              onClick={() => {
+                setActivePage('mesh');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M2 8h12M8 2a10 10 0 010 12M8 2a10 10 0 000 12" />
+                </svg>
+              </span>
+              BFT Mesh Network
             </button>
 
             <button
@@ -318,7 +694,14 @@ export default function App() {
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <circle cx="8" cy="8" r="2.5" />
                   <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.54 11.54l1.41 1.41M3.05 12.95l1.42-1.42M11.54 4.46l1.41-1.41" />
                 </svg>
@@ -330,19 +713,32 @@ export default function App() {
           <div className="sidebar-footer">
             <button
               className="nav-item"
-              style={{ width: '100%', marginBottom: '8px', color: 'var(--text-secondary)', fontSize: '13px' }}
+              style={{
+                width: '100%',
+                marginBottom: '8px',
+                color: 'var(--text-secondary)',
+                fontSize: '13px',
+              }}
               onClick={() => {
                 setActivePage('landing');
                 setIsMobileMenuOpen(false);
               }}
             >
               <span className="nav-icon">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M1 6.5L8 1l7 5.5V14a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V6.5z" />
                 </svg>
               </span>
               Home
             </button>
+            <IndexerModeToggle />
             <div className="sidebar-network">
               <span className="network-dot"></span>
               <span className="network-name">Stellar Testnet</span>
@@ -351,12 +747,13 @@ export default function App() {
           </div>
         </aside>
 
-
         {/* ── Main Content ── */}
         <main className="main-content">
-
           {/* Topbar */}
-          <header className="topbar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <header
+            className="topbar"
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               {/* Mobile Hamburger Toggle Button */}
               <button
@@ -369,22 +766,7 @@ export default function App() {
 
               <button
                 onClick={() => setActivePage('landing')}
-                className="topbar-home-btn"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: '8px',
-                  padding: '6px 12px',
-                  fontSize: '12.5px',
-                  fontWeight: '700',
-                  color: '#475569',
-                  cursor: 'pointer',
-                  boxShadow: '0 1px 3px rgba(0,0,0,0.04)',
-                  transition: 'all 0.15s ease'
-                }}
+                className="btn btn-secondary btn-sm"
                 title="Back to Landing Page"
               >
                 ← Home
@@ -402,9 +784,19 @@ export default function App() {
                               activePage === 'initialize' ? 'Initialize' : 'Dashboard'}
               </span>
             </div>
-            <div className="topbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <div
+              className="topbar-actions"
+              style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
+            >
+              <ThemeToggle />
               <div className="search-bar">
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
                   <circle cx="6.5" cy="6.5" r="4.5" />
                   <path d="M14 14l-3-3" />
                 </svg>
@@ -415,7 +807,13 @@ export default function App() {
               <WalletConnectButton variant="light" />
 
               <button className="btn btn-primary btn-sm" onClick={() => setActivePage('create')}>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
                   <path d="M8 2v12M2 8h12" />
                 </svg>
                 <span className="btn-text">New</span>
@@ -432,14 +830,24 @@ export default function App() {
           {/* ──────────────────────────────────────────────
          PAGE: Dashboard
          ────────────────────────────────────────────── */}
-          <section className={`page ${activePage === 'dashboard' ? 'active' : ''}`} id="page-dashboard">
+          <section
+            className={`page ${activePage === 'dashboard' ? 'active' : ''}`}
+            id="page-dashboard"
+          >
             <div className="section-header">
               <div>
                 <div className="section-title">Overview</div>
                 <div className="section-sub">Your commitment registry at a glance</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => { }}>
-                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <button className="btn btn-secondary btn-sm" onClick={() => {}}>
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M13.7 6A6 6 0 1 0 12 12" />
                   <path d="M14 2v4h-4" />
                 </svg>
@@ -450,24 +858,37 @@ export default function App() {
             <div className="stats-grid">
               <div className="stat-card">
                 <div className="stat-label">Total Commitments</div>
-                <div className="stat-value" id="stat-total">4</div>
+                <div className="stat-value" id="stat-total">
+                  4
+                </div>
                 <div className="stat-change">On Stellar Testnet</div>
               </div>
               <div className="stat-card">
                 <div className="stat-label">Fulfilled</div>
-                <div className="stat-value green" id="stat-fulfilled">2</div>
+                <div className="stat-value green" id="stat-fulfilled">
+                  2
+                </div>
                 <div className="stat-change">Kept on time</div>
               </div>
               <div className="stat-card">
                 <div className="stat-label">Pending</div>
-                <div className="stat-value" id="stat-pending" style={{ color: "var(--gray)" }}>1</div>
+                <div className="stat-value" id="stat-pending" style={{ color: 'var(--gray)' }}>
+                  1
+                </div>
                 <div className="stat-change">Awaiting attestation</div>
               </div>
               <div className="stat-card">
                 <div className="stat-label">Breached</div>
-                <div className="stat-value red" id="stat-breached">1</div>
+                <div className="stat-value red" id="stat-breached">
+                  1
+                </div>
                 <div className="stat-change">Not fulfilled</div>
               </div>
+            </div>
+
+            {/* PACT-057: device authority, second-device enrollment, and recovery */}
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
             </div>
 
             <div className="two-col">
@@ -475,43 +896,69 @@ export default function App() {
               <div className="card">
                 <div className="card-header">
                   <div className="card-title">Recent Commitments</div>
-                  <button className="btn btn-ghost btn-sm" onClick={() => { }}>View All</button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => {}}>
+                    View All
+                  </button>
                 </div>
                 <div className="card-body" style={{ padding: 0 }}>
-                  <div className="commitment-list h-[340px] overflow-auto" style={{ padding: '16px' }}>
+                  <div
+                    className="commitment-list h-[340px] overflow-auto"
+                    style={{ padding: '16px' }}
+                  >
                     <div className="commitment-item">
-                      <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>G</div>
+                      <div
+                        className="commitment-avatar"
+                        style={{ background: '#e8e4f3', color: '#5b4d8a' }}
+                      >
+                        G
+                      </div>
                       <div className="commitment-info">
                         <div className="commitment-id">Commitment #4</div>
                         <div className="commitment-parties">GCJUKU...A6V4 &rarr; GB4UFB...HHZX</div>
                         <div className="commitment-due">Due in 8d</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge pending"><span className="badge-dot"></span>Pending</span>
+                        <span className="badge pending">
+                          <span className="badge-dot"></span>Pending
+                        </span>
                       </div>
                     </div>
 
                     <div className="commitment-item">
-                      <div className="commitment-avatar" style={{ background: '#dde8f5', color: '#3060a0' }}>G</div>
+                      <div
+                        className="commitment-avatar"
+                        style={{ background: '#dde8f5', color: '#3060a0' }}
+                      >
+                        G
+                      </div>
                       <div className="commitment-info">
                         <div className="commitment-id">Commitment #3</div>
                         <div className="commitment-parties">GB4UFB...HHZX &rarr; GAJKUM...7S4C</div>
                         <div className="commitment-due">Due 2d ago</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge fulfilled"><span className="badge-dot"></span>Fulfilled</span>
+                        <span className="badge fulfilled">
+                          <span className="badge-dot"></span>Fulfilled
+                        </span>
                       </div>
                     </div>
 
                     <div className="commitment-item">
-                      <div className="commitment-avatar" style={{ background: '#fae8dc', color: '#a0522d' }}>G</div>
+                      <div
+                        className="commitment-avatar"
+                        style={{ background: '#fae8dc', color: '#a0522d' }}
+                      >
+                        G
+                      </div>
                       <div className="commitment-info">
                         <div className="commitment-id">Commitment #2</div>
                         <div className="commitment-parties">GAJKUM...7S4C &rarr; GCJUKU...A6V4</div>
                         <div className="commitment-due">Due Jul 26</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge breached"><span className="badge-dot"></span>Breached</span>
+                        <span className="badge breached">
+                          <span className="badge-dot"></span>Breached
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -519,7 +966,7 @@ export default function App() {
               </div>
 
               {/* Side Panel */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {/* Contract Info */}
                 <div className="card">
                   <div className="card-header">
@@ -529,7 +976,7 @@ export default function App() {
                       Deployed
                     </span>
                   </div>
-                  <div className="card-body" style={{ paddingTop: "14px" }}>
+                  <div className="card-body" style={{ paddingTop: '14px' }}>
                     <div className="detail-panel">
                       <div className="detail-row">
                         <span className="detail-key">Network</span>
@@ -537,16 +984,33 @@ export default function App() {
                       </div>
                       <div className="detail-row">
                         <span className="detail-key">Contract ID</span>
-                        <span className="detail-val mono" style={{ fontSize: "11px", wordBreak: "break-all" }}>CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E</span>
+                        <span
+                          className="detail-val mono"
+                          style={{ fontSize: '11px', wordBreak: 'break-all' }}
+                        >
+                          CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E
+                        </span>
                       </div>
                       <div className="detail-row">
                         <span className="detail-key">Dispute Window</span>
                         <span className="detail-val">7 days</span>
                       </div>
                     </div>
-                    <a href="https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E"
-                      target="_blank" rel="noopener" className="btn btn-secondary btn-sm btn-full" style={{ marginTop: "12px" }}>
-                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <a
+                      href="https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E"
+                      target="_blank"
+                      rel="noopener"
+                      className="btn btn-secondary btn-sm btn-full"
+                      style={{ marginTop: '12px' }}
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
                         <path d="M7 3H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4" />
                         <path d="M14 2H9m5 0v5M8 8l6-6" />
                       </svg>
@@ -560,11 +1024,17 @@ export default function App() {
                   <div className="card-header">
                     <div className="card-title">Recent Activity</div>
                   </div>
-                  <div className="card-body" style={{ paddingTop: "14px" }}>
+                  <div className="card-body" style={{ paddingTop: '14px' }}>
                     <div className="timeline">
                       <div className="timeline-item">
                         <div className="timeline-dot-wrap">
-                          <div className="timeline-dot" style={{ background: "var(--green)", boxShadow: "0 0 0 2px rgba(52,199,89,0.2)" }}></div>
+                          <div
+                            className="timeline-dot"
+                            style={{
+                              background: 'var(--green)',
+                              boxShadow: '0 0 0 2px rgba(52,199,89,0.2)',
+                            }}
+                          ></div>
                           <div className="timeline-line"></div>
                         </div>
                         <div className="timeline-body">
@@ -574,7 +1044,13 @@ export default function App() {
                       </div>
                       <div className="timeline-item">
                         <div className="timeline-dot-wrap">
-                          <div className="timeline-dot" style={{ background: "var(--accent)", boxShadow: "0 0 0 2px rgba(0,113,227,0.2)" }}></div>
+                          <div
+                            className="timeline-dot"
+                            style={{
+                              background: 'var(--accent)',
+                              boxShadow: '0 0 0 2px rgba(0,113,227,0.2)',
+                            }}
+                          ></div>
                           <div className="timeline-line"></div>
                         </div>
                         <div className="timeline-body">
@@ -584,7 +1060,13 @@ export default function App() {
                       </div>
                       <div className="timeline-item">
                         <div className="timeline-dot-wrap">
-                          <div className="timeline-dot" style={{ background: "var(--red)", boxShadow: "0 0 0 2px rgba(255,59,48,0.2)" }}></div>
+                          <div
+                            className="timeline-dot"
+                            style={{
+                              background: 'var(--red)',
+                              boxShadow: '0 0 0 2px rgba(255,59,48,0.2)',
+                            }}
+                          ></div>
                           <div className="timeline-line"></div>
                         </div>
                         <div className="timeline-body">
@@ -608,23 +1090,27 @@ export default function App() {
             </div>
           </section>
 
-
           {/* ──────────────────────────────────────────────
          PAGE: Commitments List
          ────────────────────────────────────────────── */}
-          <section className={`page ${activePage === 'commitments' ? 'active' : ''}`} id="page-commitments">
+          <section
+            className={`page ${activePage === 'commitments' ? 'active' : ''}`}
+            id="page-commitments"
+          >
             <div className="section-header">
               <div>
                 <div className="section-title">Commitments</div>
                 <div className="section-sub">All registered commitments on the registry</div>
               </div>
-              <div style={{ display: "flex", gap: "10px", alignItems: "center" }}>
+              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <div className="tabs" id="filter-tabs">
                   {[
                     { label: 'All', value: undefined as CommitmentStatus | undefined },
                     { label: 'Pending', value: 'Pending' as CommitmentStatus },
                     { label: 'Fulfilled', value: 'Fulfilled' as CommitmentStatus },
+                    { label: 'Late', value: 'Late' as CommitmentStatus },
                     { label: 'Breached', value: 'Breached' as CommitmentStatus },
+                    { label: 'Disputed', value: 'Disputed' as CommitmentStatus },
                   ].map((tab) => (
                     <button
                       key={tab.label}
@@ -635,8 +1121,14 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={() => { }}>
-                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <button className="btn btn-primary btn-sm" onClick={() => {}}>
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
                     <path d="M8 2v12M2 8h12" />
                   </svg>
                   Create
@@ -644,11 +1136,17 @@ export default function App() {
               </div>
             </div>
             <div className="commitment-list" id="commitments-list-page">
+              <LocalIndexerNotice />
               {commitmentsQuery.isLoading && (
                 <div className="inline-alert info">Loading commitments...</div>
               )}
               {commitmentsQuery.isError && (
-                <div className="inline-alert warning">Failed to load commitments from the backend.</div>
+                <div className="inline-alert warning">
+                  Failed to load commitments from the backend.
+                </div>
+              )}
+              {commitmentsQuery.data?.map((c) =>
+                renderCommitmentItem(c, wallet.address, wallet.provider),
               )}
               {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, (id) => {
                 setSelectedPactId(id);
@@ -678,6 +1176,47 @@ export default function App() {
             />
           </section>
 
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Proof of Delivery (PACT-100 / #442)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'delivery' ? 'active' : ''}`}
+            id="page-delivery"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Proof of Delivery</div>
+                <div className="section-sub">
+                  Upload private delivery evidence, track revisions, and confirm a submission
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="delivery-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="delivery-pact-id"
+                  className="form-input"
+                  value={deliveryPactId}
+                  onChange={(event) => setDeliveryPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'delivery' &&
+              (deliveryPactId ? (
+                <SellerDeliveryPanel
+                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={deliveryPactId}
+                  sellerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
+          </section>
 
           {/* ──────────────────────────────────────────────
          PAGE: Create Commitment
@@ -686,13 +1225,28 @@ export default function App() {
             <div className="section-header">
               <div>
                 <div className="section-title">Create Commitment</div>
-                <div className="section-sub">Register a new on-chain promise between two parties</div>
+                <div className="section-sub">
+                  Register a new on-chain promise between two parties
+                </div>
               </div>
             </div>
 
-            <CreateCommitmentWizard onSubmit={(payload) => console.log('commitment payload', payload)} />
+            <RemoteErrorBoundary remoteName="wizard">
+              <Suspense fallback={<RemoteFallback label="Create Commitment wizard" />}>
+                <CreateCommitmentWizard
+                  onSubmit={(payload) => console.log('commitment payload', payload)}
+                  onSuccess={(result) => {
+                    console.log('Transaction successful:', result);
+                    if (wallet.address) {
+                      handleNavigateReputation(wallet.address);
+                    } else {
+                      setActivePage('reputation');
+                    }
+                  }}
+                />
+              </Suspense>
+            </RemoteErrorBoundary>
           </section>
-
 
           {/* ──────────────────────────────────────────────
          PAGE: Attest
@@ -701,7 +1255,9 @@ export default function App() {
             <div className="section-header">
               <div>
                 <div className="section-title">Attest Commitment</div>
-                <div className="section-sub">Record the outcome of a commitment after its due date</div>
+                <div className="section-sub">
+                  Record the outcome of a commitment after its due date
+                </div>
               </div>
             </div>
 
@@ -712,39 +1268,89 @@ export default function App() {
                 </div>
                 <div className="card-body">
                   <div className="inline-alert warning">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 2L1 14h14L8 2z" /><path d="M8 6v4M8 11.5v.5" />
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M8 2L1 14h14L8 2z" />
+                      <path d="M8 6v4M8 11.5v.5" />
                     </svg>
-                    Only the issuer or counterparty may attest. You have 7 days after attestation to raise a dispute.
+                    Only the issuer or counterparty may attest. You have 7 days after attestation to
+                    raise a dispute.
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="attest-caller">Your Address (Caller)</label>
-                    <input type="text" className="form-input" id="attest-caller"
-                      placeholder="G..." autoComplete="off" spellCheck="false" />
-                    <div className="form-hint">Must be the issuer or counterparty of this commitment.</div>
+                    <label className="form-label" htmlFor="attest-caller">
+                      Your Address (Caller)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      id="attest-caller"
+                      placeholder="G..."
+                      autoComplete="off"
+                      spellCheck="false"
+                    />
+                    <div className="form-hint">
+                      Must be the issuer or counterparty of this commitment.
+                    </div>
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="attest-id">Commitment ID</label>
-                    <input type="number" className="form-input" id="attest-id"
-                      placeholder="1" min="1" />
+                    <label className="form-label" htmlFor="attest-id">
+                      Commitment ID
+                    </label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      id="attest-id"
+                      placeholder="1"
+                      min="1"
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="attest-outcome">Outcome</label>
+                    <label className="form-label" htmlFor="attest-outcome">
+                      Outcome
+                    </label>
                     <select className="form-select" id="attest-outcome">
                       <option value="">Select outcome...</option>
                       <option value="Fulfilled">Fulfilled — Delivered on time</option>
                       <option value="Late">Late — Delivered after due date</option>
                       <option value="Breached">Breached — Not delivered</option>
                     </select>
-                    <div className="form-hint">This is permanent and cannot be changed unless disputed.</div>
+                    <div className="form-hint">
+                      This is permanent and cannot be changed unless disputed.
+                    </div>
                   </div>
 
-                  <button className="btn btn-primary btn-full" id="btn-attest" onClick={() => { }}>
-                    <div className="spinner"></div>
-                    <span className="btn-text">Submit Attestation</span>
+                  <button
+                    className="btn btn-primary btn-full"
+                    id="btn-attest"
+                    onClick={() => {
+                      const idStr = (document.getElementById('attest-id') as HTMLInputElement)
+                        ?.value;
+                      const outcome = (
+                        document.getElementById('attest-outcome') as HTMLSelectElement
+                      )?.value;
+                      if (!idStr || !outcome) {
+                        alert('Please provide Commitment ID and Outcome');
+                        return;
+                      }
+                      handleGenericSubmit('Attest Commitment', () =>
+                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                      );
+                    }}
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting && <div className="spinner"></div>}
+                    <span className="btn-text">
+                      {isSubmitting ? 'Submitting...' : 'Submit Attestation'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -754,26 +1360,48 @@ export default function App() {
                 <div className="card-header">
                   <div className="card-title">Outcome Guide</div>
                 </div>
-                <div className="card-body" style={{ paddingTop: "14px" }}>
+                <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="detail-panel">
-                    <div className="detail-row" style={{ flexDirection: "column", gap: "6px" }}>
-                      <span className="badge fulfilled" style={{ alignSelf: "flex-start" }}><span className="badge-dot"></span>Fulfilled</span>
-                      <span className="detail-val" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>The commitment was completed successfully and on time. Boosts the issuer's reputation score.</span>
+                    <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
+                      <span className="badge fulfilled" style={{ alignSelf: 'flex-start' }}>
+                        <span className="badge-dot"></span>Fulfilled
+                      </span>
+                      <span
+                        className="detail-val"
+                        style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
+                      >
+                        The commitment was completed successfully and on time. Boosts the issuer's
+                        reputation score.
+                      </span>
                     </div>
-                    <div className="detail-row" style={{ flexDirection: "column", gap: "6px" }}>
-                      <span className="badge late" style={{ alignSelf: "flex-start" }}><span className="badge-dot"></span>Late</span>
-                      <span className="detail-val" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>The commitment was eventually completed, but after the agreed due date.</span>
+                    <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
+                      <span className="badge late" style={{ alignSelf: 'flex-start' }}>
+                        <span className="badge-dot"></span>Late
+                      </span>
+                      <span
+                        className="detail-val"
+                        style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
+                      >
+                        The commitment was eventually completed, but after the agreed due date.
+                      </span>
                     </div>
-                    <div className="detail-row" style={{ flexDirection: "column", gap: "6px" }}>
-                      <span className="badge breached" style={{ alignSelf: "flex-start" }}><span className="badge-dot"></span>Breached</span>
-                      <span className="detail-val" style={{ fontSize: "13px", color: "var(--text-secondary)" }}>The commitment was not fulfilled. Negatively impacts the issuer's reputation score.</span>
+                    <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
+                      <span className="badge breached" style={{ alignSelf: 'flex-start' }}>
+                        <span className="badge-dot"></span>Breached
+                      </span>
+                      <span
+                        className="detail-val"
+                        style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
+                      >
+                        The commitment was not fulfilled. Negatively impacts the issuer's reputation
+                        score.
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
             </div>
           </section>
-
 
           {/* ──────────────────────────────────────────────
          PAGE: Dispute
@@ -782,7 +1410,9 @@ export default function App() {
             <div className="section-header">
               <div>
                 <div className="section-title">Raise Dispute</div>
-                <div className="section-sub">Contest an attested outcome within the 7-day dispute window</div>
+                <div className="section-sub">
+                  Contest an attested outcome within the 7-day dispute window
+                </div>
               </div>
             </div>
 
@@ -793,31 +1423,100 @@ export default function App() {
                 </div>
                 <div className="card-body">
                   <div className="inline-alert warning">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 2L1 14h14L8 2z" /><path d="M8 6v4M8 11.5v.5" />
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M8 2L1 14h14L8 2z" />
+                      <path d="M8 6v4M8 11.5v.5" />
                     </svg>
-                    Disputes must be raised within 7 days of the attestation. Once flagged as Disputed, an arbitrator must resolve it.
+                    Disputes must be raised within 7 days of the attestation. Once flagged as
+                    Disputed, an arbitrator must resolve it.
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="dispute-caller">Your Address (Caller)</label>
-                    <input type="text" className="form-input" id="dispute-caller"
-                      placeholder="G..." autoComplete="off" spellCheck="false" />
+                    <label className="form-label" htmlFor="dispute-caller">
+                      Your Address (Caller)
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      id="dispute-caller"
+                      placeholder="G..."
+                      autoComplete="off"
+                      spellCheck="false"
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="dispute-id">Commitment ID</label>
-                    <input type="number" className="form-input" id="dispute-id"
-                      placeholder="1" min="1" />
-                    <div className="form-hint">The ID of the commitment whose attestation you wish to contest.</div>
+                    <label className="form-label" htmlFor="dispute-id">
+                      Commitment ID
+                    </label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      id="dispute-id"
+                      placeholder="1"
+                      min="1"
+                    />
+                    <div className="form-hint">
+                      The ID of the commitment whose attestation you wish to contest.
+                    </div>
                   </div>
 
-                  <button className="btn btn-destructive btn-full" id="btn-dispute" onClick={() => { }}>
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 2L1 14h14L8 2z" /><path d="M8 6v4" />
-                    </svg>
-                    <div className="spinner"></div>
-                    <span className="btn-text">Raise Dispute</span>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="dispute-reason">
+                      Dispute Reason &amp; Evidence Reference
+                    </label>
+                    <textarea
+                      className="form-textarea"
+                      id="dispute-reason"
+                      rows={3}
+                      placeholder="Describe the disagreement or reference delivery evidence digest..."
+                    />
+                  </div>
+
+                  <button
+                    className="btn btn-destructive btn-full"
+                    id="btn-dispute"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      const idStr = (document.getElementById('dispute-id') as HTMLInputElement)
+                        ?.value;
+                      const reason = (
+                        document.getElementById('dispute-reason') as HTMLTextAreaElement
+                      )?.value;
+                      if (!idStr || !reason) {
+                        alert('Please provide Commitment ID and Reason');
+                        return;
+                      }
+                      handleGenericSubmit('Raise Dispute', () =>
+                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!),
+                      );
+                    }}
+                  >
+                    {isSubmitting ? (
+                      <div className="spinner"></div>
+                    ) : (
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M8 2L1 14h14L8 2z" />
+                        <path d="M8 6v4" />
+                      </svg>
+                    )}
+                    <span className="btn-text">
+                      {isSubmitting ? 'Submitting...' : 'Raise Dispute'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -826,11 +1525,17 @@ export default function App() {
                 <div className="card-header">
                   <div className="card-title">Dispute Process</div>
                 </div>
-                <div className="card-body" style={{ paddingTop: "14px" }}>
+                <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="timeline">
                     <div className="timeline-item">
                       <div className="timeline-dot-wrap">
-                        <div className="timeline-dot" style={{ background: "var(--orange)", boxShadow: "0 0 0 2px rgba(255,159,10,0.2)" }}></div>
+                        <div
+                          className="timeline-dot"
+                          style={{
+                            background: 'var(--orange)',
+                            boxShadow: '0 0 0 2px rgba(255,159,10,0.2)',
+                          }}
+                        ></div>
                         <div className="timeline-line"></div>
                       </div>
                       <div className="timeline-body">
@@ -840,7 +1545,13 @@ export default function App() {
                     </div>
                     <div className="timeline-item">
                       <div className="timeline-dot-wrap">
-                        <div className="timeline-dot" style={{ background: "var(--purple)", boxShadow: "0 0 0 2px rgba(175,82,222,0.2)" }}></div>
+                        <div
+                          className="timeline-dot"
+                          style={{
+                            background: 'var(--purple)',
+                            boxShadow: '0 0 0 2px rgba(175,82,222,0.2)',
+                          }}
+                        ></div>
                         <div className="timeline-line"></div>
                       </div>
                       <div className="timeline-body">
@@ -850,7 +1561,13 @@ export default function App() {
                     </div>
                     <div className="timeline-item">
                       <div className="timeline-dot-wrap">
-                        <div className="timeline-dot" style={{ background: "var(--green)", boxShadow: "0 0 0 2px rgba(52,199,89,0.2)" }}></div>
+                        <div
+                          className="timeline-dot"
+                          style={{
+                            background: 'var(--green)',
+                            boxShadow: '0 0 0 2px rgba(52,199,89,0.2)',
+                          }}
+                        ></div>
                       </div>
                       <div className="timeline-body">
                         <div className="timeline-label">Resolution</div>
@@ -861,8 +1578,16 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              viewerAddress={wallet.address}
+              onRaiseDispute={async (commitmentId, reason) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect a Stellar wallet to raise a dispute.');
+                }
+                await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+              }}
+            />
           </section>
-
 
           {/* ──────────────────────────────────────────────
          PAGE: Resolve Dispute
@@ -882,26 +1607,52 @@ export default function App() {
                 </div>
                 <div className="card-body">
                   <div className="inline-alert info">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="8" cy="8" r="6" /><path d="M8 6v4M8 11.5v.5" />
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="8" cy="8" r="6" />
+                      <path d="M8 6v4M8 11.5v.5" />
                     </svg>
-                    Only the designated arbitrator address (set at contract initialization) can call this function.
+                    Only the designated arbitrator address (set at contract initialization) can call
+                    this function.
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="resolve-arbitrator">Arbitrator Address</label>
-                    <input type="text" className="form-input" id="resolve-arbitrator"
-                      placeholder="G..." autoComplete="off" spellCheck="false" />
+                    <label className="form-label" htmlFor="resolve-arbitrator">
+                      Arbitrator Address
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      id="resolve-arbitrator"
+                      placeholder="G..."
+                      autoComplete="off"
+                      spellCheck="false"
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="resolve-id">Commitment ID</label>
-                    <input type="number" className="form-input" id="resolve-id"
-                      placeholder="1" min="1" />
+                    <label className="form-label" htmlFor="resolve-id">
+                      Commitment ID
+                    </label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      id="resolve-id"
+                      placeholder="1"
+                      min="1"
+                    />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="resolve-outcome">Final Outcome</label>
+                    <label className="form-label" htmlFor="resolve-outcome">
+                      Final Outcome
+                    </label>
                     <select className="form-select" id="resolve-outcome">
                       <option value="">Select final outcome...</option>
                       <option value="Fulfilled">Fulfilled</option>
@@ -910,9 +1661,29 @@ export default function App() {
                     </select>
                   </div>
 
-                  <button className="btn btn-primary btn-full" id="btn-resolve" onClick={() => { }}>
-                    <div className="spinner"></div>
-                    <span className="btn-text">Submit Resolution</span>
+                  <button
+                    className="btn btn-primary btn-full"
+                    id="btn-resolve"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      const idStr = (document.getElementById('resolve-id') as HTMLInputElement)
+                        ?.value;
+                      const outcome = (
+                        document.getElementById('resolve-outcome') as HTMLSelectElement
+                      )?.value;
+                      if (!idStr || !outcome) {
+                        alert('Please provide Commitment ID and Outcome');
+                        return;
+                      }
+                      handleGenericSubmit('Resolve Dispute', () =>
+                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                      );
+                    }}
+                  >
+                    {isSubmitting && <div className="spinner"></div>}
+                    <span className="btn-text">
+                      {isSubmitting ? 'Submitting...' : 'Submit Resolution'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -921,7 +1692,7 @@ export default function App() {
                 <div className="card-header">
                   <div className="card-title">Arbitrator Info</div>
                 </div>
-                <div className="card-body" style={{ paddingTop: "14px" }}>
+                <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="detail-panel">
                     <div className="detail-row">
                       <span className="detail-key">Role</span>
@@ -937,36 +1708,90 @@ export default function App() {
                     </div>
                     <div className="detail-row">
                       <span className="detail-key">Finality</span>
-                      <span className="detail-val">Resolution is permanent and cannot be overridden</span>
+                      <span className="detail-val">
+                        Resolution is permanent and cannot be overridden
+                      </span>
                     </div>
                   </div>
-                  <div style={{ marginTop: "14px" }}>
-                    <button className="btn btn-secondary btn-full" onClick={() => { }}>
-                      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <div style={{ marginTop: '14px' }}>
+                    <button
+                      className="btn btn-secondary btn-full"
+                      onClick={async () => {
+                        try {
+                          const arb = await fetchArbitrator();
+                          const el = document.getElementById('resolve-arbitrator') as HTMLInputElement | null;
+                          if (el) el.value = arb;
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');
+                        }
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      >
                         <circle cx="6.5" cy="6.5" r="4.5" />
                         <path d="M14 14l-3-3" />
                       </svg>
                       Fetch Current Arbitrator
                     </button>
-                    <div id="arbitrator-result" style={{ marginTop: "10px" }}></div>
+                    <div id="arbitrator-result" style={{ marginTop: '10px' }}></div>
                   </div>
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              commitmentStatus="Disputed"
+              viewerAddress={wallet.address}
+              resolverAddress={wallet.address ?? ''}
+              onResolveDispute={async (commitmentId, outcome) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect the designated resolver wallet to execute.');
+                }
+                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+              }}
+            />
           </section>
 
+          {/* ──────────────────────────────────────────────
+         PAGE: Payment Pacts Mobile Flows (Design Reference)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'mobile-flows' ? 'active' : ''}`}
+            id="page-mobile-flows"
+          >
+            <PaymentPactFlows />
+          </section>
 
           {/* ──────────────────────────────────────────────
          PAGE: Reputation Lookup
          ────────────────────────────────────────────── */}
-          <section className={`page ${activePage === 'reputation' ? 'active' : ''}`} id="page-reputation">
-            <ReputationDashboard
-              initialAddress={reputationAddress}
-              onNavigateAddress={(addr) => handleNavigateReputation(addr)}
-              onLaunchCreate={() => setActivePage('create')}
-            />
+          <section
+            className={`page ${activePage === 'reputation' ? 'active' : ''}`}
+            id="page-reputation"
+          >
+            <RemoteErrorBoundary remoteName="dashboard">
+              <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
+                <ReputationDashboard
+                  initialAddress={reputationAddress}
+                  onNavigateAddress={(addr) => handleNavigateReputation(addr)}
+                  onLaunchCreate={() => setActivePage('create')}
+                />
+              </Suspense>
+            </RemoteErrorBoundary>
+            {/* Experimental rollup (Issue #401): mounted only on this page and
+                only when explicitly enabled, so its engine interval never runs
+                during payment-shell startup. Disabled builds get an explicit
+                notice instead of the panel. */}
+            {activePage === 'reputation' && (
+              <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                <RollupStatusPanel demoMode />
+              </ExperimentalFeatureGate>
+            )}
           </section>
-
 
           {/* ──────────────────────────────────────────────
          PAGE: Get Commitment
@@ -975,45 +1800,111 @@ export default function App() {
             <div className="section-header">
               <div>
                 <div className="section-title">Get Commitment</div>
-                <div className="section-sub">Fetch the full details of any commitment by its ID</div>
+                <div className="section-sub">
+                  Fetch the full details of any commitment by its ID
+                </div>
               </div>
             </div>
 
             <div className="two-col">
               <div>
-                <div className="card" style={{ marginBottom: "16px" }}>
+                <div className="card" style={{ marginBottom: '16px' }}>
                   <div className="card-header">
                     <div className="card-title">Commitment ID Lookup</div>
                   </div>
                   <div className="card-body">
                     <div className="form-group">
-                      <label className="form-label" htmlFor="lookup-id">Commitment ID</label>
-                      <input type="number" className="form-input" id="lookup-id" placeholder="e.g. 1" min="1" />
+                      <label className="form-label" htmlFor="lookup-id">
+                        Commitment ID
+                      </label>
+                      <input
+                        type="number"
+                        className="form-input"
+                        id="lookup-id"
+                        placeholder="e.g. 1"
+                        min="1"
+                      />
                     </div>
-                    <div style={{ display: "flex", gap: "10px" }}>
-                      <button className="btn btn-secondary" onClick={() => { }}>Check Overdue</button>
-                      <button className="btn btn-primary" style={{ flex: "1" }} id="btn-lookup" onClick={() => { }}>
-                        <div className="spinner"></div>
-                        <span className="btn-text">Fetch Commitment</span>
+                    {lookupError && (
+                      <div
+                        style={{ color: '#dc2626', fontSize: '13px', marginBottom: '10px' }}
+                        role="alert"
+                      >
+                        {lookupError}
+                      </div>
+                    )}
+                    <div style={{ display: 'flex', gap: '10px' }}>
+                      <button
+                        className="btn btn-secondary"
+                        disabled={!lookupResult}
+                        title={
+                          lookupResult
+                            ? undefined
+                            : 'Fetch a commitment first to check whether it is overdue'
+                        }
+                        onClick={() => {
+                          if (!lookupResult) return;
+                          const overdue =
+                            lookupResult.status === 'Pending' &&
+                            lookupResult.due_at * 1000 < Date.now();
+                          alert(
+                            overdue
+                              ? `Commitment #${lookupResult.id} is overdue (due ${new Date(lookupResult.due_at * 1000).toLocaleString()}).`
+                              : `Commitment #${lookupResult.id} is not overdue.`,
+                          );
+                        }}
+                      >
+                        Check Overdue
+                      </button>
+                      <button
+                        className="btn btn-primary"
+                        style={{ flex: '1' }}
+                        id="btn-lookup"
+                        disabled={lookupLoading}
+                        onClick={handleLookup}
+                      >
+                        {lookupLoading && <div className="spinner"></div>}
+                        <span className="btn-text">
+                          {lookupLoading ? 'Fetching...' : 'Fetch Commitment'}
+                        </span>
                       </button>
                     </div>
                   </div>
                 </div>
 
                 {/* Result */}
-                <div className="card" id="lookup-result-card" style={{ display: "none" }}>
-                  <div className="card-header">
-                    <div className="card-title">Commitment Details</div>
-                    <span className="badge" id="lookup-status-badge"></span>
-                  </div>
-                  <div className="card-body" style={{ paddingTop: "14px" }}>
-                    <div className="detail-panel" id="lookup-details"></div>
-                    <div style={{ display: "flex", gap: "10px", marginTop: "14px" }}>
-                      <button className="btn btn-secondary btn-sm" onClick={() => { }}>Attest This</button>
-                      <button className="btn btn-secondary btn-sm" onClick={() => { }}>Dispute This</button>
+                {lookupResult && (
+                  <div className="card" id="lookup-result-card">
+                    <div className="card-header">
+                      <div className="card-title">Commitment Details</div>
+                      <span className="badge" id="lookup-status-badge">
+                        {lookupResult.status}
+                      </span>
+                    </div>
+                    <div className="card-body" style={{ paddingTop: '14px' }}>
+                      <div className="detail-panel" id="lookup-details">
+                        <div>
+                          <strong>ID:</strong> #{lookupResult.id}
+                        </div>
+                        <div>
+                          <strong>Issuer:</strong> {lookupResult.issuer}
+                        </div>
+                        <div>
+                          <strong>Counterparty:</strong> {lookupResult.counterparty}
+                        </div>
+                        <div>
+                          <strong>Due:</strong>{' '}
+                          {new Date(lookupResult.due_at * 1000).toLocaleString()}
+                        </div>
+                        {lookupResult.outcome && (
+                          <div>
+                            <strong>Outcome:</strong> {lookupResult.outcome}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Sample IDs */}
@@ -1021,18 +1912,20 @@ export default function App() {
                 <div className="card-header">
                   <div className="card-title">Sample Commitments</div>
                 </div>
-                <div className="card-body" style={{ paddingTop: "14px" }}>
+                <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="commitment-list" id="sample-commitments"></div>
                 </div>
               </div>
             </div>
           </section>
 
-
           {/* ──────────────────────────────────────────────
          PAGE: Initialize
          ────────────────────────────────────────────── */}
-          <section className={`page ${activePage === 'initialize' ? 'active' : ''}`} id="page-initialize">
+          <section
+            className={`page ${activePage === 'initialize' ? 'active' : ''}`}
+            id="page-initialize"
+          >
             <div className="section-header">
               <div>
                 <div className="section-title">Initialize Contract</div>
@@ -1047,22 +1940,53 @@ export default function App() {
                 </div>
                 <div className="card-body">
                   <div className="inline-alert warning">
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 2L1 14h14L8 2z" /><path d="M8 6v4M8 11.5v.5" />
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M8 2L1 14h14L8 2z" />
+                      <path d="M8 6v4M8 11.5v.5" />
                     </svg>
-                    This can only be called once. Once an arbitrator is set it cannot be changed without redeploying the contract.
+                    This can only be called once. Once an arbitrator is set it cannot be changed
+                    without redeploying the contract.
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label" htmlFor="init-arbitrator">Arbitrator Address</label>
-                    <input type="text" className="form-input" id="init-arbitrator"
-                      placeholder="G..." autoComplete="off" spellCheck="false" />
-                    <div className="form-hint">This address will be the sole entity able to resolve disputed commitments. It must authorize this transaction.</div>
+                    <label className="form-label" htmlFor="init-arbitrator">
+                      Arbitrator Address
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      id="init-arbitrator"
+                      placeholder="G..."
+                      autoComplete="off"
+                      spellCheck="false"
+                    />
+                    <div className="form-hint">
+                      This address will be the sole entity able to resolve disputed commitments. It
+                      must authorize this transaction.
+                    </div>
                   </div>
 
-                  <button className="btn btn-primary btn-full" id="btn-init" onClick={() => { }}>
-                    <div className="spinner"></div>
-                    <span className="btn-text">Initialize Contract</span>
+                  <button
+                    className="btn btn-primary btn-full"
+                    id="btn-init"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      handleGenericSubmit('Initialize Contract', () =>
+                        submitInitRegistry(wallet.address!, wallet.provider!),
+                      );
+                    }}
+                  >
+                    {isSubmitting && <div className="spinner"></div>}
+                    <span className="btn-text">
+                      {isSubmitting ? 'Initializing...' : 'Initialize Contract'}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -1071,11 +1995,13 @@ export default function App() {
                 <div className="card-header">
                   <div className="card-title">Contract Status</div>
                 </div>
-                <div className="card-body" style={{ paddingTop: "14px" }}>
+                <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="detail-panel">
                     <div className="detail-row">
                       <span className="detail-key">Contract ID</span>
-                      <span className="detail-val mono" style={{ fontSize: "11px" }}>CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E</span>
+                      <span className="detail-val mono" style={{ fontSize: '11px' }}>
+                        CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E
+                      </span>
                     </div>
                     <div className="detail-row">
                       <span className="detail-key">Network</span>
@@ -1083,23 +2009,52 @@ export default function App() {
                     </div>
                     <div className="detail-row">
                       <span className="detail-key">Status</span>
-                      <span className="detail-val"><span className="badge fulfilled"><span className="badge-dot"></span>Already Initialized</span></span>
+                      <span className="detail-val">
+                        <span className="badge fulfilled">
+                          <span className="badge-dot"></span>Already Initialized
+                        </span>
+                      </span>
                     </div>
                   </div>
-                  <button className="btn btn-secondary btn-full" style={{ marginTop: "12px" }} onClick={() => { }}>
-                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                  <button
+                    className="btn btn-secondary btn-full"
+                    style={{ marginTop: '12px' }}
+                    onClick={() => {}}
+                  >
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                    >
                       <circle cx="6.5" cy="6.5" r="4.5" />
                       <path d="M14 14l-3-3" />
                     </svg>
                     Check Current Arbitrator
                   </button>
-                  <div id="init-arbitrator-result" style={{ marginTop: "10px" }}></div>
+                  <div id="init-arbitrator-result" style={{ marginTop: '10px' }}></div>
                 </div>
               </div>
             </div>
           </section>
 
-        </main></div>
-    </>
-  )
+          {/* ──────────────────────────────────────────────
+               PAGE: BFT Mesh Network
+               ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'mesh' ? 'active' : ''}`} id="page-mesh">
+            {/* Experimental mesh (Issue #401): mounted only when this page is
+                open and the feature is explicitly enabled, so its WebRTC
+                transport and service worker never start during payment-shell
+                startup. Disabled builds get an explicit notice instead. */}
+            {activePage === 'mesh' && (
+              <ExperimentalFeatureGate feature="mesh" loadingLabel="BFT Mesh Network">
+                <MeshNetworkMonitor />
+              </ExperimentalFeatureGate>
+            )}
+          </section>
+        </main>
+      </div>
+    </SentryErrorBoundary>
+  );
 }

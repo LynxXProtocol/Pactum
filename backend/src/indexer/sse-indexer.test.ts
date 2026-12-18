@@ -101,7 +101,9 @@ test('starts stream with undefined cursor when cache is empty', async () => {
   const indexer = new HorizonSSEIndexer({
     streamClient: client,
     cursorCache: cache,
-    onEvent: async (r) => { received.push(r); },
+    onEvent: async (r) => {
+      received.push(r);
+    },
   });
   indexer.start();
 
@@ -137,7 +139,9 @@ test('invokes onEvent for each incoming record', async () => {
   const indexer = new HorizonSSEIndexer({
     streamClient: client,
     cursorCache: cache,
-    onEvent: async (r) => { received.push(r); },
+    onEvent: async (r) => {
+      received.push(r);
+    },
   });
   indexer.start();
   await waitFor(() => client.openCount === 1);
@@ -184,7 +188,9 @@ test('does not advance cursor when onEvent throws', async () => {
   const indexer = new HorizonSSEIndexer({
     streamClient: client,
     cursorCache: cache,
-    onEvent: async () => { throw new Error('processing failed'); },
+    onEvent: async () => {
+      throw new Error('processing failed');
+    },
   });
   indexer.start();
   await waitFor(() => client.openCount === 1);
@@ -209,7 +215,9 @@ test('reconnects after a stream error and resumes from persisted cursor', async 
   const indexer = new HorizonSSEIndexer({
     streamClient: client,
     cursorCache: cache,
-    onEvent: async (r) => { received.push(r.paging_token); },
+    onEvent: async (r) => {
+      received.push(r.paging_token);
+    },
     initialReconnectDelayMs: 10,
   });
   indexer.start();
@@ -389,7 +397,7 @@ test(
     try {
       await pool.query(`CREATE SCHEMA "${schema}"`);
       const migration = await readFile(
-        path.join(process.cwd(), 'src/db/migrations/004_horizon_sse_cursors.sql'),
+        path.join(process.cwd(), 'src/db/migrations/008_horizon_sse_cursors.sql'),
         'utf8',
       );
       // Run migration on a dedicated client with search_path locked so the
@@ -436,7 +444,7 @@ test(
     try {
       await pool.query(`CREATE SCHEMA "${schema}"`);
       const migration = await readFile(
-        path.join(process.cwd(), 'src/db/migrations/004_horizon_sse_cursors.sql'),
+        path.join(process.cwd(), 'src/db/migrations/008_horizon_sse_cursors.sql'),
         'utf8',
       );
       // Run migration on a dedicated client with search_path locked so the
@@ -456,7 +464,9 @@ test(
       const indexer = new HorizonSSEIndexer({
         streamClient,
         cursorCache: cache,
-        onEvent: async (r) => { received.push(r.paging_token); },
+        onEvent: async (r) => {
+          received.push(r.paging_token);
+        },
         initialReconnectDelayMs: 10,
       });
       indexer.start();

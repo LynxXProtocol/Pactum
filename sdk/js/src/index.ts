@@ -15,6 +15,7 @@
  */
 
 export { PactumClient } from './client.js';
+export { PactBridgeBindings, RegistryBindings } from './payments/index.js';
 export { CommitmentStatus } from './types.js';
 export type {
   Commitment,
@@ -27,6 +28,39 @@ export type {
   ResolveDisputeParams,
   Network,
 } from './types.js';
+export type { PactPaymentLifecycleV1, PactPaymentState } from './types.js';
+export type {
+  ContractCall,
+  PactBridgeBindingMap,
+  RegistryBindingMap,
+} from './payments/index.js';
 
 /** Canonical deployed contract address on Stellar testnet. */
 export { DEFAULT_CONTRACT_ID } from './networks.js';
+
+// Zero-Trust State Proof Verifier
+export {
+  verifyPactumStateProof,
+  verifyPactumBatchedStateProof,
+  computeLeafHash,
+  computeMerkleRoot,
+  computeMerkleRootFromLeaves,
+  computeHeaderHash,
+  computeAggregationLeaf,
+  addressToBytes32,
+  bytesToHex,
+  hexToBytes,
+  normalizeHex32,
+  BATCH_PROOF_VERSION,
+} from './verifier/stateProofVerifier.js';
+
+export type {
+  PactumStateProof,
+  PactumBatchedStateProof,
+  BatchedProofEntry,
+  ScoreData,
+  MerkleProofNode,
+  HeaderProof,
+  VerificationResult,
+  BatchVerificationResult,
+} from './verifier/stateProofVerifier.js';

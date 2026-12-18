@@ -5,21 +5,57 @@ import {
   getAddress as freighterGetAddress,
   getNetwork as freighterGetNetwork,
 } from '@stellar/freighter-api';
-import albedo from '@albedo-link/intent';
 import { isStellarAddress } from './stellar';
+import { LedgerAdapter } from './wallet-adapters/ledger-adapter';
+import {
+  detectWalletEnvironment,
+  explainWalletMethod,
+  type WalletEnvironment,
+  type WalletMethod,
+  type WalletMethodExplanation,
+  type WalletProviderId,
+} from '../../../packages/wallet/src/index.ts';
 
-export type WalletProvider = 'freighter' | 'albedo';
+export {
+  WALLET_PROVIDERS,
+  WalletSigningError,
+  explainWalletMethod,
+  getSigningFallbacks,
+  getWalletCapabilities,
+  isProviderAvailableInEnvironment,
+  type WalletCapabilities,
+  type WalletEnvironment,
+  type WalletMethod,
+  type WalletMethodExplanation,
+} from '../../../packages/wallet/src/index.ts';
 
-export const PACTUM_NETWORK_PASSPHRASE = Networks.TESTNET;
+export type WalletProvider = WalletProviderId;
+
+export const PACTUM_NETWORK_PASSPHRASE =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
+  Networks.TESTNET;
 export const PACTUM_NETWORK_NAME = 'TESTNET';
 export const FREIGHTER_HOMEPAGE = 'https://www.freighter.app/';
 
+/** Browser environment plus this deployment's optional providers. */
+export function getWalletEnvironment(): WalletEnvironment {
+  const socialLoginConfigured = Boolean(
+    typeof import.meta !== 'undefined' &&
+      String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+  );
+  return detectWalletEnvironment({ socialLoginConfigured });
+}
+
+/** Capability-aware explanation for the current browser environment. */
+export function explainProviderMethod(
+  provider: WalletProvider,
+  method: WalletMethod,
+): WalletMethodExplanation {
+  return explainWalletMethod(provider, method, getWalletEnvironment());
+}
+
 export type WalletErrorCode =
-  | 'NOT_INSTALLED'
-  | 'CONNECTION_REJECTED'
-  | 'NETWORK_MISMATCH'
-  | 'INVALID_ADDRESS'
-  | 'UNKNOWN';
+  'NOT_INSTALLED' | 'CONNECTION_REJECTED' | 'NETWORK_MISMATCH' | 'INVALID_ADDRESS' | 'UNKNOWN';
 
 export class WalletConnectionError extends Error {
   readonly code: WalletErrorCode;
@@ -37,11 +73,32 @@ export interface WalletConnectionResult {
 }
 
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
+export {
+  MAX_OPERATIONS_PER_TX,
+  MAX_SCVAL_DEPTH,
+  MAX_SCVAL_ITEMS,
+  MAX_XDR_BASE64_LENGTH,
+  TransactionExplanationError,
+  assertExplanationMatchesIntent,
+  explainTransactionEnvelope,
+  type ExpectedTransactionIntent,
+  type ExplainTransactionOptions,
+  type ExplainedAssetAmount,
+  type ExplainedFeeBump,
+  type ExplainedOperation,
+  type ExplainedPaymentOperation,
+  type ExplainedSorobanCall,
+  type ExplainedUnsupportedOperation,
+  type KnownAssetInfo,
+  type SignerRole,
+  type SignerRoleEntry,
+  type TransactionExplanation,
+  type TransactionExplanationErrorCode,
+} from './wallet-adapters/transaction-explanation';
 
 export function isFreighterInstalled(): boolean {
   return Boolean(
-    typeof window !== 'undefined' &&
-      (window as unknown as Record<string, unknown>).freighter
+    typeof window !== 'undefined' && (window as unknown as Record<string, unknown>).freighter,
   );
 }
 
@@ -58,16 +115,23 @@ export async function isFreighterConnected(): Promise<boolean> {
 function assertTestnetNetwork(network: string | undefined, passphrase: string | undefined): void {
   if (!network) return;
   const normalized = network.toUpperCase();
-  const onTestnet =
-    normalized === PACTUM_NETWORK_NAME ||
+  const allowedPassphrase = PACTUM_NETWORK_PASSPHRASE;
+  const onAllowedNetwork =
+    normalized === 'TESTNET' ||
     normalized === 'TEST' ||
-    (passphrase != null && passphrase === PACTUM_NETWORK_PASSPHRASE);
+    normalized === 'STANDALONE' ||
+    normalized === 'LOCAL' ||
+    (passphrase != null &&
+      (passphrase === allowedPassphrase ||
+        passphrase === Networks.TESTNET ||
+        passphrase === Networks.STANDALONE ||
+        passphrase === 'Standalone Network ; February 2017'));
 
-  if (!onTestnet) {
+  if (!onAllowedNetwork) {
     throw new WalletConnectionError(
       'NETWORK_MISMATCH',
-      `Freighter is connected to ${network}. Pactum requires Stellar Testnet. ` +
-        'Please switch your wallet network to Testnet (Settings → Network) and try again.'
+      `Freighter is connected to ${network}. Pactum requires Stellar Testnet or Standalone sandbox. ` +
+        'Please switch your wallet network to Testnet (Settings → Network) and try again.',
     );
   }
 }
@@ -83,7 +147,7 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
   if (!isFreighterInstalled()) {
     throw new WalletConnectionError(
       'NOT_INSTALLED',
-      'Freighter browser extension was not detected. Please install Freighter from freighter.app.'
+      'Freighter browser extension was not detected. Please install Freighter from freighter.app.',
     );
   }
 
@@ -96,7 +160,7 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
     } else if (accessRes && accessRes.error) {
       throw new WalletConnectionError(
         'CONNECTION_REJECTED',
-        String(accessRes.error) || 'Connection request denied in Freighter.'
+        String(accessRes.error) || 'Connection request denied in Freighter.',
       );
     }
   } catch (err) {
@@ -113,7 +177,7 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
     if (!address) {
       throw new WalletConnectionError(
         'CONNECTION_REJECTED',
-        'Connection request was rejected or cancelled in Freighter.'
+        'Connection request was rejected or cancelled in Freighter.',
       );
     }
   }
@@ -121,14 +185,14 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
   if (!address) {
     throw new WalletConnectionError(
       'CONNECTION_REJECTED',
-      'Unable to retrieve account address from Freighter.'
+      'Unable to retrieve account address from Freighter.',
     );
   }
 
   if (!isStellarAddress(address)) {
     throw new WalletConnectionError(
       'INVALID_ADDRESS',
-      `Freighter returned an invalid Stellar address: ${address}`
+      `Freighter returned an invalid Stellar address: ${address}`,
     );
   }
 
@@ -153,17 +217,22 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
  */
 export async function connectWithAlbedo(): Promise<WalletConnectionResult> {
   try {
+    // Loaded at the point of use: the Albedo intent SDK is a browser-only UMD bundle that
+    // throws at import time when no global object exists to attach to. Importing it at module
+    // top level would break the Node test runner and SSR just by importing this module, so it
+    // is loaded lazily here (mirrors how the Ledger transports are imported).
+    const { default: albedo } = await import('@albedo-link/intent');
     const res = await albedo.publicKey({});
     if (!res || !res.pubkey) {
       throw new WalletConnectionError(
         'CONNECTION_REJECTED',
-        'Albedo connection was rejected or cancelled.'
+        'Albedo connection was rejected or cancelled.',
       );
     }
     if (!isStellarAddress(res.pubkey)) {
       throw new WalletConnectionError(
         'INVALID_ADDRESS',
-        `Albedo returned an invalid Stellar address: ${res.pubkey}`
+        `Albedo returned an invalid Stellar address: ${res.pubkey}`,
       );
     }
     return { address: res.pubkey, provider: 'albedo' };
@@ -171,13 +240,43 @@ export async function connectWithAlbedo(): Promise<WalletConnectionResult> {
     if (err instanceof WalletConnectionError) throw err;
     throw new WalletConnectionError(
       'CONNECTION_REJECTED',
-      err instanceof Error ? err.message : 'Failed to connect with Albedo wallet.'
+      err instanceof Error ? err.message : 'Failed to connect with Albedo wallet.',
     );
   }
 }
 
-export function connectWallet(provider: WalletProvider): Promise<WalletConnectionResult> {
-  return provider === 'albedo' ? connectWithAlbedo() : connectWithFreighter();
+/**
+ * Connects directly to a Ledger Nano hardware wallet over WebUSB/WebBluetooth
+ * (no browser extension involved). Prompts the browser's native device picker,
+ * then reads the Stellar public key from the Ledger Stellar app.
+ */
+export async function connectWithLedger(): Promise<WalletConnectionResult> {
+  try {
+    const address = await LedgerAdapter.connect();
+    if (!address || !isStellarAddress(address)) {
+      throw new WalletConnectionError(
+        'INVALID_ADDRESS',
+        'Ledger returned an invalid Stellar address. Ensure the Stellar app is open on the device.',
+      );
+    }
+    return { address, provider: 'ledger' };
+  } catch (err) {
+    if (err instanceof WalletConnectionError) throw err;
+    throw new WalletConnectionError(
+      'CONNECTION_REJECTED',
+      err instanceof Error ? err.message : 'Failed to connect to Ledger device.',
+    );
+  }
+}
+
+export async function connectWallet(provider: WalletProvider): Promise<WalletConnectionResult> {
+  if (provider === 'albedo') return connectWithAlbedo();
+  if (provider === 'ledger') return connectWithLedger();
+  if (provider === 'web3auth') {
+    const { connectWithWeb3Auth } = await import('./web3auth');
+    return connectWithWeb3Auth();
+  }
+  return connectWithFreighter();
 }
 
 export function truncateAddress(address: string, start = 6, end = 4): string {
