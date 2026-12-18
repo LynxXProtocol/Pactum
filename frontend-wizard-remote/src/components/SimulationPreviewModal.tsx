@@ -9,6 +9,8 @@ export interface TransactionPreviewDetails {
   tokenLabel: string;
   amountLabel: string;
   warnings: readonly string[];
+  /** When set, confirmation is blocked (e.g. unrecognized network). */
+  blockedReason?: string;
 }
 
 interface SimulationPreviewModalProps {
@@ -355,7 +357,7 @@ export default function SimulationPreviewModal({
                 type="button"
                 id="sim-modal-confirm"
                 onClick={onConfirm}
-                disabled={details !== undefined && !details.signerAddress}
+                disabled={details !== undefined && (!details.signerAddress || Boolean(details.blockedReason))}
                 style={{
                   flex: 2,
                   padding: '11px',

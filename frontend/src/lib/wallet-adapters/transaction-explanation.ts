@@ -684,10 +684,19 @@ export function explainTransactionEnvelope(
           };
         }
       } else if (
-        (functionName === 'fund' ||
-          functionName === 'fund_escrow' ||
-          functionName === 'create_commitment' ||
+        (functionName === 'create_commitment' ||
+          functionName === 'create_milestone_commitment' ||
           functionName === 'create_pact') &&
+        scArgs.length >= 2
+      ) {
+        // Args by role: (issuer, counterparty, terms_hash, due_at,
+        // resolver, ...). The resolver may be a contract address — it is
+        // not an asset contract, and vote_threshold is not an amount.
+        // Creating a commitment moves no tokens.
+        sender = tryExtractAddress(scArgs[0]);
+        recipient = tryExtractAddress(scArgs[1]);
+      } else if (
+        (functionName === 'fund' || functionName === 'fund_escrow') &&
         scArgs.length >= 2
       ) {
         // Inspect bounded args for address + integer amount hints without assuming private memo fields

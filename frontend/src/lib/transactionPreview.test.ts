@@ -18,6 +18,7 @@ import {
   buildTransactionPreview,
   formatPreviewAmount,
   requireTransactionPreviewApproval,
+  DISPUTE_STAKE_AMOUNT_RAW,
   type MoneyActionIntent,
 } from './transactionPreview';
 
@@ -162,6 +163,9 @@ describe('buildTransactionPreview (PACT-105)', () => {
         action: 'dispute',
         signerAddress: SIGNER.publicKey(),
         networkPassphrase: Networks.TESTNET,
+        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+        amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+        destination: SELLER.publicKey(),
         contractId: USDC_CONTRACT,
         functionName: 'transfer',
         preparedAtMs: NOW,
@@ -241,6 +245,86 @@ describe('buildTransactionPreview (PACT-105)', () => {
         preparedAtMs: NOW,
       },
       explanation: explain(payment),
+      nowMs: NOW,
+    });
+    expect(preview.status).toBe('ready');
+  });
+
+  it('rejects an atomic amount that only equals the displayed amount', () => {
+    // Intended 250 (2500000000 atomic); prepared transfer is 250 atomic.
+    const preview = buildTransactionPreview({
+      intent: fundIntent,
+      explanation: explain(transferXdr(SELLER.publicKey(), 250n)),
+      nowMs: NOW,
+    });
+    expect(preview.canConfirm).toBe(false);
+    expect(preview.blockers.map((b) => b.code)).toContain('INTENT_MISMATCH');
+  });
+
+  it('shows the dispute stake debit and blocks missing stake details', () => {
+    const disputeXdr = sorobanXdr('dispute', [
+      nativeToScVal(9n, { type: 'u64' }),
+      xdr.ScVal.scvString('reason'),
+    ]);
+    const preview = buildTransactionPreview({
+      intent: {
+        action: 'dispute',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+        amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+        destination: PACTUM_CONTRACT,
+        destinationLabel: 'Dispute stake escrow (registry)',
+        contractId: PACTUM_CONTRACT,
+        functionName: 'dispute',
+        preparedAtMs: NOW,
+      },
+      explanation: explain(disputeXdr),
+      nowMs: NOW,
+    });
+    expect(preview.status).toBe('ready');
+    expect(preview.amounts[0].formatted).toBe('10');
+    expect(preview.warnings.join(' ')).toContain('stake is taken from your wallet');
+
+    const missing = buildTransactionPreview({
+      intent: {
+        action: 'dispute',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        preparedAtMs: NOW,
+      },
+      nowMs: NOW,
+    });
+    expect(missing.blockers.map((b) => b.code)).toContain('MISSING_ECONOMIC_DETAILS');
+  });
+
+  it('does not classify a contract resolver as a token transfer on create', () => {
+    const resolver = StrKey.encodeContract(Buffer.alloc(32, 31));
+    const createXdr = sorobanXdr('create_commitment', [
+      Address.fromString(SIGNER.publicKey()).toScVal(),
+      Address.fromString(SELLER.publicKey()).toScVal(),
+      xdr.ScVal.scvBytes(Buffer.alloc(32, 1)),
+      nativeToScVal(1893456000n, { type: 'u64' }),
+      Address.fromString(resolver).toScVal(),
+      xdr.ScVal.scvVoid(),
+      xdr.ScVal.scvVoid(),
+      xdr.ScVal.scvVec([]),
+      xdr.ScVal.scvU32(0),
+    ]);
+    const explanation = explain(createXdr);
+    expect(explanation.operations[0].kind === 'contract_call' && explanation.operations[0].transfer).toBeFalsy();
+    expect(explanation.hasUnsupportedAssets).toBe(false);
+    const preview = buildTransactionPreview({
+      intent: {
+        action: 'create',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        destination: SELLER.publicKey(),
+        contractId: PACTUM_CONTRACT,
+        functionName: 'create_commitment',
+        preparedAtMs: NOW,
+      },
+      explanation,
       nowMs: NOW,
     });
     expect(preview.status).toBe('ready');
