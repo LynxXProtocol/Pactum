@@ -1,5 +1,14 @@
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached'
 
+/** Discriminated union of event kinds emitted by a pact. */
+export type PactEventKind =
+  | 'created'
+  | 'attested'
+  | 'disputed'
+  | 'resolved'
+  | 'payment'
+  | 'notification'
+
 export interface Reputation {
   address: string
   fulfilled: number
@@ -16,6 +25,29 @@ export interface Commitment {
   due_at: number
   status: CommitmentStatus
   outcome: CommitmentStatus | null
+}
+
+/**
+ * A single event in a pact's lifecycle timeline.
+ *
+ * - `work`         – issuer / counterparty state changes (created, attested, disputed, resolved)
+ * - `money`        – on-chain payment or fund-movement (payment)
+ * - `notification` – off-chain informational signal (notification)
+ */
+export interface PactEvent {
+  id: string
+  pact_id: number
+  kind: PactEventKind
+  /** ISO-8601 timestamp */
+  timestamp: string
+  /** Human-readable description; must not contain private terms */
+  label: string
+  /** Optional ledger sequence or transaction hash */
+  ledger_ref?: string | null
+  /** Whether this event has been finalised on-chain */
+  is_on_chain: boolean
+  /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
+  actor?: string | null
 }
 
 export interface CommitmentFilters {
@@ -51,4 +83,12 @@ export function fetchCommitments(filters: CommitmentFilters = {}, signal?: Abort
 
   const query = params.toString()
   return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`, { signal })
+}
+
+export function fetchCommitment(id: number, signal?: AbortSignal): Promise<Commitment> {
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal })
+}
+
+export function fetchPactEvents(pactId: number, signal?: AbortSignal): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal })
 }

@@ -8,14 +8,21 @@ import CreateCommitmentWizard from './components/CreateCommitmentWizard'
 import ReputationDashboard from './components/ReputationDashboard'
 import FreighterInstallModal from './components/FreighterInstallModal'
 import WalletConnectButton from './components/WalletConnectButton'
+import { PactDetailPage } from './features/pacts/PactDetailPage'
 import { useCommitments } from './hooks/useCommitments'
 import type { Commitment, CommitmentStatus } from './lib/api'
 import { useWallet } from './context/WalletContext'
 import { Menu, X, User } from 'lucide-react'
 
-function renderCommitmentItem(commitment: Commitment) {
+function renderCommitmentItem(commitment: Commitment, onViewDetail?: (id: number) => void) {
   return (
-    <div className="commitment-item" key={commitment.id}>
+    <div
+      className="commitment-item"
+      key={commitment.id}
+      style={{ cursor: onViewDetail ? 'pointer' : 'default' }}
+      onClick={() => onViewDetail?.(commitment.id)}
+      data-testid={`commitment-item-${commitment.id}`}
+    >
       <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
         {commitment.issuer.charAt(0)}
       </div>
@@ -49,6 +56,7 @@ export default function App() {
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
   const [reputationAddress, setReputationAddress] = useState('GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [selectedPactId, setSelectedPactId] = useState<number | null>(null);
 
   const commitmentsQuery = useCommitments(commitmentStatus ? { status: commitmentStatus } : {});
   const wallet = useWallet();
@@ -390,6 +398,7 @@ export default function App() {
                         activePage === 'dispute' ? 'Raise Dispute' :
                           activePage === 'resolve' ? 'Resolve Dispute' :
                             activePage === 'lookup' ? 'Get Commitment' :
+                              activePage === 'pact-detail' ? `Pact #${selectedPactId ?? ''}` :
                               activePage === 'initialize' ? 'Initialize' : 'Dashboard'}
               </span>
             </div>
@@ -641,8 +650,32 @@ export default function App() {
               {commitmentsQuery.isError && (
                 <div className="inline-alert warning">Failed to load commitments from the backend.</div>
               )}
-              {commitmentsQuery.data?.map(renderCommitmentItem)}
+              {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, (id) => {
+                setSelectedPactId(id);
+                setActivePage('pact-detail');
+                setIsMobileMenuOpen(false);
+              }))}
             </div>
+          </section>
+
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Pact Detail & Event Timeline
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'pact-detail' ? 'active' : ''}`} id="page-pact-detail">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Pact Detail</div>
+                <div className="section-sub">Authoritative ledger state and full event timeline</div>
+              </div>
+            </div>
+            <PactDetailPage
+              pactId={selectedPactId}
+              onBack={() => {
+                setActivePage('commitments');
+                setIsMobileMenuOpen(false);
+              }}
+            />
           </section>
 
 
