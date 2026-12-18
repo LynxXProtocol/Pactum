@@ -58,6 +58,10 @@ export const pactLifecycleStateSchema = z.enum([
 ]);
 
 export const pactOutcomeSchema = z.enum(['fulfilled', 'late', 'breached']);
+export const pactPaymentLifecycleV1Schema = z.object({
+  version: z.literal('pact-015.v1'),
+  state: z.enum(['draft', 'awaiting_funding', 'funding_pending', 'funded', 'released', 'refunded', 'cancelled']).nullable(),
+});
 
 export const pactDtoV1Schema = z.object({
   contract_version: z.literal(PACT_CONTRACT_VERSION),
@@ -75,6 +79,7 @@ export const pactDtoV1Schema = z.object({
   encrypted: z.boolean(),
   amount_minor: pactAmountMinorSchema.nullable(),
   asset: z.string().min(1).nullable(),
+  payment_lifecycle: pactPaymentLifecycleV1Schema.optional(),
 });
 
 export type PactDtoV1 = z.infer<typeof pactDtoV1Schema>;

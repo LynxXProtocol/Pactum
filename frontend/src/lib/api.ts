@@ -1,4 +1,5 @@
-import { formatOnChainId, type OnChainId } from '@pactum/domain';
+import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
+export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
 
@@ -37,6 +38,8 @@ export interface PactDtoV1 {
   encrypted: boolean;
   amount_minor: string | null;
   asset: string | null;
+  /** Additive PACT-015 snapshot; null state means no authoritative source is attached. */
+  payment_lifecycle?: PactPaymentLifecycleV1;
 }
 
 export interface PactListResponseV1 {
@@ -109,6 +112,8 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
     encrypted: commitment.encrypted === true,
     amount_minor: null,
     asset: null,
+    // Work lifecycle and reputation are not payment state.
+    payment_lifecycle: { version: 'pact-015.v1', state: null },
   };
 }
 
@@ -132,6 +137,8 @@ export interface Commitment {
   attested_at?: number | null;
   /** True when the terms are stored as AES-GCM ciphertext on the backend. */
   encrypted?: boolean;
+  /** Optional payment snapshot; older API responses do not include it. */
+  payment_lifecycle?: PactPaymentLifecycleV1;
 }
 
 export interface CommitmentFilters {

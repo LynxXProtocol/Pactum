@@ -58,6 +58,22 @@ export {
 } from './lifecycle.js';
 
 export {
+  PACT_PAYMENT_LIFECYCLE_VERSION,
+  PACT_PAYMENT_STATES,
+  PACT_PAYMENT_TRANSITIONS,
+  PACT_PAYMENT_TRANSITION_FIXTURES,
+  PACT_PAYMENT_TRANSITION_ERROR_FIXTURES,
+  evaluatePactPaymentTransition,
+  isPactPaymentState,
+  validatePactPaymentLifecycleV1,
+  type PactPaymentLifecycleV1,
+  type PactPaymentState,
+  type PactPaymentTransitionErrorCode,
+  type PactPaymentTransitionFixture,
+  type PactPaymentTransitionResult,
+} from './payment-lifecycle.js';
+
+export {
   PACT_ACCEPTED_FIELDS,
   PACT_MONEY_ACTIONS,
   PACT_MONEY_RULES_VERSION,

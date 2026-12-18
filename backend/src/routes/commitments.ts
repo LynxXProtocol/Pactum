@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { formatOnChainId, isDomainError, parseOnChainId, type OnChainId } from '@pactum/domain';
+import { formatOnChainId, isDomainError, parseOnChainId, PACT_PAYMENT_LIFECYCLE_VERSION, type OnChainId } from '@pactum/domain';
 import { commitmentSchema } from '../schemas/commitment';
 import { z, ZodError } from 'zod';
 import { strictLimiter } from '../middleware/rateLimiter';
@@ -36,10 +36,6 @@ type EncryptedPayloadInput = z.infer<typeof encryptedPayloadSchema>;
 const defaultAuthService = new AuthService({
   store: new PostgresAuthStore(pool),
 });
-
-export function createCommitmentsRouter(authService: AuthService = defaultAuthService): Router {
-  const router = Router();
-  const authenticate = requireAuth(authService);
 
 export const commitmentQuerySchema = z.object({
   cursor: z.string().optional(),
@@ -107,6 +103,9 @@ export function toApiCommitment(row: CommitmentOutcomeRow) {
     outcome: status === 'Pending' ? null : status,
     created_at: toUnixSeconds(row.createdAt),
     attested_at: row.completedAt ? toUnixSeconds(row.completedAt) : null,
+    // commitment_outcomes has no authoritative escrow/payment state. Never infer
+    // payment from work status or legacy reputation fields.
+    payment_lifecycle: { version: PACT_PAYMENT_LIFECYCLE_VERSION, state: null },
   };
 }
 
@@ -171,6 +170,10 @@ const validateCommitment = (req: Request, res: Response, next: NextFunction): vo
 };
 
 // POST /commitments - Create a new commitment
+export function createCommitmentsRouter(authService: AuthService = defaultAuthService): Router {
+  const router = Router();
+  const authenticate = requireAuth(authService);
+
 router.post(
   '/',
   strictLimiter,

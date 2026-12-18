@@ -36,6 +36,29 @@ function makeReader(pact: PactSnapshot): PactReader {
 }
 
 describe('DepositReconciler (#482)', () => {
+  it('funds an exact first buyer deposit directly from awaiting_funding', () => {
+    const pact = makeAwaitingPact();
+    const reconciler = new DepositReconciler({ pacts: makeReader(pact) });
+
+    const result = reconciler.reconcileDeposit({
+      depositId: 'dep-exact-first',
+      pactId: pact.pactId,
+      network: 'testnet',
+      escrowAddress: FIXTURE_ESCROW,
+      sender: FIXTURE_BUYER,
+      asset: { code: 'XLM', issuer: null },
+      amount: pact.amount,
+      observedAt: FIXTURE_NOW,
+    });
+
+    expect(result.classification).toBe('exact_funding');
+    expect(result.countsTowardFunding).toBe(true);
+    expect(result.fundingState).toBe('funded');
+    expect(result.creditedAmount).toBe(pact.amount);
+    expect(result.shortfall).toBe(0n);
+    expect(result.excessDelta).toBe(0n);
+  });
+
   it('keeps partial buyer deposits in funding_pending until exact amount is reached', () => {
     const pact = makeAwaitingPact();
     const reconciler = new DepositReconciler({ pacts: makeReader(pact) });
