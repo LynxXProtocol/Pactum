@@ -1076,21 +1076,13 @@ export function screensByRole(role: PactRole): readonly FlowScreen[] {
 export function screenDateLabel(pact: Pact, now: number): string {
   const deadline = deadlineFor(pact);
   if (deadline === null) return 'Closed';
-  const date = new Date(deadline * 1000).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  const date = formatDeadline(deadline);
   if (pact.status === 'Submitted') {
     const disputeEnds = pact.deliverBy + pact.disputeWindowSeconds;
-    const windowDate = new Date(disputeEnds * 1000).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
-    return now > disputeEnds ? `Dispute window closed ${windowDate}` : `Delivery due ${date} · dispute ends ${windowDate}`;
+    const windowDate = formatDeadline(disputeEnds);
+    return now > disputeEnds
+      ? `Dispute window closed ${windowDate}`
+      : `Delivery due ${date} · dispute ends ${windowDate}`;
   }
   return now > deadline ? `Deadline passed ${date}` : `Deadline ${date}`;
 }

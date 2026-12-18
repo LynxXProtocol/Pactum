@@ -30,6 +30,7 @@ import type {
   ScreenId,
 } from '../lib/paymentPactFlow';
 import './PaymentPactFlows.css';
+import { formatDeadline, parseLocalDateTime } from '../lib/deadlinePresentation';
 
 const DEFAULT_DELIVER_BY = new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000)
   .toISOString()
@@ -94,8 +95,8 @@ function parseInitialScenario(value: string | null): FlowScenario {
 }
 
 function fieldDateToSeconds(value: string): number {
-  const parsed = Date.parse(`${value}:00Z`);
-  return Number.isNaN(parsed) ? Number.NaN : Math.floor(parsed / 1000);
+  const parsed = parseLocalDateTime(value);
+  return parsed ? Math.floor(parsed.getTime() / 1000) : Number.NaN;
 }
 
 export default function PaymentPactFlows() {
@@ -345,7 +346,7 @@ export default function PaymentPactFlows() {
             </div>
             <div className="pact-field">
               <label className="pact-label" htmlFor="pact-deliver-by">
-                Deliver by (UTC)
+                Deliver by (your local time)
               </label>
               <input
                 id="pact-deliver-by"
@@ -355,6 +356,7 @@ export default function PaymentPactFlows() {
                 onChange={(event) => setDeliverBy(event.target.value)}
               />
             </div>
+            <p className="pact-hint">The deadline is saved as a UTC timestamp. Each participant sees it in their own local timezone, with the timezone name shown.</p>
           </div>
           <div className="pact-field">
             <label className="pact-label" htmlFor="pact-seller">
