@@ -7,10 +7,7 @@ import {
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import {
-  assertPaymentReadiness,
-  type WalletReadinessCheckInput,
-} from './walletReadiness';
+import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -21,6 +18,37 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  type MoneyAction,
+  type MoneyActionIntent,
+  type TransactionPreview,
+} from './transactionPreview';
+
+/** Maps Soroban method names to preview money actions (PACT-105). */
+const METHOD_ACTIONS: Readonly<Record<string, MoneyAction>> = {
+  create_commitment: 'create',
+  create_pact: 'create',
+  accept: 'accept',
+  fund: 'fund',
+  fund_escrow: 'fund',
+  approve: 'approve_release',
+  release: 'approve_release',
+  refund: 'refund',
+  dispute: 'dispute',
+  resolve_dispute: 'resolve_dispute',
+  attest: 'attest',
+  transfer: 'transfer',
+  init: 'init_registry',
+};
+
+export interface TransactionPreviewOptions {
+  /** Economic intent shown to the user; defaults are derived from the call. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  /** UI gate: resolves true only when the user confirms the preview. */
+  onPreview?: (preview: TransactionPreview) => Promise<boolean>;
+}
 
 const BASE_FEE = '100000';
 
@@ -39,6 +67,8 @@ export async function submitGenericSorobanTx({
   walletProvider = 'freighter',
   onStatusUpdate,
   onExplain,
+  previewIntent,
+  onPreview,
   rpcUrls,
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
@@ -58,6 +88,9 @@ export async function submitGenericSorobanTx({
   onStatusUpdate?: (msg: string) => void;
   /** Optional callback receiving the bounded, hash-bound explanation before signing. */
   onExplain?: (explanation: TransactionExplanation) => void;
+  /** PACT-105: economic intent + UI confirmation gate shown before signing. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  onPreview?: (preview: TransactionPreview) => Promise<boolean>;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -186,6 +219,26 @@ export async function submitGenericSorobanTx({
   onExplain?.(explanation);
 
   assertTxSession('pre-sign');
+  // PACT-105: every money action shows signer/network/token/amounts/
+  // destination/warnings and blocks intent mismatch or unsupported
+  // operations before the wallet is asked to approve anything.
+  const preview = buildTransactionPreview({
+    intent: {
+      ...previewIntent,
+      // Signer/network/contract/function always come from the actual call,
+      // never from caller-supplied preview data.
+      action: previewIntent?.action ?? METHOD_ACTIONS[methodName] ?? 'transfer',
+      signerAddress,
+      networkPassphrase,
+      contractId,
+      functionName: methodName,
+      preparedAtMs: Date.now(),
+    },
+    explanation,
+  });
+  onStatusUpdate?.('Review the transaction preview to continue...');
+  await requireTransactionPreviewApproval(preview, onPreview);
+
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
     address: signerAddress,
@@ -305,6 +358,7 @@ export async function submitAttest(
   signer: string,
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
+  previewOptions?: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -316,6 +370,7 @@ export async function submitAttest(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
 
@@ -325,6 +380,7 @@ export async function submitDispute(
   signer: string,
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
+  previewOptions?: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -336,6 +392,7 @@ export async function submitDispute(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
 
@@ -345,6 +402,7 @@ export async function submitResolve(
   signer: string,
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
+  previewOptions?: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -356,6 +414,7 @@ export async function submitResolve(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
 
@@ -363,6 +422,7 @@ export async function submitInitRegistry(
   signer: string,
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
+  previewOptions?: TransactionPreviewOptions,
 ) {
   return submitGenericSorobanTx({
     methodName: 'init',
@@ -370,5 +430,6 @@ export async function submitInitRegistry(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
