@@ -1,4 +1,5 @@
 <div align="center">
+<img width="753" height="280" alt="Group 104" src="https://github.com/user-attachments/assets/ee5a0b90-840c-4f65-b17b-7f2b36feaa90" />
 
 # Pactum
 
