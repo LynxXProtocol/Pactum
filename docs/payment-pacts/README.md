@@ -35,3 +35,4 @@ npm --prefix packages/settlement run build
 npm --prefix backend run docs:generate-examples
 node backend/dist/openapi/generatePaymentExamples.js --check
 ```
+

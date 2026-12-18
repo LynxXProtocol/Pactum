@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "consented_real",
+  "dataset": "payment-pacts-proceed-branch-schema-fixture",
+  "walkthroughs": [
+    {
+      "id": "w-101",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 100,
+        "asset": "TST",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Schema fixture for the proceed branch; no real participant data is present."
+    },
+    {
+      "id": "w-102",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 200,
+        "asset": "TST",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Schema fixture for the proceed branch; no real participant data is present."
+    },
+    {
+      "id": "w-103",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 300,
+        "asset": "TST",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Schema fixture for the proceed branch; no real participant data is present."
+    },
+    {
+      "id": "w-104",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 400,
+        "asset": "TST",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Schema fixture for the proceed branch; no real participant data is present."
+    },
+    {
+      "id": "w-105",
+      "roles": ["buyer", "seller"],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservation": {
+        "amount": 500,
+        "asset": "TST",
+        "status": "reserved"
+      },
+      "objectionToReservation": {
+        "raised": false,
+        "category": null,
+        "resolution": null,
+        "resolved": false
+      },
+      "task": {
+        "status": "completed"
+      },
+      "notes": "Schema fixture for the proceed branch; no real participant data is present."
+    }
+  ]
+}

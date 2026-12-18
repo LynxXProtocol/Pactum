@@ -23,11 +23,14 @@
   ],
   "scripts": {
     "build": "tsup",
-    "test": "vitest run --environment node && vitest run --environment jsdom",
+    "bindings:generate": "node scripts/generate-payment-bindings.mjs",
+    "bindings:check": "node scripts/generate-payment-bindings.mjs --check",
+    "test": "npm run bindings:check && vitest run --environment node && vitest run --environment jsdom",
     "ci": "npm run build && npm test"
   },
   "sideEffects": false,
   "dependencies": {
+    "@pactum/domain": "*",
     "@stellar/stellar-sdk": "^16.2.0"
   },
   "devDependencies": {
@@ -36,7 +39,7 @@
     "jsdom": "^26.1.0",
     "tsup": "^8.5.0",
     "typescript": "^5.9.2",
-    "vitest": "^3.2.4"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=20"
