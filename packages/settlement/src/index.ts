@@ -251,6 +251,23 @@ export {
 } from './compatibility.js';
 
 export {
+  assessThreatRecovery,
+  AUTHORITY_MATRIX,
+  AuthorityBoundaryGuard,
+  FUND_THREAT_SCENARIOS,
+  THREAT_MODEL_VERSION,
+  type AuthorityEvaluationInput,
+  type AuthorityPrincipal,
+  type AuthorityRole,
+  type AuthorityRoleSpec,
+  type CanonicalAcceptedPactBinding,
+  type FundThreatScenario,
+  type ThreatIncidentInput,
+  type ThreatRecoveryPlan,
+  type ThreatScenarioCategory,
+} from './threatModel.js';
+
+export {
   computeCancellationStateDigest,
   MutualCancellationCoordinator,
   type CancellationDeliveryReader,
