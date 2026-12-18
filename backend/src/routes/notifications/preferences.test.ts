@@ -4,7 +4,7 @@ const address='G'.padEnd(56,'A');
 class MemoryRepo implements NotificationPreferencesRepository{
  value:NotificationPreferences|null=null;hash='';
  async get(){return this.value}
- async save(a:string,i:NotificationPreferencesInput,h:string){this.hash=h;this.value={address:a,emailReminders:i.emailReminders??this.value?.emailReminders??false,timezone:i.timezone??this.value?.timezone??'UTC',unsubscribedAt:i.emailReminders===true?null:i.emailReminders===false?new Date().toISOString():this.value?.unsubscribedAt??null,updatedAt:new Date().toISOString(),mandatoryInAppSettlementNotifications:true};return this.value}
+ async save(a:string,i:NotificationPreferencesInput,h:string){this.hash=h;const saved:NotificationPreferences={address:a,emailReminders:i.emailReminders??this.value?.emailReminders??false,timezone:i.timezone??this.value?.timezone??'UTC',unsubscribedAt:i.emailReminders===true?null:i.emailReminders===false?new Date().toISOString():this.value?.unsubscribedAt??null,updatedAt:new Date().toISOString(),mandatoryInAppSettlementNotifications:true};this.value=saved;return saved}
  async unsubscribe(h:string){if(!this.value||h!==this.hash||!this.value.emailReminders)return false;this.value.emailReminders=false;this.value.unsubscribedAt=new Date().toISOString();return true}
 }
 describe('notification preferences',()=>{
