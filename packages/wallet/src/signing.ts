@@ -5,12 +5,12 @@ import {
   type WalletEnvironment,
   type WalletMethod,
   type WalletProviderId,
-} from './capabilities.ts';
+} from './capabilities';
 import {
   WalletSigningError,
   isUserRejectionMessage,
   isWalletSigningError,
-} from './errors.ts';
+} from './errors';
 
 export interface SigningRequest {
   /** Stable id for this user-visible intent. Reused on retry/resume. */
