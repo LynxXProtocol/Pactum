@@ -298,11 +298,27 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
     store: releaseStore,
   });
 
+  const refundTransfers: Array<{ destination: string; amount: bigint; txHash: string }> = [];
+
   const cancellation = new MutualCancellationCoordinator({
     pacts,
     policies,
     clock,
     delivery,
+    refundProvider: {
+      async refund(request) {
+        escrowBalance = escrowBalance - request.amount;
+        const txHash = digestPayload(
+          `local-refund-tx:${request.pactId}:${request.cancellationDigest}:${refundTransfers.length + 1}`,
+        );
+        refundTransfers.push({
+          destination: request.refundDestination,
+          amount: request.amount,
+          txHash,
+        });
+        return { status: 'refunded', txHash };
+      },
+    },
     releaseLock: {
       getReleaseState: (pactId) => {
         const state = authorizer.getReleaseState(pactId);
@@ -347,6 +363,7 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
     },
     getEscrowBalance: () => escrowBalance,
     getDepositCallCount: () => depositCallCount,
+    getRefundTransfers: () => [...refundTransfers],
     isFundingReserved: (key: string) => fundingReservations.has(`${pact.pactId}:${key}`),
     clock,
     funding,
@@ -699,6 +716,21 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
       reasonDigest,
       idempotencyKey: 'cancel-buyer-fresh',
     });
+
+    // Attempting execution with only single-party consent fails closed.
+    await expect(
+      h.cancellation.executeMutualCancellation({
+        pactId: pact.pactId,
+        caller: ADVERSARIAL_BUYER,
+        stateDigest: freshDigest,
+        refundDestination: ADVERSARIAL_BUYER,
+        reasonDigest,
+        idempotencyKey: 'cancel-exec-single-consent',
+      }),
+    ).rejects.toThrowError();
+    expect(h.getRefundTransfers()).toHaveLength(0);
+    expect(h.getEscrowBalance()).toBe(pact.amount);
+
     const sellerReady = h.cancellation.recordConsent({
       pactId: pact.pactId,
       actor: ADVERSARIAL_SELLER,
@@ -726,8 +758,16 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
     expect(executed.cancellation.buyerAmount).toBe(pact.amount);
     expect(executed.cancellation.sellerAmount).toBe(0n);
     expect(executed.cancellation.fixedFee).toBe(0n);
+    expect(executed.cancellation.txHash).toBeTruthy();
+    expect(h.getEscrowBalance()).toBe(0n);
+    expect(h.getRefundTransfers()).toHaveLength(1);
+    expect(h.getRefundTransfers()[0]).toMatchObject({
+      destination: ADVERSARIAL_BUYER,
+      amount: pact.amount,
+      txHash: executed.cancellation.txHash,
+    });
 
-    // Idempotent replay does not refund twice.
+    // Idempotent replay does not refund twice or invoke the refund adapter again.
     const replay = await h.cancellation.executeMutualCancellation({
       pactId: pact.pactId,
       caller: ADVERSARIAL_SELLER,
@@ -737,10 +777,12 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
       idempotencyKey: 'cancel-exec-1',
     });
     expect(replay.duplicate).toBe(true);
+    expect(h.getRefundTransfers()).toHaveLength(1);
+    expect(h.getEscrowBalance()).toBe(0n);
 
     h.updatePact({ fundingState: 'refunded', lifecycle: 'closed' });
     h.ledger.refunded = pact.amount;
-    h.ledger.remainingBalance = 0n;
+    h.ledger.remainingBalance = h.getEscrowBalance();
     h.assertConserved();
   });
 

@@ -271,11 +271,27 @@ function createHarness(options = {}) {
     store: releaseStore,
   });
 
+  const refundTransfers = [];
+
   const cancellation = new MutualCancellationCoordinator({
     pacts,
     policies,
     clock,
     delivery,
+    refundProvider: {
+      async refund(request) {
+        escrowBalance = escrowBalance - request.amount;
+        const txHash = digestPayload(
+          `local-refund-tx:${request.pactId}:${request.cancellationDigest}:${refundTransfers.length + 1}`,
+        );
+        refundTransfers.push({
+          destination: request.refundDestination,
+          amount: request.amount,
+          txHash,
+        });
+        return { status: 'refunded', txHash };
+      },
+    },
     releaseLock: {
       getReleaseState: (pactId) => {
         const state = authorizer.getReleaseState(pactId);
@@ -305,6 +321,7 @@ function createHarness(options = {}) {
     },
     getEscrowBalance: () => escrowBalance,
     getDepositCallCount: () => depositCallCount,
+    getRefundTransfers: () => [...refundTransfers],
     isFundingReserved: (key) => fundingReservations.has(`${pact.pactId}:${key}`),
     clock,
     funding,
@@ -616,6 +633,21 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       }),
     );
 
+    assert.throws(() =>
+      h.cancellation.recordConsent({
+        pactId: pact.pactId,
+        actor: STAGING_BUYER,
+        role: 'buyer',
+        stateDigest: freshDigest,
+        termsDigest: pact.termsDigest,
+        escrowAddress: pact.escrowAddress,
+        refundDestination: STAGING_OUTSIDER,
+        amount: pact.amount,
+        reasonDigest,
+        idempotencyKey: 'cancel-divert',
+      }),
+    );
+
     h.cancellation.recordConsent({
       pactId: pact.pactId,
       actor: STAGING_BUYER,
@@ -628,6 +660,20 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       reasonDigest,
       idempotencyKey: 'cancel-buyer-fresh',
     });
+
+    await assert.rejects(() =>
+      h.cancellation.executeMutualCancellation({
+        pactId: pact.pactId,
+        caller: STAGING_BUYER,
+        stateDigest: freshDigest,
+        refundDestination: STAGING_BUYER,
+        reasonDigest,
+        idempotencyKey: 'cancel-exec-single-consent',
+      }),
+    );
+    assert.equal(h.getRefundTransfers().length, 0);
+    assert.equal(h.getEscrowBalance(), pact.amount);
+
     const sellerReady = h.cancellation.recordConsent({
       pactId: pact.pactId,
       actor: STAGING_SELLER,
@@ -654,6 +700,12 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     assert.equal(executed.cancellation.status, 'refunded');
     assert.equal(executed.cancellation.buyerAmount, pact.amount);
     assert.equal(executed.cancellation.sellerAmount, 0n);
+    assert.ok(executed.cancellation.txHash);
+    assert.equal(h.getEscrowBalance(), 0n);
+    assert.equal(h.getRefundTransfers().length, 1);
+    assert.equal(h.getRefundTransfers()[0].destination, STAGING_BUYER);
+    assert.equal(h.getRefundTransfers()[0].amount, pact.amount);
+    assert.equal(h.getRefundTransfers()[0].txHash, executed.cancellation.txHash);
 
     const replay = await h.cancellation.executeMutualCancellation({
       pactId: pact.pactId,
@@ -664,10 +716,12 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       idempotencyKey: 'cancel-exec-1',
     });
     assert.equal(replay.duplicate, true);
+    assert.equal(h.getRefundTransfers().length, 1);
+    assert.equal(h.getEscrowBalance(), 0n);
 
     h.updatePact({ fundingState: 'refunded', lifecycle: 'closed' });
     h.ledger.refunded = pact.amount;
-    h.ledger.remainingBalance = 0n;
+    h.ledger.remainingBalance = h.getEscrowBalance();
     h.assertConserved();
   });
 
