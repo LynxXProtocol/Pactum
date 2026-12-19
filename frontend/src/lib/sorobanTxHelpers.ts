@@ -126,7 +126,24 @@ async function submitGenericSorobanTxUnlocked({
   const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await pool.sendTransaction(signedTx);
   if (sendResult.status === 'ERROR' || sendResult.errorResult) {
-    throw new Error(`RPC submission error: ${sendResult.errorResult || sendResult.status}`);
+    // Keep the SDK's structured XDR result code intact. Stringifying an XDR
+    // TransactionResult produces "[object Object]" and loses txBadSeq/txTooLate.
+    const structuredResult = sendResult.errorResult as any;
+    let resultCode = '';
+    try {
+      const result = structuredResult?.result?.();
+      resultCode = String(result?.switch?.() ?? result?.name ?? '');
+    } catch {
+      // Fall back to the SDK status below for non-XDR/provider errors.
+    }
+    const retryableSorobanCode = /txBadSeq|txTooLate|tx_bad_seq|tx_too_late/i.test(resultCode)
+      ? resultCode
+      : undefined;
+    const error = new Error(
+      `RPC submission error: ${retryableSorobanCode ?? sendResult.status}`,
+    ) as Error & { retryableSorobanCode?: string };
+    error.retryableSorobanCode = retryableSorobanCode;
+    throw error;
   }
 
   const txHash = sendResult.hash;
@@ -311,8 +328,15 @@ export async function submitGenericSorobanTx(
     // resubmit the old signed envelope. The second pass invokes onExplain and
     // the wallet signer again, so the user approves the refreshed transaction.
     const retryable = (error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      return /tx_bad_seq|bad sequence|sequence number|tx_too_late|expired simulation|simulation expired/i.test(message);
+      if (!(error instanceof Error)) return false;
+      const structuredCode = (error as Error & { retryableSorobanCode?: string }).retryableSorobanCode;
+      if (structuredCode) return /txBadSeq|txTooLate|tx_bad_seq|tx_too_late/i.test(structuredCode);
+
+      // Preparation failures are raised before the wallet prompt. Do not use
+      // message matching on submission/signing errors: a wallet rejection must
+      // never trigger another signing prompt.
+      return error instanceof SorobanSimulationError &&
+        /expired simulation|simulation expired|stale footprint/i.test(error.message);
     };
     for (let attempt = 0; ; attempt++) {
       try {
