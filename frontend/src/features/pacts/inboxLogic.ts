@@ -17,6 +17,14 @@ import {
 } from './inboxTypes';
 
 export const DEFAULT_INBOX_PAGE_SIZE = 5;
+export const MAX_INBOX_PAGE_SIZE = 50;
+
+export function normalizeInboxPageSize(pageSize?: number): number {
+  if (pageSize === undefined || !Number.isFinite(pageSize)) {
+    return DEFAULT_INBOX_PAGE_SIZE;
+  }
+  return Math.max(1, Math.min(MAX_INBOX_PAGE_SIZE, Math.floor(pageSize)));
+}
 
 export function deriveNextAction(
   item: Pick<InboxAgreementItem, 'role' | 'status'>,
@@ -49,12 +57,19 @@ export function deriveNextAction(
   }
 
   if (status === 'awaiting_acceptance') {
-    return {
-      kind: 'accept_terms',
-      label: 'Accept terms',
-      urgency: 'action_required',
-      description: 'Review canonical terms digest and record acceptance.',
-    };
+    return role === 'buyer'
+      ? {
+          kind: 'accept_terms',
+          label: 'Accept terms',
+          urgency: 'action_required',
+          description: 'Review canonical terms digest and record acceptance.',
+        }
+      : {
+          kind: 'wait_counterparty',
+          label: 'Waiting on buyer',
+          urgency: 'waiting_on_counterparty',
+          description: 'Waiting for the buyer to review and accept the canonical terms digest.',
+        };
   }
 
   if (status === 'disputed') {
@@ -291,8 +306,14 @@ export function decodeInboxCursor(cursor: string): KeysetCursorPayload | null {
 }
 
 function compareInboxItems(a: InboxAgreementItem, b: InboxAgreementItem): number {
-  const timeCmp = b.updatedAt.localeCompare(a.updatedAt);
-  if (timeCmp !== 0) return timeCmp;
+  const timeA = Date.parse(a.updatedAt);
+  const timeB = Date.parse(b.updatedAt);
+  if (!Number.isNaN(timeA) && !Number.isNaN(timeB)) {
+    if (timeB !== timeA) return timeB - timeA;
+  } else {
+    const timeCmp = b.updatedAt.localeCompare(a.updatedAt);
+    if (timeCmp !== 0) return timeCmp;
+  }
   return a.pactId.localeCompare(b.pactId);
 }
 
@@ -321,7 +342,7 @@ export function createDeterministicInboxDataSource(
         throw new InboxApiError('ABORTED', 'Inbox request was aborted.', { retryable: false });
       }
 
-      const pageSize = Math.max(1, Math.min(50, request.pageSize ?? DEFAULT_INBOX_PAGE_SIZE));
+      const pageSize = normalizeInboxPageSize(request.pageSize);
       const roleItems = items
         .filter((item) => item.role === request.role)
         .map(sanitizeInboxItem)
@@ -402,7 +423,7 @@ export function createHttpInboxDataSource(
     async fetchPage(request: InboxPageRequest): Promise<InboxPageResponse> {
       const params = new URLSearchParams();
       params.set('role', request.role);
-      params.set('limit', String(request.pageSize ?? DEFAULT_INBOX_PAGE_SIZE));
+      params.set('limit', String(normalizeInboxPageSize(request.pageSize)));
       if (request.statusFilter && request.statusFilter !== 'all') {
         params.set('status', request.statusFilter);
       }

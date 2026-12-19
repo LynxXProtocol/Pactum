@@ -154,4 +154,31 @@ describe('RoleAwareHomeInbox (PACT-099 / #440)', () => {
       );
     });
   });
+
+  it('resets pagination cursor when walletAddress changes and when shared statusFilter changes', async () => {
+    const dataSource = createDeterministicInboxDataSource(FIXTURES);
+    const { rerender } = render(
+      <RoleAwareHomeInbox walletAddress={WALLET} dataSource={dataSource} pageSize={1} />,
+    );
+
+    expect(await screen.findByTestId('inbox-row-pact-buyer-1')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByTestId('inbox-row-pact-buyer-2')).toBeDefined();
+
+    // Switch to Seller tab, change shared filter to All agreements, return to Buyer -> must reset to page 1
+    fireEvent.click(screen.getByRole('tab', { name: 'Seller Inbox' }));
+    expect(await screen.findByTestId('inbox-row-pact-seller-1')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'All agreements' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Buyer Inbox' }));
+    expect(await screen.findByTestId('inbox-row-pact-buyer-1')).toBeDefined();
+    expect(screen.getByTestId('inbox-page-indicator').textContent).toContain('Page 1 of 3');
+
+    // Advance to page 2, then switch wallet -> must reset to page 1 without sending old cursor
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByTestId('inbox-row-pact-buyer-2')).toBeDefined();
+
+    rerender(<RoleAwareHomeInbox walletAddress={BUYER} dataSource={dataSource} pageSize={1} />);
+    expect(await screen.findByTestId('inbox-row-pact-buyer-1')).toBeDefined();
+    expect(screen.getByTestId('inbox-page-indicator').textContent).toContain('Page 1 of 3');
+  });
 });

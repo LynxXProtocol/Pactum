@@ -54,6 +54,7 @@ export type {
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
 export {
   DEFAULT_INBOX_PAGE_SIZE,
+  MAX_INBOX_PAGE_SIZE,
   createDeterministicInboxDataSource,
   createHttpInboxDataSource,
   decodeInboxCursor,
@@ -63,6 +64,7 @@ export {
   formatInboxAmount,
   formatInboxStatusLabel,
   getRoleEmptyMessage,
+  normalizeInboxPageSize,
   sanitizeInboxItem,
   truncateAddress,
   type FreshnessMeta,

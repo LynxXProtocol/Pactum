@@ -7,6 +7,7 @@ import {
   formatInboxAmount,
   formatInboxStatusLabel,
   getRoleEmptyMessage,
+  normalizeInboxPageSize,
   truncateAddress,
 } from './inboxLogic';
 import {
@@ -48,6 +49,13 @@ const INITIAL_PAGINATION: RolePaginationState = {
   pageIndex: 0,
 };
 
+interface InboxPaginationStore {
+  ownerWallet: string | null | undefined;
+  ownerSource: InboxDataSource;
+  buyer: RolePaginationState;
+  seller: RolePaginationState;
+}
+
 const FRESHNESS_TONE_CLASSES: Record<'success' | 'info' | 'warning' | 'danger', string> = {
   success: 'bg-emerald-50 text-emerald-800 border-emerald-200',
   info: 'bg-sky-50 text-sky-800 border-sky-200',
@@ -66,10 +74,12 @@ export function RoleAwareHomeInbox({
 }: RoleAwareHomeInboxProps): React.ReactElement {
   const [activeRole, setActiveRole] = useState<InboxRole>(initialRole);
   const [statusFilter, setStatusFilter] = useState<InboxStatusFilter>('action_required');
-  const [paginationByRole, setPaginationByRole] = useState<Record<InboxRole, RolePaginationState>>({
+  const [paginationByRole, setPaginationByRole] = useState<InboxPaginationStore>(() => ({
+    ownerWallet: walletAddress,
+    ownerSource: dataSource,
     buyer: INITIAL_PAGINATION,
     seller: INITIAL_PAGINATION,
-  });
+  }));
 
   const [pageData, setPageData] = useState<InboxPageResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -85,17 +95,41 @@ export function RoleAwareHomeInbox({
     buyer: null,
     seller: null,
   });
+  const effectivePageSize = normalizeInboxPageSize(pageSize);
 
-  const currentPagination = paginationByRole[activeRole];
+  const isSourceCurrent =
+    paginationByRole.ownerWallet === walletAddress && paginationByRole.ownerSource === dataSource;
+  const currentPagination = isSourceCurrent ? paginationByRole[activeRole] : INITIAL_PAGINATION;
   const currentCursor = currentPagination.cursors[currentPagination.pageIndex] ?? null;
 
-  const resetRolePagination = useCallback((role: InboxRole) => {
-    snapshotIdByRoleRef.current[role] = null;
-    setPaginationByRole((prev) => ({
-      ...prev,
-      [role]: INITIAL_PAGINATION,
-    }));
-  }, []);
+  const resetRolePagination = useCallback(
+    (role: InboxRole) => {
+      snapshotIdByRoleRef.current[role] = null;
+      setPaginationByRole((prev) => ({
+        ...prev,
+        ownerWallet: walletAddress,
+        ownerSource: dataSource,
+        [role]: INITIAL_PAGINATION,
+      }));
+    },
+    [walletAddress, dataSource],
+  );
+
+  const resetAllPagination = useCallback(() => {
+    snapshotIdByRoleRef.current = { buyer: null, seller: null };
+    setPaginationByRole({
+      ownerWallet: walletAddress,
+      ownerSource: dataSource,
+      buyer: INITIAL_PAGINATION,
+      seller: INITIAL_PAGINATION,
+    });
+  }, [walletAddress, dataSource]);
+
+  useEffect(() => {
+    if (!isSourceCurrent) {
+      resetAllPagination();
+    }
+  }, [isSourceCurrent, resetAllPagination]);
 
   useEffect(() => {
     if (!walletAddress) {
@@ -119,9 +153,9 @@ export function RoleAwareHomeInbox({
         walletAddress,
         role: activeRole,
         cursor: currentCursor,
-        pageSize,
+        pageSize: effectivePageSize,
         statusFilter,
-        snapshotId: snapshotIdByRoleRef.current[activeRole],
+        snapshotId: isSourceCurrent ? snapshotIdByRoleRef.current[activeRole] : null,
         signal: controller.signal,
       })
       .then((res) => {
@@ -156,7 +190,16 @@ export function RoleAwareHomeInbox({
       active = false;
       controller.abort();
     };
-  }, [walletAddress, dataSource, activeRole, currentCursor, pageSize, statusFilter, refreshNonce]);
+  }, [
+    walletAddress,
+    dataSource,
+    activeRole,
+    currentCursor,
+    effectivePageSize,
+    isSourceCurrent,
+    statusFilter,
+    refreshNonce,
+  ]);
 
   const handleRoleSwitch = (nextRole: InboxRole) => {
     if (nextRole === activeRole) return;
@@ -166,7 +209,7 @@ export function RoleAwareHomeInbox({
   const handleFilterChange = (nextFilter: InboxStatusFilter) => {
     if (nextFilter === statusFilter) return;
     setStatusFilter(nextFilter);
-    resetRolePagination(activeRole);
+    resetAllPagination();
   };
 
   const handleRefresh = () => {
@@ -242,7 +285,9 @@ export function RoleAwareHomeInbox({
   );
   const items = pageData?.items ?? [];
   const currentPageNumber = currentPagination.pageIndex + 1;
-  const totalPages = pageData ? Math.max(1, Math.ceil(pageData.totalCount / pageSize)) : 1;
+  const totalPages = pageData
+    ? Math.max(1, Math.ceil(pageData.totalCount / effectivePageSize))
+    : 1;
 
   return (
     <section
