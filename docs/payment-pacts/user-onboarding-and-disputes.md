@@ -50,9 +50,8 @@ Reconnect the wallet to continue.
 - The buyer must deposit exactly the accepted amount and asset. A partial deposit is
   not accepted as funded.
 - Amounts are handled in exact integer units. No floating-point rounding is used.
-- Issued assets are identified by their code and issuer. Always check the full
-  issuer address before trusting an issued asset. Native XLM has no issuer; its
-  issuer field is null.
+- The enabled prototype uses native XLM only. XLM has no issuer address; its
+  issuer field is null. Issued assets are not part of the enabled prototype.
 
 ## Funds custody
 
@@ -110,12 +109,17 @@ Reconnect the wallet to continue.
 - A dispute freezes releases. It does not move funds.
 - Only the designated resolver can resolve the dispute and allocate the outcome.
 - The resolver cannot be a pact party.
-- Dispute window: a dispute must be opened within the allowed window after
-  delivery becomes overdue. Outside that window, the dispute is rejected with
-  `DISPUTE_WINDOW_CLOSED`.
-- Refund unlocks only after the delivery deadline plus the accepted grace
-  window. Before that, a refund attempt is rejected with `DEADLINE_NOT_ELAPSED`
-  (HTTP 409).
+- Dispute window for a funded pact with no delivery: a dispute opens after the
+  delivery deadline. Before that, the gate rejects it with
+  `DISPUTE_WINDOW_CLOSED`. The funded state has no upper bound.
+- Dispute window for a submitted delivery: a dispute can be opened from
+  submission until the delivery deadline plus the accepted dispute window.
+  After that, the gate rejects it with `DISPUTE_WINDOW_CLOSED`.
+- The prototype refund unlocks after the delivery deadline. An earlier refund
+  attempt returns `REFUND_NOT_ELIGIBLE`.
+- A deadline escalation is separate from a refund. It is available after the
+  delivery deadline plus the accepted grace window. An earlier escalation
+  request returns `DEADLINE_NOT_ELAPSED`.
 - Release and mutual cancellation do not require a resolver.
 
 ## Who controls release
@@ -157,8 +161,8 @@ prototype is deterministic and simulated; it is not a live financial flow.
 
 ## Validation
 
-Run these commands from the repository root to confirm the documentation and
-fixtures stay consistent:
+Run these commands from the repository root to check the walkthrough dataset
+and the supporting package tests:
 
 ```sh
 node docs/product/payment-pacts/validate.mjs
@@ -166,6 +170,12 @@ node --test docs/product/payment-pacts/validate.test.mjs
 npm --prefix packages/domain run test
 npm --prefix packages/settlement run test
 ```
+
+These commands do not read this guide, so they can pass when the guide is out
+of date. To check this guide, manually compare each statement with
+[`docs/design/payment-pacts-mobile-flows.md`](../design/payment-pacts-mobile-flows.md),
+[`docs/payment-pacts/lifecycle-and-money-rules.md`](./lifecycle-and-money-rules.md),
+and [`frontend/src/lib/paymentPactFlow.ts`](../../frontend/src/lib/paymentPactFlow.ts).
 
 ## Compatibility notes
 
