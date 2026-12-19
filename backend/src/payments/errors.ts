@@ -1,8 +1,5 @@
 import { ZodError } from 'zod';
-import {
-  isSettlementError,
-  type SettlementErrorCode,
-} from '@pactum/settlement';
+import { isSettlementError, type SettlementErrorCode } from '@pactum/settlement';
 import { redactSensitiveData } from '../logger/logger';
 
 export type ApplicationErrorCode =
@@ -42,16 +39,18 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Partial<Record<SettlementErrorCode, str
   INSUFFICIENT_FUNDS: 'The buyer has insufficient available balance to fund this pact.',
   DELIVERY_EMPTY: 'Delivery content cannot be empty.',
   DIGEST_MISMATCH: 'The provided content or evidence digest does not match the payload.',
-  IDEMPOTENCY_KEY_REUSED:
-    'This idempotency key was already used with a different request payload.',
+  IDEMPOTENCY_KEY_REUSED: 'This idempotency key was already used with a different request payload.',
   REVISION_CONFLICT:
     'The expected revision does not match the current pact revision. Reload and retry.',
-  REVISION_LIMIT_EXCEEDED: 'The maximum number of delivery revisions for this pact has been reached.',
+  REVISION_LIMIT_EXCEEDED:
+    'The maximum number of delivery revisions for this pact has been reached.',
   REVISION_NOT_FOUND: 'The requested delivery revision was not found.',
   STALE_REVISION: 'Only the latest delivery revision can be approved.',
-  APPROVAL_REQUIRED: 'Buyer approval of the latest delivery revision is required before settlement.',
+  APPROVAL_REQUIRED:
+    'Buyer approval of the latest delivery revision is required before settlement.',
   INVALID_REQUEST: 'The request is invalid.',
-  CANONICAL_DUE_TIME_MISMATCH: 'The pact due time does not match the canonical registry commitment.',
+  CANONICAL_DUE_TIME_MISMATCH:
+    'The pact due time does not match the canonical registry commitment.',
   DEADLINE_NOT_ELAPSED: 'The delivery deadline and grace window have not elapsed yet.',
   DELIVERY_ALREADY_SUBMITTED: 'A delivery revision has already been submitted for this pact.',
   UNSUPPORTED_NETWORK: 'The pact network is not supported by the accepted settlement policy.',
@@ -122,7 +121,8 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = options.code;
     this.status = options.status ?? APP_STATUS_BY_CODE[options.code] ?? 500;
-    this.safeMessage = options.safeMessage ?? APP_SAFE_MESSAGES[options.code] ?? 'Payment pact operation rejected.';
+    this.safeMessage =
+      options.safeMessage ?? APP_SAFE_MESSAGES[options.code] ?? 'Payment pact operation rejected.';
     this.details = sanitizeErrorDetails(options.details);
     if (options.cause !== undefined) {
       (this as { cause?: unknown }).cause = options.cause;
@@ -171,7 +171,7 @@ export function toAppError(err: unknown): AppError {
       safeMessage: APP_SAFE_MESSAGES.VALIDATION_ERROR,
       internalMessage: err.message,
       details: {
-        fields: err.errors.map((issue) => ({
+        fields: err.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         })),
