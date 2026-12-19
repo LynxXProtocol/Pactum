@@ -34,10 +34,11 @@ export function parseLocalDateTime(value: string): Date | null {
   return date;
 }
 
-export function formatDeadline(value: number | Date): string {
+export function formatDeadline(value: number | Date, timeZone?: string): string {
   const date = value instanceof Date ? value : new Date(value * 1000);
   if (!Number.isFinite(date.getTime())) return 'Invalid date';
 
+  const resolvedTimeZone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const formatted = new Intl.DateTimeFormat(undefined, {
     year: 'numeric',
     month: 'short',
@@ -45,7 +46,7 @@ export function formatDeadline(value: number | Date): string {
     hour: 'numeric',
     minute: '2-digit',
     timeZoneName: 'short',
+    ...(resolvedTimeZone ? { timeZone: resolvedTimeZone } : {}),
   }).format(date);
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return timeZone ? `${formatted} (${timeZone})` : formatted;
+  return resolvedTimeZone ? `${formatted} (${resolvedTimeZone})` : formatted;
 }

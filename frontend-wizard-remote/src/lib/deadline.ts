@@ -18,13 +18,14 @@ export function parseLocalDateTime(value: string): Date | null {
   return date;
 }
 
-export function formatDeadline(value: number | Date): string {
+export function formatDeadline(value: number | Date, timeZone?: string): string {
   const date = value instanceof Date ? value : new Date(value * 1000);
   if (!Number.isFinite(date.getTime())) return 'Invalid date';
+  const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const formatted = new Intl.DateTimeFormat(undefined, {
     year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
     timeZoneName: 'short',
+    ...(zone ? { timeZone: zone } : {}),
   }).format(date);
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return zone ? `${formatted} (${zone})` : formatted;
 }
