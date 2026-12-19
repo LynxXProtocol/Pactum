@@ -638,6 +638,21 @@ impl RegistryContract {
         trust_score::restore_trust_history(&env, address)
     }
 
+    /// Permissionless TTL extension / archival recovery for a commitment
+    /// (PACT-141). Returns `true` when a live entry was found and its TTL
+    /// extended, `false` for a missing/archived-without-restore id. Pair
+    /// with a `RestoreFootprint` operation in the same transaction to
+    /// unarchive an aged pact so its parties can read and act on it again.
+    pub fn extend_commitment_ttl(env: Env, id: u64) -> bool {
+        commitments::extend_commitment_ttl(&env, id)
+    }
+
+    /// Batch archival sweep: extend TTL for each live commitment in `ids`,
+    /// skip missing ones, return how many entries were bumped.
+    pub fn extend_commitments_ttl(env: Env, ids: Vec<u64>) -> u32 {
+        commitments::extend_commitments_ttl(&env, &ids)
+    }
+
     pub fn set_staking_token(env: Env, caller: Address, token: Address) {
         staking::set_staking_token(&env, caller, token);
     }

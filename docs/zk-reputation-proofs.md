@@ -437,6 +437,44 @@ verifier-facing UI should still use one to avoid blocking the main thread.
 
 ---
 
+## 7.1 Strict verification and replay policy (PACT-149)
+
+The base verifier (§4) checks the narrow threshold statement, the expected
+root, and the context binding. `zk/src/replayPolicy.ts` adds the strict
+policy layer a production verifier should run in front of it —
+`verifyTrustThresholdProofStrict`:
+
+- **Only the narrow statement.** Public signals must be exactly
+  `[aboveThreshold, root, threshold, contextId]`, each a canonical decimal
+  field element (no `0x`, signs, or leading zeros), `aboveThreshold` a
+  boolean, and `threshold` inside the provable score range. Malformed
+  signals are rejected before any pairing check, so a proof cannot smuggle
+  a wider claim through signal encoding.
+- **Audience/context binding.** An explicit `audience` is required and the
+  proof's `contextId` must match the expected context; a proof minted for
+  one audience does not verify for another.
+- **Obsolete roots rejected.** The proof's root must be in the verifier's
+  accepted-root set and unexpired. Unknown roots and roots past their
+  expiry (superseded snapshots) fail closed, even if the proof itself is
+  cryptographically valid.
+- **Replay rejected.** Accepted proofs are fingerprinted (SHA-256 over the
+  proof and public signals) in a `ReplayGuard`; presenting the same proof
+  again — to any audience — is rejected. A *rejected* presentation does not
+  burn the fingerprint, so an honest retry after fixing the context still
+  works. Entries expire after a configurable TTL and the guard is
+  size-capped (oldest evicted), bounding memory.
+
+Failure modes are all fail-closed with a reason string that contains no
+proof material or personal data. Operator recovery: none needed for
+rejections (they are the policy working); if honest proofs are rejected as
+replays after a verifier restart, the in-memory guard was reset — persist
+fingerprints alongside the accepted-root set if cross-restart replay
+protection is required.
+
+Validation: `node --test zk/test/replayPolicy.test.ts` (policy layer with
+an injected verifier; the pairing check itself is covered by the circuit
+suite).
+
 ## 8. What is not included
 
 - **HTTP endpoints in `backend/`.** The snapshot publisher and the verifier both ship

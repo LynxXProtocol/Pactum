@@ -86,3 +86,14 @@ export {
   type VerificationResult,
   type VerifyRequest,
 } from './verify.ts';
+export {
+  BN254_FIELD_MODULUS,
+  MAX_PROVABLE_THRESHOLD,
+  ReplayGuard,
+  proofFingerprint,
+  strictSignalError,
+  verifyTrustThresholdProofStrict,
+  type AcceptedRoot,
+  type ReplayGuardOptions,
+  type StrictVerifyRequest,
+} from './replayPolicy.ts';

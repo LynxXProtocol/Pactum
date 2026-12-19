@@ -338,6 +338,51 @@ pub fn require_admin(env: &Env, caller: &Address) {
 /// Legacy records inherit the contract's designated arbitrator address as their
 /// fallback `resolver_address`, and become single-milestone commitments whose
 /// milestone is already attested if the record was resolved.
+/// Permissionless TTL extension / archival recovery for a commitment
+/// (PACT-141, issue #465).
+///
+/// Commitment entries are persistent; if nobody touches a pact for longer
+/// than its TTL the entry is archived and the parties can no longer read or
+/// act on a still-valid pact until it is restored. Writes already bump the
+/// TTL, but a long-lived pending pact may see no writes at all. This is the
+/// operator/user recovery path, mirroring `restore_reputation`:
+///
+/// 1. Touch the commitment key so the host registers it in the footprint
+///    (a prerequisite for `RestoreFootprint` on an archived entry).
+/// 2. Extend its TTL to [`TTL_EXTEND_LEDGERS`] when the remaining TTL is
+///    below [`TTL_THRESHOLD_LEDGERS`].
+///
+/// Permissionless and idempotent: anyone may pay the fee, and repeating the
+/// call is harmless. Returns `true` when a live entry was found and bumped,
+/// `false` when no live entry exists (never created, or archived without a
+/// `RestoreFootprint` operation in the same transaction) — it never panics
+/// on a missing id, so archival sweeps fail soft per item. Emits a
+/// `cmtrstr` event carrying only the id and the outcome.
+pub fn extend_commitment_ttl(env: &Env, id: u64) -> bool {
+    let key = DataKey::Commitment(id);
+    let restored = env.storage().persistent().has(&key);
+    if restored {
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
+    }
+    crate::events::commitment_restored(env, id, restored);
+    restored
+}
+
+/// Batch form of [`extend_commitment_ttl`] for archival sweeps: extends
+/// every live commitment in `ids`, skips missing ones, and returns how many
+/// entries were bumped. Bounded by the caller's footprint, like any batch.
+pub fn extend_commitments_ttl(env: &Env, ids: &Vec<u64>) -> u32 {
+    let mut bumped = 0u32;
+    for id in ids.iter() {
+        if extend_commitment_ttl(env, id) {
+            bumped += 1;
+        }
+    }
+    bumped
+}
+
 pub fn get_commitment_record(env: &soroban_sdk::Env, id: u64) -> Option<Commitment> {
     let val: Val = env.storage().persistent().get(&DataKey::Commitment(id))?;
 
