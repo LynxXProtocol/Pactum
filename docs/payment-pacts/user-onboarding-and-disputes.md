@@ -50,8 +50,9 @@ Reconnect the wallet to continue.
 - The buyer must deposit exactly the accepted amount and asset. A partial deposit is
   not accepted as funded.
 - Amounts are handled in exact integer units. No floating-point rounding is used.
-- The asset is identified by its code and issuer. Always check the full issuer
-  address before trusting an asset.
+- Issued assets are identified by their code and issuer. Always check the full
+  issuer address before trusting an issued asset. Native XLM has no issuer; its
+  issuer field is null.
 
 ## Funds custody
 
@@ -112,8 +113,9 @@ Reconnect the wallet to continue.
 - Dispute window: a dispute must be opened within the allowed window after
   delivery becomes overdue. Outside that window, the dispute is rejected with
   `DISPUTE_WINDOW_CLOSED`.
-- Refund unlocks only after the delivery deadline passes. Before that, a refund
-  attempt is rejected with `REFUND_NOT_ELIGIBLE`.
+- Refund unlocks only after the delivery deadline plus the accepted grace
+  window. Before that, a refund attempt is rejected with `DEADLINE_NOT_ELAPSED`
+  (HTTP 409).
 - Release and mutual cancellation do not require a resolver.
 
 ## Who controls release
