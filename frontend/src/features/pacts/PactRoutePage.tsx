@@ -37,6 +37,10 @@ function RouteLink({
   );
 }
 
+function formatTimestamp(timestamp: number | null): string {
+  return timestamp ? new Date(timestamp).toLocaleString() : 'an unknown time';
+}
+
 function PactDetailView({
   kind,
   pactId,
@@ -48,7 +52,8 @@ function PactDetailView({
 }) {
   const wallet = useWallet();
   const shouldFetch = kind !== 'pact' || Boolean(wallet.address);
-  const { loading, error, commitment } = usePactCommitment(pactId, shouldFetch);
+  const { loading, revalidating, error, commitment, origin, cachedAt, revalidatedAt, online, revalidate } =
+    usePactCommitment(pactId, shouldFetch);
 
   const view = useMemo(
     () =>
@@ -60,9 +65,28 @@ function PactDetailView({
         error,
         commitment,
         nowMs: Date.now(),
+        online,
+        origin,
+        cachedAt,
+        revalidatedAt,
       }),
-    [kind, pactId, wallet.address, loading, error, commitment],
+    [
+      kind,
+      pactId,
+      wallet.address,
+      loading,
+      error,
+      commitment,
+      online,
+      origin,
+      cachedAt,
+      revalidatedAt,
+    ],
   );
+
+  const handleRevalidate = () => {
+    void revalidate();
+  };
 
   const heading =
     kind === 'invite'
@@ -77,6 +101,13 @@ function PactDetailView({
       : kind === 'receipt'
         ? 'A durable proof of the recorded pact outcome. It never includes private terms.'
         : 'This pact is visible only to its issuer and counterparty.';
+
+  const readOnlyTitle =
+    view.state === 'ready' && view.dataFreshness === 'offline-cache'
+      ? 'Offline — showing a read-only cached copy.'
+      : view.state === 'ready' && view.dataFreshness === 'stale-cache'
+        ? 'Cached data is stale — read-only.'
+        : 'Cached copy — read-only.';
 
   return (
     <section className="pact-page" aria-labelledby="pact-page-title">
@@ -136,6 +167,33 @@ function PactDetailView({
           </div>
         )}
 
+        {view.state === 'offline' && (
+          <div className="pact-state" role="status" aria-live="polite">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <div>
+              <strong>You are offline and no cached copy is available.</strong>
+              <p>
+                Connect to the network to revalidate live data. Cached data never authorizes
+                signing or reporting settlement.
+              </p>
+              {error && (
+                <p className="pact-state-detail" role="alert">
+                  {error}
+                </p>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleRevalidate}
+                disabled={revalidating}
+                aria-busy={revalidating}
+              >
+                {revalidating ? 'Checking live data…' : 'Revalidate live data'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {view.state === 'error' && (
           <div className="pact-state pact-state-error" role="alert">
             <AlertTriangle size={18} aria-hidden="true" />
@@ -145,9 +203,11 @@ function PactDetailView({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => window.location.reload()}
+                onClick={handleRevalidate}
+                disabled={revalidating}
+                aria-busy={revalidating}
               >
-                Try again
+                {revalidating ? 'Checking live data…' : 'Revalidate live data'}
               </button>
             </div>
           </div>
@@ -155,6 +215,56 @@ function PactDetailView({
 
         {view.state === 'ready' && (
           <div className="pact-details">
+            {view.readOnly ? (
+              <div className="pact-state pact-state-warning" role="status" aria-live="polite">
+                <AlertTriangle size={18} aria-hidden="true" />
+                <div>
+                  <strong>{readOnlyTitle}</strong>
+                  <p>
+                    This copy was saved {formatTimestamp(view.cachedAt)}. Cached information cannot
+                    authorize signing or reporting settlement. Revalidate live data before you
+                    continue.
+                  </p>
+                  {!online && (
+                    <p className="pact-state-detail">
+                      You are offline. Connect to the network to revalidate.
+                    </p>
+                  )}
+                  {view.notice && (
+                    <p className="pact-state-detail" role="alert">
+                      Last live check failed: {view.notice}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={handleRevalidate}
+                    disabled={revalidating}
+                    aria-busy={revalidating}
+                  >
+                    {revalidating ? 'Checking live data…' : 'Revalidate live data'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="pact-live-status" role="status" aria-live="polite">
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span>
+                  Live data checked {formatTimestamp(view.revalidatedAt)}.
+                  {view.notice ? ` Last live check failed: ${view.notice}` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleRevalidate}
+                  disabled={revalidating}
+                  aria-busy={revalidating}
+                >
+                  {revalidating ? 'Checking…' : 'Revalidate'}
+                </button>
+              </div>
+            )}
+
             <div className="pact-badges">
               <span className={`badge ${view.summary.status.toLowerCase()}`}>
                 <span className="badge-dot"></span>
@@ -166,6 +276,7 @@ function PactDetailView({
               {view.summary.stale && (
                 <span className="pact-chip pact-chip-warning">Overdue — awaiting attestation</span>
               )}
+              {view.readOnly && <span className="pact-chip pact-chip-warning">Read-only cache</span>}
             </div>
 
             <dl className="pact-facts">
@@ -219,6 +330,24 @@ function PactDetailView({
               </span>
             </div>
 
+            <div className="pact-live-actions" role="group" aria-label="Actions that need live data">
+              <strong>Actions that need live data</strong>
+              <ul>
+                <li>
+                  Sign transaction:{' '}
+                  {view.liveActions.sign.allowed
+                    ? 'available with the current live data.'
+                    : view.liveActions.sign.message}
+                </li>
+                <li>
+                  Report settlement:{' '}
+                  {view.liveActions['report-settlement'].allowed
+                    ? 'available with the current live data.'
+                    : view.liveActions['report-settlement'].message}
+                </li>
+              </ul>
+            </div>
+
             {kind === 'invite' && !wallet.address && (
               <div className="pact-state" role="status">
                 <Lock size={18} aria-hidden="true" />
@@ -238,6 +367,11 @@ function PactDetailView({
               {kind === 'pact' && (
                 <RouteLink route={{ kind: 'receipt', pactId }} onNavigate={onNavigate}>
                   View receipt
+                </RouteLink>
+              )}
+              {kind !== 'receipt' && (
+                <RouteLink route={{ kind: 'dashboard-page', page: 'attest' }} onNavigate={onNavigate}>
+                  Attest or report outcome
                 </RouteLink>
               )}
               <RouteLink route={{ kind: 'support', caseId: null }} onNavigate={onNavigate}>
