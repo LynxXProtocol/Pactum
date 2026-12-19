@@ -6,7 +6,13 @@ import exportRouter from './routes/export';
 import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
-import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  createIndexerPactInboxAsOfProvider,
+  createPactsRouter,
+  PostgresPactStore,
+} from './routes/pacts';
+import { PostgresIndexerStore } from './indexer/store';
 import { createNotificationPreferencesRouter } from './routes/notifications';
 import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';

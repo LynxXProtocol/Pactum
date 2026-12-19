@@ -58,7 +58,7 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
     ]) {
       assert.equal(files.has(preservedName), true, `Missing preserved migration ${preservedName}`);
     }
-    assert.equal(files.has('014_pact_inbox_indexes.sql'), true);
+    assert.equal(files.has('015_pact_inbox_indexes.sql'), true);
   });
 
   it('should reject new files that reuse a grandfathered migration prefix', () => {
