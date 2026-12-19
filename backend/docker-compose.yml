@@ -1,0 +1,32 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      # Root context: backend/Dockerfile installs from the root workspace
+      # lockfile (docs/reproducible-installs.md).
+      context: ..
+      dockerfile: backend/Dockerfile
+    ports:
+      - '3000:3000' # Public API port
+      - '9090:9090' # Internal metrics port (for Prometheus scraping)
+    environment:
+      - PORT=3000
+      - METRICS_PORT=9090
+    networks:
+      - internal
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    ports:
+      - '9091:9090'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+    networks:
+      - internal
+    depends_on:
+      - backend
+
+networks:
+  internal:
+    driver: bridge

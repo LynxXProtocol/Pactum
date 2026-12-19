@@ -1,0 +1,202 @@
+# PACT-133: reproducible full-stack staging deployment for Payment Pacts.
+#
+# Runs the real product dependencies in isolation: API, UI, indexer worker,
+# TimescaleDB, Redis, and S3-compatible object storage (evidence blobs),
+# against a pinned Stellar testnet configuration.
+#
+# Safety invariants (enforced by validate-staging.mjs before bring-up):
+# - Staging is testnet-only. The network passphrase and RPC endpoint are
+#   pinned to testnet values; a mainnet passphrase fails validation.
+# - Credentials and data stores are staging-specific: every secret comes
+#   from .env.staging (never committed), volumes/networks carry the
+#   `pactum-staging` prefix, and no production default is reused.
+# - Images are pinned to exact tags; `:latest` is rejected by validation.
+#
+# Bring-up (from the repository root):
+#   cp deploy/payment-pacts/staging/.env.staging.example .env.staging
+#   # fill in staging-only secrets, then:
+#   node deploy/payment-pacts/staging/validate-staging.mjs --env .env.staging
+#   docker compose --env-file .env.staging \
+#     -f deploy/payment-pacts/staging/docker-compose.staging.yml up -d --build
+#
+# See README.md in this folder for the full runbook and rollback steps.
+
+name: pactum-staging
+
+services:
+  postgres:
+    image: timescale/timescaledb:2.32.3-pg16
+    command:
+      [
+        'postgres',
+        '-c',
+        'max_worker_processes=15',
+        '-c',
+        'max_parallel_workers=8',
+        '-c',
+        'timescaledb.max_background_workers=10',
+      ]
+    environment:
+      POSTGRES_USER: ${STAGING_DB_USER:?set STAGING_DB_USER in .env.staging}
+      POSTGRES_PASSWORD: ${STAGING_DB_PASSWORD:?set STAGING_DB_PASSWORD in .env.staging}
+      POSTGRES_DB: ${STAGING_DB_NAME:?set STAGING_DB_NAME in .env.staging}
+    volumes:
+      - pactum-staging-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${STAGING_DB_USER} -d ${STAGING_DB_NAME}
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+  redis:
+    image: redis:7.4.12-alpine
+    command: redis-server --appendonly yes --protected-mode no --bind 0.0.0.0
+    volumes:
+      - pactum-staging-redis-data:/data
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+  # S3-compatible object storage for encrypted evidence blobs (PACT-075).
+  # Staging-only credentials; the bucket is created by minio-init below.
+  object-storage:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STAGING_OBJECT_STORAGE_USER:?set STAGING_OBJECT_STORAGE_USER in .env.staging}
+      MINIO_ROOT_PASSWORD: ${STAGING_OBJECT_STORAGE_PASSWORD:?set STAGING_OBJECT_STORAGE_PASSWORD in .env.staging}
+    volumes:
+      - pactum-staging-object-data:/data
+    healthcheck:
+      test: [CMD, curl, -f, http://127.0.0.1:9000/minio/health/live]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+  object-storage-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on:
+      object-storage:
+        condition: service_healthy
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        mc alias set staging http://object-storage:9000
+        "$${STAGING_OBJECT_STORAGE_USER}" "$${STAGING_OBJECT_STORAGE_PASSWORD}" &&
+        mc mb --ignore-existing staging/$${STAGING_EVIDENCE_BUCKET}
+    environment:
+      STAGING_OBJECT_STORAGE_USER: ${STAGING_OBJECT_STORAGE_USER}
+      STAGING_OBJECT_STORAGE_PASSWORD: ${STAGING_OBJECT_STORAGE_PASSWORD}
+      STAGING_EVIDENCE_BUCKET: ${STAGING_EVIDENCE_BUCKET:?set STAGING_EVIDENCE_BUCKET in .env.staging}
+    restart: 'no'
+    networks: [pactum-staging-net]
+
+  # One-shot schema migration; the API and worker wait for it to succeed so
+  # a clean environment needs no manual DB edits.
+  migrate:
+    build:
+      context: ../../..
+      dockerfile: backend/Dockerfile
+    command: [node, dist/db/migrate.js]
+    environment: &backend-env
+      NODE_ENV: staging
+      TIMESCALEDB_HOST: postgres
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: ${STAGING_DB_NAME}
+      TIMESCALEDB_USER: ${STAGING_DB_USER}
+      TIMESCALEDB_PASSWORD: ${STAGING_DB_PASSWORD}
+      # Pinned network config: staging is testnet-only (validated).
+      PACTUM_NETWORK: testnet
+      SOROBAN_RPC_URL: https://soroban-testnet.stellar.org:443
+      SOROBAN_NETWORK_PASSPHRASE: 'Test SDF Network ; September 2015'
+      SOROBAN_CONTRACT_ID: ${STAGING_SOROBAN_CONTRACT_ID:?set STAGING_SOROBAN_CONTRACT_ID in .env.staging}
+      REDIS_URL: redis://redis:6379
+      EVIDENCE_OBJECT_STORAGE_ENDPOINT: http://object-storage:9000
+      EVIDENCE_OBJECT_STORAGE_BUCKET: ${STAGING_EVIDENCE_BUCKET}
+      EVIDENCE_OBJECT_STORAGE_USER: ${STAGING_OBJECT_STORAGE_USER}
+      EVIDENCE_OBJECT_STORAGE_PASSWORD: ${STAGING_OBJECT_STORAGE_PASSWORD}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    networks: [pactum-staging-net]
+
+  backend:
+    build:
+      context: ../../..
+      dockerfile: backend/Dockerfile
+    environment:
+      <<: *backend-env
+      PORT: 3000
+    ports:
+      - '${STAGING_BACKEND_PORT:-3300}:3000'
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/ready').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      object-storage-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+  indexer:
+    build:
+      context: ../../..
+      dockerfile: backend/Dockerfile
+    command: [node, dist/workers/indexer.js]
+    environment:
+      <<: *backend-env
+      INDEXER_FINALITY_DEPTH: ${STAGING_INDEXER_FINALITY_DEPTH:-2}
+      INDEXER_POLL_INTERVAL_MS: ${STAGING_INDEXER_POLL_INTERVAL_MS:-1000}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+  frontend:
+    build:
+      context: ../../..
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: ${STAGING_VITE_API_URL-}
+    ports:
+      - '${STAGING_FRONTEND_PORT:-3380}:80'
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    networks: [pactum-staging-net]
+
+volumes:
+  pactum-staging-postgres-data:
+  pactum-staging-redis-data:
+  pactum-staging-object-data:
+
+networks:
+  pactum-staging-net:
+    driver: bridge

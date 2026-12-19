@@ -1,0 +1,146 @@
+{
+  "schemaVersion": 1,
+  "provenance": "source-interface-fixture",
+  "note": "Temporary ABI snapshot derived from contracts/registry/src/lib.rs, contracts/registry/src/commitments.rs, and contracts/pact_bridge/src/lib.rs. Replace/verify against compiled contractspecv0 Wasm specs when those artifacts are available.",
+  "enums": {
+    "CommitmentStatus": {
+      "source": "contracts/registry/src/commitments.rs",
+      "variants": ["Pending", "Fulfilled", "Late", "Breached", "Disputed"]
+    }
+  },
+  "contracts": {
+    "Registry": {
+      "source": "contracts/registry/src/lib.rs",
+      "contractVersion": "pact-009.v1",
+      "methods": [
+        {
+          "name": "create_commitment",
+          "args": [
+            { "name": "issuer", "type": "address" },
+            { "name": "counterparty", "type": "address" },
+            { "name": "terms_hash", "type": "bytes32" },
+            { "name": "due_at", "type": "u64" },
+            { "name": "resolver_address", "type": "address" },
+            { "name": "oracle", "type": "optionAddress" },
+            { "name": "schema_id", "type": "optionU32" },
+            { "name": "attestors", "type": "addressVec" },
+            { "name": "vote_threshold", "type": "u32" }
+          ]
+        },
+        {
+          "name": "attest",
+          "args": [
+            { "name": "caller", "type": "address" },
+            { "name": "id", "type": "u64" },
+            { "name": "outcome", "type": "commitmentStatus" }
+          ]
+        },
+        {
+          "name": "dispute",
+          "args": [
+            { "name": "caller", "type": "address" },
+            { "name": "id", "type": "u64" }
+          ]
+        },
+        {
+          "name": "resolve_dispute",
+          "args": [
+            { "name": "caller", "type": "address" },
+            { "name": "id", "type": "u64" },
+            { "name": "final_outcome", "type": "commitmentStatus" }
+          ]
+        },
+        { "name": "get_commitment", "args": [{ "name": "id", "type": "u64" }] },
+        { "name": "is_overdue", "args": [{ "name": "id", "type": "u64" }] },
+        { "name": "get_reputation", "args": [{ "name": "address", "type": "address" }] },
+        { "name": "get_arbitrator", "args": [] },
+        { "name": "get_arbitrators", "args": [] }
+      ]
+    },
+    "PactBridge": {
+      "source": "contracts/pact_bridge/src/lib.rs",
+      "methods": [
+        {
+          "name": "initialize",
+          "args": [
+            { "name": "admin", "type": "address" },
+            { "name": "registry", "type": "address" }
+          ]
+        },
+        {
+          "name": "register_provider",
+          "args": [
+            { "name": "provider", "type": "address" },
+            { "name": "version", "type": "u32" },
+            { "name": "code_hash", "type": "bytes32" },
+            { "name": "immutable", "type": "bool" }
+          ]
+        },
+        {
+          "name": "revoke_provider",
+          "args": [
+            { "name": "provider", "type": "address" },
+            { "name": "version", "type": "u32" }
+          ]
+        },
+        {
+          "name": "bind_escrow",
+          "args": [
+            { "name": "pact_id", "type": "u64" },
+            { "name": "network", "type": "symbol" },
+            { "name": "escrow_address", "type": "address" },
+            { "name": "buyer", "type": "address" },
+            { "name": "seller", "type": "address" },
+            { "name": "asset", "type": "address" },
+            { "name": "amount", "type": "i128" },
+            { "name": "terms_digest", "type": "bytes32" },
+            { "name": "provider", "type": "address" },
+            { "name": "provider_version", "type": "u32" },
+            { "name": "provider_code_hash", "type": "bytes32" }
+          ]
+        },
+        {
+          "name": "mark_funded",
+          "args": [
+            { "name": "pact_id", "type": "u64" },
+            { "name": "escrow_address", "type": "address" }
+          ]
+        },
+        {
+          "name": "finalize_binding",
+          "args": [
+            { "name": "pact_id", "type": "u64" },
+            { "name": "escrow_address", "type": "address" }
+          ]
+        },
+        { "name": "cancel_binding", "args": [{ "name": "pact_id", "type": "u64" }] },
+        {
+          "name": "verify_binding",
+          "args": [
+            { "name": "pact_id", "type": "u64" },
+            { "name": "network", "type": "symbol" },
+            { "name": "escrow_address", "type": "address" },
+            { "name": "buyer", "type": "address" },
+            { "name": "seller", "type": "address" },
+            { "name": "asset", "type": "address" },
+            { "name": "amount", "type": "i128" },
+            { "name": "terms_digest", "type": "bytes32" },
+            { "name": "provider_version", "type": "u32" }
+          ]
+        },
+        { "name": "get_binding", "args": [{ "name": "pact_id", "type": "u64" }] },
+        {
+          "name": "get_pact_by_escrow",
+          "args": [{ "name": "escrow_address", "type": "address" }]
+        },
+        {
+          "name": "get_provider",
+          "args": [
+            { "name": "provider", "type": "address" },
+            { "name": "version", "type": "u32" }
+          ]
+        }
+      ]
+    }
+  }
+}

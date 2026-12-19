@@ -1,178 +1,186 @@
+<div align="center">
+<img width="753" height="280" alt="Group 104" src="https://github.com/user-attachments/assets/ee5a0b90-840c-4f65-b17b-7f2b36feaa90" />
+
 # Pactum
 
-**An on-chain registry for recurring commitments — and a public, verifiable record of who keeps their word.**
+### Make a promise. Make a pact. Move forward with confidence.
 
-Pactum lets any two parties register a real-world commitment on Stellar — a refund promise, an uptime guarantee, a milestone check-in, a recurring report — and tracks whether it was fulfilled on time, late, or broken. Every commitment becomes part of a public, queryable compliance history for the addresses involved.
+**A Stellar-powered platform for agreements, payments, and the commitments behind them.**
 
-[![Soroban](https://img.shields.io/badge/Soroban-Smart%20Contracts-7D00FF)](https://soroban.stellar.org)
-[![Network](https://img.shields.io/badge/Network-Stellar%20Testnet-08B5E5)](https://stellar.org)
-[![License](https://img.shields.io/badge/License-MIT-green)](./LICENSE)
-[![CI](https://github.com/amankoli09/Pactum/actions/workflows/ci.yml/badge.svg)](https://github.com/amankoli09/Pactum/actions/workflows/ci.yml)
+[![Stellar](https://img.shields.io/badge/Built%20on-Stellar-7D00FF?style=for-the-badge&logo=stellar&logoColor=white)](https://stellar.org/)
+[![Soroban](https://img.shields.io/badge/Smart%20contracts-Soroban-151515?style=for-the-badge)](https://developers.stellar.org/docs/build/smart-contracts/overview)
+[![Network](https://img.shields.io/badge/Network-Testnet-00A5A8?style=for-the-badge)](https://stellar.expert/explorer/testnet)
+[![License: MIT](https://img.shields.io/badge/License-MIT-40A46F?style=for-the-badge)](./LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/LynxXProtocol/Pactum/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/LynxXProtocol/Pactum/actions/workflows/ci.yml)
 
----
+[Explore the idea](#the-idea) · [Try the demo](#try-the-demo) · [Get started](#getting-started) · [Contribute](#contributing)
 
-## The problem
-
-Escrow contracts handle *one-time* deals — money goes in, money comes out once conditions are met. But a lot of real commitments aren't one-time payments at all:
-
-- A landlord promising to return a deposit within 30 days of move-out
-- An API provider guaranteeing 99.9% uptime this quarter
-- A freelancer committing to weekly milestone updates
-- A DAO grantee promising monthly progress reports
-
-There's currently no simple, general-purpose way to record these kinds of ongoing promises on-chain, or to see — trustlessly — whether someone has a track record of actually keeping them.
-
-## What Pactum does
-
-Pactum is a lightweight registry, not a payment or custody system. It doesn't hold funds. It records **who promised what to whom, by when — and whether they delivered.**
-
-```
- create_commitment(issuer, counterparty, terms, due_at)
-              │
-              ▼
-     ┌──────────────────┐
-     │  Registry          │   on-chain source of truth
-     │  Contract          │   (Soroban, Rust)
-     └────────┬──────────┘
-              │ events
-              ▼
-     ┌──────────────────┐
-     │  Indexer            │   watches events, aggregates
-     │  (backend)           │   per-address compliance history
-     └────────┬──────────┘
-              │
-              ▼
-     ┌──────────────────┐
-     │  REST API            │   GET /reputation/GABC...
-     │  + JS SDK             │   → { fulfilled: 14, late: 2, breached: 1 }
-     └──────────────────┘
-```
-
-1. **Create** — either party (or both) registers a commitment: what's promised, to whom, and the due date.
-2. **Attest** — when the due date arrives, the commitment is marked fulfilled, either by mutual confirmation, a designated oracle, or the counterparty's sign-off.
-3. **Dispute** — if the parties disagree on whether it was met, the commitment is flagged as disputed rather than silently resolved either way.
-4. **Aggregate** — the backend indexes every commitment's outcome into a per-address compliance history — a real record built from timestamped, on-chain events instead of subjective star ratings.
+</div>
 
 ---
 
-## Project structure
+## The idea
 
-```
-pactum/
-├── contracts/registry/     # Soroban smart contract (Rust)
-├── backend/                # REST API + on-chain event indexer (TypeScript)
-├── sdk/js/                 # Lightweight JS/TS SDK for dApp integration
-├── evm/                    # Pactum EVM Oracle: cross-chain trust score bridge PoC (Solidity)
-├── docs/                   # Architecture, contract & API reference, integration guide
-└── examples/                # Minimal integration demo
+Everyday agreements are easier to keep when everyone understands the promise, the next step, and what happens if plans change. Pactum is evolving from a commitment registry into **Payment Pacts**: a simple way for people to agree on terms, follow progress, and handle payments with more clarity.
+
+Think of a freelancer and a client agreeing on a deliverable. They can see the agreed terms and status, review the work, and understand how payment or a dispute should be handled. Pactum's existing commitment registry provides a record of agreements and their outcomes; Stellar and Soroban provide the foundation for wallet-connected, programmable workflows.
+
+> **Project status:** Pactum is under active development. The demo is simulated and non-financial. Payment, escrow-provider, account-recovery, and other components are at different stages of integration; do not assume every flow is production-ready or that funds are protected by an unimplemented feature.
+
+## What we're building
+
+| Capability                   | What it means for people                                                         | Current direction                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Payment pacts**            | Put the parties, terms, and next steps in one place.                             | Buyer and seller journeys are being developed alongside shared payment-domain and settlement modules.                                      |
+| **Wallet-connected actions** | Connect a compatible Stellar wallet and review what you're authorizing.          | Wallet capability adapters and account-authority components are in the repository; support varies by wallet and flow.                      |
+| **Payments and escrow**      | Make an agreed payment flow easier to understand, including funding and release. | Settlement, funding, and escrow-binding components are being integrated. A provider decision and end-to-end verification remain important. |
+| **Delivery and disputes**    | Review work, raise a concern, and understand possible outcomes.                  | Delivery, dispute, and refund components and interfaces are under development.                                                             |
+| **Commitment history**       | See recorded commitments and their outcomes.                                     | The Soroban registry and indexer form the existing commitment-history foundation.                                                          |
+| **Privacy research**         | Explore ways to verify a claim without exposing every detail.                    | The repository contains a zero-knowledge reputation proof project; it is not a claim that every pact is private.                           |
+
+Features and interfaces can change as the product develops. See the [open issues](https://github.com/LynxXProtocol/Pactum/issues) and [Payment Pacts documentation](./docs/payment-pacts/README.md) for current work.
+
+## How a payment pact is intended to work
+
+```text
+  Agree on terms       Follow the work       Review the outcome
+  ──────────────       ───────────────       ──────────────────
+  Buyer + seller  →    Delivery + status  →  Approval or concern
+          │                                         │
+          └──── Wallet-connected settlement ────────┘
+                    where supported
 ```
 
-See [`docs/architecture.md`](./docs/architecture.md) for the full breakdown.
+1. **Agree:** the parties understand who is involved, what is expected, and the relevant terms.
+2. **Follow:** the pact tracks the work and its state so both sides know what happens next.
+3. **Resolve:** the buyer can review a delivery; supported payment, refund, or dispute paths depend on the integrated contracts and provider.
+4. **Remember:** the commitment registry and indexer provide the foundation for a verifiable history of recorded outcomes.
 
----
+This is the intended product journey, not a guarantee that every step is available end to end today.
 
-## Tech stack
+## Try the demo
 
-| Layer | Technology |
-|---|---|
-| Smart contract | Rust + Soroban SDK |
-| Contract network | Stellar Testnet |
-| Backend API | Node.js + TypeScript + Express |
-| Indexer | Soroban RPC event listener |
-| Database | PostgreSQL + TimescaleDB (time-series analytics) |
-| SDK | TypeScript, published as `@pactum/sdk` |
-| Testing | Cargo test (contract) · Jest (backend) |
-| CI/CD | GitHub Actions |
+The non-financial Payment Pacts demo is the easiest way to explore the experience. It uses example agreements, **no wallet, no signatures, and no real funds**.
 
----
+Once the frontend is running locally, open:
 
-## Contract interface (early draft)
+- [Buyer walkthrough](http://localhost:5173/demo/pacts/buyer)
+- [Seller walkthrough](http://localhost:5173/demo/pacts/seller)
 
-| Method | Kind | Description |
-|---|---|---|
-| `create_commitment(issuer, counterparty, terms_hash, due_at)` | write | Register a new commitment between two addresses |
-| `attest(commitment_id, outcome)` | write | Mark a commitment fulfilled, late, or breached |
-| `dispute(commitment_id, reason)` | write | Flag a commitment as contested rather than resolved |
-| `resolve_dispute(commitment_id, outcome)` | write | Designated arbitrator/oracle settles a disputed commitment |
-| `get_commitment(commitment_id)` | read | Fetch a single commitment's details and status |
-| `get_reputation(address)` | read | Aggregate fulfilled / late / breached counts for an address |
+See the [demo guide](./docs/pacts-demo-mode.md) for the simulated scenarios and safety boundary.
 
-Full spec lives in [`docs/contract-reference.md`](./docs/contract-reference.md) as the contract develops.
+## Why Stellar?
 
-## Production Deployment
+- **Stellar network:** a foundation for transferring supported assets and building wallet-connected applications.
+- **Soroban:** Rust smart contracts for programmable commitments and the contracts used by Pactum's evolving settlement architecture.
+- **Wallet integrations:** the frontend includes Stellar Wallets Kit and wallet-specific adapters so supported signing capabilities can be handled explicitly.
+- **Open ecosystem:** shared SDKs, testnet tooling, and public contract interfaces make the project easier to build on and verify.
 
-The contract is currently deployed on the Stellar Testnet for testing and integration.
+## Inside the repository
 
-| Contract | Network | Contract ID | Explorer |
-|----------|---------|-------------|----------|
-| Registry | Testnet | `CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E` | [Stellar Expert](https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E) |
+```text
+Pactum/
+├── contracts/                  # Soroban registry, pact bridge, timelock and other contracts
+├── packages/domain/            # Shared payment-domain types and compatibility primitives
+├── packages/settlement/        # Delivery, funding, settlement and recovery logic
+├── packages/wallet/            # Wallet and account-authority components
+├── packages/payment-shared/    # Shared payment frontend primitives
+├── frontend/                   # Web app and Payment Pacts demo
+├── frontend-dashboard-remote/  # Dashboard module-federation remote
+├── frontend-wizard-remote/     # Commitment wizard module-federation remote
+├── backend/                    # API, indexer, database migrations and workers
+├── sdk/js/                     # JavaScript / TypeScript SDK
+├── zk/                         # Zero-knowledge reputation proof project
+├── evm/                        # EVM bridge proof of concept
+└── docs/                       # Guides, API references and product documentation
+```
 
-### Example Transactions
+## Getting started
 
-- **Initialize Contract**: [`2b9cc1afa24a3bc9a8412e045cc8c23b8d2fc3e83899ae7e3b7b8ba2b1a40552`](https://stellar.expert/explorer/testnet/tx/2b9cc1afa24a3bc9a8412e045cc8c23b8d2fc3e83899ae7e3b7b8ba2b1a40552)
-- **Create Commitment**: [`5cfdc977deb9c5e16be8127611dcbcd7df6a4d67706dec082eee464af1ae34fc`](https://stellar.expert/explorer/testnet/tx/5cfdc977deb9c5e16be8127611dcbcd7df6a4d67706dec082eee464af1ae34fc)
-- **Attest Commitment**: [`6e73137635796cd1786c8a6feec8365c92751f514669a3b9a907e27420088890`](https://stellar.expert/explorer/testnet/tx/6e73137635796cd1786c8a6feec8365c92751f514669a3b9a907e27420088890)
+### Prerequisites
 
----
+- Node.js version specified in [`.nvmrc`](./.nvmrc), with the npm version specified in [`package.json`](./package.json).
+- Rust and targets specified in [`rust-toolchain.toml`](./rust-toolchain.toml) for contract work.
+- Docker and Docker Compose for the local service stack.
+- A supported Stellar wallet and testnet funds for wallet-connected testnet experiments.
 
-## Getting started (local dev)
-
-**Prerequisites:** Rust + Cargo, `soroban-cli`, Node.js 18+, PostgreSQL, Docker (for TimescaleDB)
+### Run the frontend
 
 ```bash
-# 1. Clone
-git clone https://github.com/<your-username>/pactum.git
-cd pactum
+git clone https://github.com/LynxXProtocol/Pactum.git
+cd Pactum
 
-# 2. Build & test the contract
-cd contracts && cargo test
+# Use the pinned Node version, then install the root workspace dependencies.
+nvm use
+npm ci
 
-# 3. Set up TimescaleDB (for time-series analytics)
-docker run -d \
-  --name pactum-timescaledb \
-  -p 5432:5432 \
-  -e POSTGRES_PASSWORD=postgres \
-  -e POSTGRES_DB=pactum_timeseries \
-  timescale/timescaledb:latest-pg16
-
-# 4. Set up the backend
-cd ../backend
-npm install
-cp .env.example .env      # fill in DATABASE_URL, SOROBAN_RPC_URL, TIMESCALEDB_* config, etc.
-npm run build
-npm run migrate:timescale  # Run TimescaleDB migrations
-npm run dev
-
-# 5. Start analytics worker (optional, for background data processing)
-npm run analytics:worker
+# Build the shared domain package and start the web app.
+npm run build --workspace @pactum/domain
+npm run dev --workspace frontend
 ```
 
----
+Open [http://localhost:5173](http://localhost:5173). Some screens use separately served dashboard and wizard remotes. In separate terminals, start them with:
 
-## Roadmap
+```bash
+npm run dev --workspace @pactum/dashboard-remote
+npm run dev --workspace @pactum/wizard-remote
+```
 
-- [ ] Core registry contract — create / attest / dispute / resolve
-- [ ] Per-address reputation aggregation
-- [ ] Oracle-based auto-attestation for measurable commitments (e.g. uptime feeds)
-- [ ] Commitment templates (refund, SLA, recurring report, milestone check-in)
-- [ ] Public reputation lookup API
-- [ ] JS/TS SDK (`@pactum/sdk`)
-- [ ] Marketplace integration example (check a counterparty's history before a deal)
-- [ ] Rate limiting & spam-commitment protections
-- [ ] Dashboard endpoint (commitments created/fulfilled over time)
+See [module federation](./docs/module-federation.md) and [reproducible installs](./docs/reproducible-installs.md) for the workspace setup and pinned tooling.
 
-Open an issue if you'd like to pick up any of these — contributions welcome.
+### Run services with Docker
 
----
+```bash
+docker compose up --build
+```
+
+The Compose configuration includes the frontend, backend, indexer, TimescaleDB, and Redis cluster. Check [`docker-compose.yml`](./docker-compose.yml), the [environment manifest guide](./docs/environment-manifests.md), and [`backend/.env.example`](./backend/.env.example) for configuration. Apply database migrations before relying on the indexer; migration commands are documented in [`backend/package.json`](./backend/package.json).
+
+### Useful checks
+
+```bash
+# Frontend
+npm test --workspace frontend
+npm run build --workspace frontend
+
+# Shared packages
+npm run ci --workspace @pactum/domain
+npm run ci --workspace @pactum/settlement
+npm run ci --workspace @pactum/sdk
+
+# Soroban contracts
+cargo test --manifest-path contracts/Cargo.toml --workspace --locked
+```
+
+Individual checks may require additional services, generated artifacts, or toolchain targets. See the relevant package and workflow documentation for their setup.
+
+## Testnet registry
+
+The repository references the following **Stellar Testnet** registry contract for development and integration:
+
+[`CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E`](https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E)
+
+This address is a testnet reference, not a production deployment or a guarantee that every Payment Pacts feature is deployed there. Verify the network, contract, asset, and intended operation before signing.
+
+## Documentation
+
+- [Payment Pacts API and compatibility](./docs/payment-pacts/README.md)
+- [Simulated buyer and seller demo](./docs/pacts-demo-mode.md)
+- [Wallet recovery](./docs/wallet-recovery.md)
+- [Environment and network manifests](./docs/environment-manifests.md)
+- [Zero-knowledge reputation proofs](./docs/zk-reputation-proofs.md)
+- [Module federation](./docs/module-federation.md)
+- [Reproducible installs](./docs/reproducible-installs.md)
+- [Contributing guide](./CONTRIBUTING.md)
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](./CONTRIBUTING.md) for local setup, coding conventions, and how to submit a pull request.
+Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
 
 ## Security
 
-Found a vulnerability? Please see [`SECURITY.md`](./SECURITY.md) for responsible disclosure.
+Please report vulnerabilities privately using the process in [SECURITY.md](./SECURITY.md). Use testnet accounts and synthetic data for development; never commit secret keys, seed phrases, credentials, or private agreement data.
 
 ## License
 
-MIT — see [`LICENSE`](./LICENSE).
+Released under the [MIT License](./LICENSE).

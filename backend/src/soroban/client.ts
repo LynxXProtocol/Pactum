@@ -1,13 +1,18 @@
 import {
+  Account,
+  Address,
   Contract,
-  SorobanRpc,
   TransactionBuilder,
-  Networks,
   BASE_FEE,
-  xdr,
-  Address as StellarAddress,
-  Keypair
+  Keypair,
+  Operation,
+  nativeToScVal,
+  rpc,
+  scValToNative,
 } from '@stellar/stellar-sdk';
+import { randomUUID } from 'node:crypto';
+import { getCorrelationId, withCorrelationContext } from '../logger/correlation';
+import { logger } from '../logger/logger';
 
 export enum CommitmentStatus {
   Pending = 0,
@@ -22,19 +27,176 @@ export interface SorobanClientConfig {
   contractId: string;
   networkPassphrase: string;
   privateKey: string;
+  /** Optional pilot sponsorship budget guard (PACT-386). */
+  sponsorshipBudget?: SponsorshipBudget;
+  /** Estimated stroops reserved per sponsored tx for cap checks (default 250000). */
+  estimatedFeeStroopsPerTx?: number;
+}
+
+/**
+ * Non-sensitive diagnostic codes surfaced for token-restriction and
+ * failed-recipient conditions.  These are stable identifiers only — never
+ * include addresses, amounts, or raw host error payloads.
+ */
+export type TokenRestrictionCode =
+  | 'TRUSTLINE_MISSING'
+  | 'UNAUTHORIZED'
+  | 'TRANSFER_FAILED'
+  | 'ISSUER_REJECTED'
+  | 'DESTINATION_INVALID'
+  | 'UNKNOWN';
+
+export interface TokenRestrictionReport {
+  /** Stable, non-sensitive diagnostic code. */
+  code: TokenRestrictionCode;
+  /** True when the failure is attributable to a token restriction. */
+  restricted: boolean;
+  /** True when the failure is attributable to the recipient/destination. */
+  recipientFailed: boolean;
+  /** True when funds were preserved (no partial settlement occurred). */
+  fundsPreserved: boolean;
+  /** Retry is blocked until revalidation succeeds. */
+  retryBlocked: boolean;
+  /** Human-readable, non-sensitive summary. */
+  message: string;
+}
+
+/**
+ * Buyer-silence escalation state derived from the canonical due time plus the
+ * accepted policy grace window.  Silence is never treated as proof of
+ * successful delivery.
+ */
+export interface BuyerSilenceReview {
+  /** Canonical due time (unix seconds) from the agreement. */
+  dueAt: number;
+  /** Accepted policy grace window in seconds. */
+  graceSeconds: number;
+  /** Unix seconds when buyer silence becomes reviewable. */
+  reviewExpiresAt: number;
+  /** Unix seconds at which the agreed resolution action may be applied. */
+  resolutionAt: number;
+  /** Agreed resolution action for unresolved silence. */
+  resolutionAction: 'escalate' | 'refund' | 'release' | 'none';
+  /** True once the review window has expired. */
+  expired: boolean;
+  /** Silence is never proof of successful delivery. */
+  proofOfDelivery: false;
+}
+
+export interface BuyerSilencePolicy {
+  /** Accepted policy grace window in seconds (must be >= 0). */
+  graceSeconds: number;
+  /** Agreed resolution action applied when the review window expires. */
+  resolutionAction: 'escalate' | 'refund' | 'release' | 'none';
+}
+
+const TOKEN_RESTRICTION_PATTERNS: Array<{ code: TokenRestrictionCode; pattern: RegExp }> = [
+  { code: 'TRUSTLINE_MISSING', pattern: /trustline|trust_line|no trust/i },
+  { code: 'UNAUTHORIZED', pattern: /unauthori[sz]ed|not authorized|auth_required|authorization/i },
+  { code: 'ISSUER_REJECTED', pattern: /issuer.*(reject|denied|refus)|asset.*not.*issued/i },
+  { code: 'DESTINATION_INVALID', pattern: /destination.*(invalid|missing|not.*exist)|invalid.*destination/i },
+  { code: 'TRANSFER_FAILED', pattern: /transfer.*(fail|error)|insufficient.*balance|underfunded/i },
+];
+
+/**
+ * Classifies a simulation or settlement error into a token-restriction /
+ * failed-recipient report.  Only stable diagnostic codes are surfaced; raw
+ * error payloads are never echoed to callers.
+ */
+export function classifyTokenRestrictionError(error: unknown): TokenRestrictionReport {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  const matched = TOKEN_RESTRICTION_PATTERNS.find(({ pattern }) => pattern.test(raw));
+
+  if (!matched) {
+    return {
+      code: 'UNKNOWN',
+      restricted: false,
+      recipientFailed: false,
+      fundsPreserved: true,
+      retryBlocked: true,
+      message: 'Unclassified settlement failure; retry blocked until revalidation.',
+    };
+  }
+
+  const recipientFailed =
+    matched.code === 'DESTINATION_INVALID' || matched.code === 'TRUSTLINE_MISSING';
+
+  return {
+    code: matched.code,
+    restricted: true,
+    recipientFailed,
+    fundsPreserved: true,
+    retryBlocked: true,
+    message: `Settlement blocked (${matched.code}); funds preserved pending revalidation.`,
+  };
+}
+
+/**
+ * Derives the buyer-silence review window from the canonical due time and the
+ * accepted policy grace.  Silence never converts into proof of delivery.
+ */
+export function deriveBuyerSilenceReview(
+  dueAt: number,
+  policy: BuyerSilencePolicy,
+  nowSeconds: number = Math.floor(Date.now() / 1000),
+): BuyerSilenceReview {
+  if (!Number.isFinite(dueAt) || dueAt < 0) {
+    throw new Error('Invalid canonical due time for buyer-silence review');
+  }
+  if (!Number.isFinite(policy.graceSeconds) || policy.graceSeconds < 0) {
+    throw new Error('Invalid policy grace window for buyer-silence review');
+  }
+
+  const reviewExpiresAt = dueAt + policy.graceSeconds;
+  return {
+    dueAt,
+    graceSeconds: policy.graceSeconds,
+    reviewExpiresAt,
+    resolutionAt: reviewExpiresAt,
+    resolutionAction: policy.resolutionAction,
+    expired: nowSeconds >= reviewExpiresAt,
+    proofOfDelivery: false,
+  };
+}
+
+/**
+ * Result of a trust-score query that honours the new Option<u32> contract
+ * return type.  `null` means the entry is archived; a number is the live score.
+ */
+export type TrustScoreResult = number | null;
+
+export interface ResolverAllocationInput {
+  commitmentId: number;
+  resolverAddress: string;
+  sellerRecipient: string;
+  buyerRecipient: string;
+  expectedSeller: string;
+  expectedBuyer: string;
+  sellerAmount: bigint;
+  buyerAmount: bigint;
+  fixedFee: bigint;
+  expectedFixedFee: bigint;
+  totalEscrowAmount: bigint;
+  feeRecipient?: string | null;
+  expectedFeeRecipient?: string | null;
+  finalOutcome: CommitmentStatus;
 }
 
 export class SorobanClient {
-  private rpc: SorobanRpc.Server;
+  private rpc: rpc.Server;
   private contract: Contract;
   private networkPassphrase: string;
   private keypair: Keypair;
+  private sponsorshipBudget?: SponsorshipBudget;
+  private estimatedFeeStroopsPerTx: number;
 
   constructor(config: SorobanClientConfig) {
-    this.rpc = new SorobanRpc.Server(config.rpcUrl, { allowHttp: true });
+    this.rpc = new rpc.Server(config.rpcUrl, { allowHttp: true });
     this.contract = new Contract(config.contractId);
     this.networkPassphrase = config.networkPassphrase;
     this.keypair = Keypair.fromSecret(config.privateKey);
+    this.sponsorshipBudget = config.sponsorshipBudget;
+    this.estimatedFeeStroopsPerTx = config.estimatedFeeStroopsPerTx ?? 250000;
   }
 
   /**
@@ -45,71 +207,83 @@ export class SorobanClient {
    */
   async attestCommitment(
     commitmentId: number,
-    outcome: CommitmentStatus
+    outcome: CommitmentStatus,
+    correlationId?: string,
   ): Promise<string> {
-    try {
-      // Get the latest ledger info for transaction building
-      const { latestLedger } = await this.rpc.getLatestLedger();
-      
-      // Build the transaction
-      const account = await this.rpc.getAccount(this.keypair.publicKey());
-      
-      const transaction = new TransactionBuilder(account, {
-        fee: BASE_FEE,
-        networkPassphrase: this.networkPassphrase,
-      })
-        .addOperation(
-          this.contract.call(
-            'attest',
-            xdr.ScVal.scvU64(commitmentId),
-            xdr.ScVal.scvU32(outcome)
-          )
-        )
-        .setTimeout(30)
-        .build();
+    const resolvedCorrelationId = correlationId ?? getCorrelationId();
+    const txAttemptId = `tx_${randomUUID()}`;
 
-      // Simulate the transaction to get auth requirements
-      const simResult = await this.rpc.simulateTransaction(transaction);
-      
-      if (SorobanRpc.Api.isSimulationError(simResult)) {
-        throw new Error(`Simulation error: ${simResult.error}`);
-      }
+    return withCorrelationContext(
+      { correlationId: resolvedCorrelationId, txAttemptId },
+      async () => {
+        try {
+          logger.info('Submitting Soroban attest transaction attempt', {
+            commitmentId,
+            outcome,
+            txAttemptId,
+          });
 
-      // Clone the transaction and prepare it
-      const preparedTransaction = TransactionBuilder.fromXDR(
-        transaction.toXDR(),
-        this.networkPassphrase
-      );
+          // Build the transaction
+          const account = await this.rpc.getAccount(this.keypair.publicKey());
 
-      if (simResult.result && simResult.result.auth) {
-        // Add auth entries if required
-        const authEntries = simResult.result.auth.map(entry => 
-          xdr.SorobanAuthorizationEntry.fromXDR(entry, 'base64')
-        );
-        preparedTransaction.operations[0].auth = authEntries;
-      }
+          const transaction = new TransactionBuilder(account, {
+            fee: BASE_FEE,
+            networkPassphrase: this.networkPassphrase,
+          })
+            .addOperation(
+              this.contract.call(
+                'attest',
+                nativeToScVal(commitmentId, { type: 'u64' }),
+                nativeToScVal(outcome, { type: 'u32' }),
+              ),
+            )
+            .setTimeout(30)
+            .build();
 
-      // Sign the transaction with the server's private key
-      preparedTransaction.sign(this.keypair);
+          // Simulate the transaction to get auth requirements
+          const simResult = await this.rpc.simulateTransaction(transaction);
 
-      // Send the transaction
-      const sendResult = await this.rpc.sendTransaction(preparedTransaction);
-      
-      if (sendResult.errorResult) {
-        throw new Error(`Send error: ${sendResult.errorResult}`);
-      }
+          if (rpc.Api.isSimulationError(simResult)) {
+            throw new Error(`Simulation error: ${simResult.error}`);
+          }
 
-      // Wait for transaction completion
-      const result = await this.rpc.getTransaction(sendResult.hash);
-      
-      if (result.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
-        return sendResult.hash;
-      } else {
-        throw new Error(`Transaction failed with status: ${result.status}`);
-      }
-    } catch (error) {
-      throw new Error(`Failed to attest commitment: ${error instanceof Error ? error.message : String(error)}`);
-    }
+          // Fold the simulated auth entries and resource footprint into the transaction
+          const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
+
+          // Sign the transaction with the server's private key
+          preparedTransaction.sign(this.keypair);
+
+          // Send the transaction
+          const sendResult = await this.rpc.sendTransaction(preparedTransaction);
+
+          if (sendResult.errorResult) {
+            throw new Error(`Send error: ${sendResult.errorResult}`);
+          }
+
+          // Wait for transaction completion
+          const result = await this.rpc.pollTransaction(sendResult.hash);
+
+          if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+            logger.info('Soroban attest transaction succeeded', {
+              commitmentId,
+              txHash: sendResult.hash,
+              txAttemptId,
+            });
+            return sendResult.hash;
+          } else {
+            throw new Error(`Transaction failed with status: ${result.status}`);
+          }
+        } catch (error) {
+          logger.error('Soroban attest transaction attempt failed', error, {
+            commitmentId,
+            txAttemptId,
+          });
+          throw new Error(
+            `Failed to attest commitment: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    );
   }
 
   /**
@@ -119,38 +293,31 @@ export class SorobanClient {
    */
   async getCommitment(commitmentId: number): Promise<any> {
     try {
-      const { latestLedger } = await this.rpc.getLatestLedger();
-      
-      const transaction = new TransactionBuilder(new TransactionBuilder.Account({
-        publicKey: this.keypair.publicKey(),
-        sequence: '0',
-        increment: '0'
-      }), {
+      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
         fee: BASE_FEE,
         networkPassphrase: this.networkPassphrase,
       })
         .addOperation(
-          this.contract.call(
-            'get_commitment',
-            xdr.ScVal.scvU64(commitmentId)
-          )
+          this.contract.call('get_commitment', nativeToScVal(commitmentId, { type: 'u64' })),
         )
         .setTimeout(30)
         .build();
 
       const simResult = await this.rpc.simulateTransaction(transaction);
-      
-      if (SorobanRpc.Api.isSimulationError(simResult)) {
+
+      if (rpc.Api.isSimulationError(simResult)) {
         throw new Error(`Simulation error: ${simResult.error}`);
       }
 
-      if (simResult.result && simResult.result.retval) {
-        return xdr.ScVal.fromXDR(simResult.result.retval, 'base64');
+      if (simResult.result) {
+        return scValToNative(simResult.result.retval);
       }
 
       throw new Error('No result returned from simulation');
     } catch (error) {
-      throw new Error(`Failed to get commitment: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Failed to get commitment: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 
@@ -161,39 +328,356 @@ export class SorobanClient {
    */
   async isOverdue(commitmentId: number): Promise<boolean> {
     try {
-      const { latestLedger } = await this.rpc.getLatestLedger();
-      
-      const transaction = new TransactionBuilder(new TransactionBuilder.Account({
-        publicKey: this.keypair.publicKey(),
-        sequence: '0',
-        increment: '0'
-      }), {
+      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
         fee: BASE_FEE,
         networkPassphrase: this.networkPassphrase,
       })
         .addOperation(
-          this.contract.call(
-            'is_overdue',
-            xdr.ScVal.scvU64(commitmentId)
-          )
+          this.contract.call('is_overdue', nativeToScVal(commitmentId, { type: 'u64' })),
         )
         .setTimeout(30)
         .build();
 
       const simResult = await this.rpc.simulateTransaction(transaction);
-      
-      if (SorobanRpc.Api.isSimulationError(simResult)) {
+
+      if (rpc.Api.isSimulationError(simResult)) {
         throw new Error(`Simulation error: ${simResult.error}`);
       }
 
-      if (simResult.result && simResult.result.retval) {
-        const result = xdr.ScVal.fromXDR(simResult.result.retval, 'base64');
-        return result.b();
+      if (simResult.result) {
+        return Boolean(scValToNative(simResult.result.retval));
       }
 
       throw new Error('No result returned from simulation');
     } catch (error) {
-      throw new Error(`Failed to check if commitment is overdue: ${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `Failed to check if commitment is overdue: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
+  }
+
+  /**
+   * Queries the trust score for a given Stellar address via simulation.
+   *
+   * Respects the contract's new `Option<u32>` return type:
+   * - Returns the numeric score (0–100) when the entry is live.
+   * - Returns `null` when the entry is archived.  On the live chain an archived
+   *   entry is signalled by the host, not by the contract: the simulation
+   *   succeeds but carries a `restorePreamble` describing the expired entries,
+   *   because the host could not run the contract against them.
+   *
+   * @param address - The Stellar address (G…) to query.
+   * @returns The trust score, or `null` if the entry is archived.
+   */
+  async getTrustScore(address: string): Promise<TrustScoreResult> {
+    try {
+      const transaction = new TransactionBuilder(this.readOnlyAccount(), {
+        fee: BASE_FEE,
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(
+          this.contract.call('get_trust_score', nativeToScVal(address, { type: 'address' })),
+        )
+        .setTimeout(30)
+        .build();
+
+      const simResult = await this.rpc.simulateTransaction(transaction);
+      if (rpc.Api.isSimulationError(simResult)) {
+        throw new Error(`Simulation error: ${simResult.error}`);
+      }
+
+      // The archived-entry signal.  The host returns a restore preamble when
+      // the read footprint references expired entries instead of running the
+      // contract, so surface it as `null` rather than fabricating a score.
+      if (rpc.Api.isSimulationRestore(simResult)) {
+        return null;
+      }
+
+      if (!simResult.result) {
+        throw new Error('No result returned from simulation');
+      }
+
+      // The contract now returns Option<u32>.  scValToNative maps:
+      //   void / none  -> undefined / null
+      //   u32 value    -> number
+      const native = scValToNative(simResult.result.retval);
+      if (native === undefined || native === null) {
+        return null;
+      }
+      return Number(native);
+    } catch (error) {
+      throw new Error(
+        `Failed to get trust score: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Restores an archived reputation entry for `address` and extends its TTL.
+   *
+   * The contract's `restore_reputation` is permissionless and idempotent: when
+   * the entries are live it acts as a pure TTL bump, and when they are archived
+   * it extends them once the host has restored them.  This method therefore
+   * handles both cases:
+   *
+   * 1. Simulate the invoke.  If the host returns a `restorePreamble`, one or
+   *    more reputation entries are archived, so submit a `RestoreFootprint`
+   *    transaction (built from the preamble) to bring them back first.
+   * 2. Assemble, sign, and submit the `restore_reputation(address)` invocation,
+   *    which extends the entries to the full TTL window and emits
+   *    `reputation_restored`.
+   *
+   * This is **permissionless** — the indexer's keypair pays the fee on behalf
+   * of any address that has gone dormant.
+   *
+   * @param address - The Stellar address whose reputation to restore.
+   * @returns The transaction hash of the submitted invoke transaction.
+   */
+  async restoreReputation(address: string): Promise<string> {
+    // PACT-386: TTL/restore bumps are sponsored service-key transactions.
+    this.sponsorshipBudget?.reserve(this.estimatedFeeStroopsPerTx);
+    try {
+      let account = await this.rpc.getAccount(this.keypair.publicKey());
+
+      const buildInvoke = (source: Account) =>
+        new TransactionBuilder(source, {
+          fee: BASE_FEE,
+          networkPassphrase: this.networkPassphrase,
+        })
+          .addOperation(
+            this.contract.call('restore_reputation', nativeToScVal(address, { type: 'address' })),
+          )
+          .setTimeout(30)
+          .build();
+
+      // Step 1: simulate the invoke to discover whether the entries are
+      // archived.  The host returns a `restorePreamble` instead of running the
+      // contract when the footprint references expired entries.
+      let simTx = buildInvoke(account);
+      let simResult = await this.rpc.simulateTransaction(simTx);
+      if (rpc.Api.isSimulationError(simResult)) {
+        throw new Error(`Simulation error: ${simResult.error}`);
+      }
+
+      if (rpc.Api.isSimulationRestore(simResult)) {
+        // Step 2a: restore the archived entries.  The RestoreFootprint op takes
+        // the keys to restore from the preamble's Soroban transaction data.
+        const restoreTx = new TransactionBuilder(account, {
+          fee: simResult.restorePreamble.minResourceFee,
+          networkPassphrase: this.networkPassphrase,
+        })
+          .setSorobanData(simResult.restorePreamble.transactionData.build())
+          .addOperation(Operation.restoreFootprint({}))
+          .setTimeout(30)
+          .build();
+
+        const restoreSim = await this.rpc.simulateTransaction(restoreTx);
+        if (rpc.Api.isSimulationError(restoreSim)) {
+          throw new Error(`Restore simulation error: ${restoreSim.error}`);
+        }
+
+        const restorePrepared = rpc.assembleTransaction(restoreTx, restoreSim).build();
+        restorePrepared.sign(this.keypair);
+
+        const restoreSend = await this.rpc.sendTransaction(restorePrepared);
+        if (restoreSend.errorResult) {
+          throw new Error(`Restore send error: ${restoreSend.errorResult}`);
+        }
+        const restoreResult = await this.rpc.pollTransaction(restoreSend.hash);
+        if (restoreResult.status !== rpc.Api.GetTransactionStatus.SUCCESS) {
+          throw new Error(`Restore transaction failed with status: ${restoreResult.status}`);
+        }
+
+        // The restore consumed a sequence number; rebuild and re-simulate the
+        // invoke against the now-live entries.
+        account = await this.rpc.getAccount(this.keypair.publicKey());
+        simTx = buildInvoke(account);
+        simResult = await this.rpc.simulateTransaction(simTx);
+        if (rpc.Api.isSimulationError(simResult)) {
+          throw new Error(`Simulation error: ${simResult.error}`);
+        }
+      }
+
+      // Step 2b: assemble and submit the invoke.  For a live entry this is a
+      // pure TTL bump; for a just-restored entry it extends the restored data.
+      const preparedTransaction = rpc.assembleTransaction(simTx, simResult).build();
+      preparedTransaction.sign(this.keypair);
+
+      const sendResult = await this.rpc.sendTransaction(preparedTransaction);
+      if (sendResult.errorResult) {
+        throw new Error(`Send error: ${sendResult.errorResult}`);
+      }
+
+      const result = await this.rpc.pollTransaction(sendResult.hash);
+      if (result.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+        return sendResult.hash;
+      }
+      throw new Error(`Transaction failed with status: ${result.status}`);
+    } catch (error) {
+      throw new Error(
+        `Failed to restore reputation: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  /**
+   * Proactively extends the TTL (rent) of a live reputation entry so it does
+   * not reach the archive threshold.
+   *
+   * This is used by the TTL monitor to bump high-value addresses before their
+   * entries expire, avoiding the more expensive restore path.  It calls
+   * `restore_reputation` on the contract which is idempotent — when the entry
+   * is still live it only extends the TTL and emits the event.
+   *
+   * @param address - The Stellar address to bump.
+   * @returns The transaction hash of the submitted bump transaction.
+   */
+  async bumpReputationTtl(address: string): Promise<string> {
+    // The contract's restore_reputation function handles both restoration and
+    // TTL extension — when the entry is live it acts as a pure bump.
+    return this.restoreReputation(address);
+  }
+
+  /**
+   * Classifies a simulation or settlement failure into a token-restriction /
+   * failed-recipient report.  Never echoes raw host payloads.
+   */
+  classifySettlementError(error: unknown): TokenRestrictionReport {
+    return classifyTokenRestrictionError(error);
+  }
+
+  /**
+   * Revalidates a previously blocked settlement by re-simulating the canonical
+   * transaction.  Submission/retry remains blocked until this succeeds.
+   *
+   * @returns `{ ok: true }` when revalidation passes, otherwise the report.
+   */
+  async revalidateSettlement(
+    commitmentId: number,
+    outcome: CommitmentStatus,
+  ): Promise<{ ok: boolean; report?: TokenRestrictionReport }> {
+    try {
+      const account = await this.rpc.getAccount(this.keypair.publicKey());
+      const transaction = new TransactionBuilder(account, {
+        fee: BASE_FEE,
+        networkPassphrase: this.networkPassphrase,
+      })
+        .addOperation(
+          this.contract.call(
+            'attest',
+            nativeToScVal(commitmentId, { type: 'u64' }),
+            nativeToScVal(outcome, { type: 'u32' }),
+          ),
+        )
+        .setTimeout(30)
+        .build();
+
+      const simResult = await this.rpc.simulateTransaction(transaction);
+      if (rpc.Api.isSimulationError(simResult)) {
+        return { ok: false, report: classifyTokenRestrictionError(simResult.error) };
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, report: classifyTokenRestrictionError(error) };
+    }
+  }
+
+  /**
+   * Exposes the buyer-silence review expiry and agreed resolution action for a
+   * commitment, derived from the canonical due time plus accepted policy grace.
+   */
+  async getBuyerSilenceReview(
+    commitmentId: number,
+    policy: BuyerSilencePolicy,
+    nowSeconds?: number,
+  ): Promise<BuyerSilenceReview> {
+    const commitment = await this.getCommitment(commitmentId);
+    const dueAt = Number(commitment?.due_at ?? commitment?.dueAt);
+    if (!Number.isFinite(dueAt)) {
+      throw new Error('Commitment is missing a canonical due time');
+    }
+    return deriveBuyerSilenceReview(dueAt, policy, nowSeconds);
+  }
+
+  /**
+   * Rejects release while a commitment is disputed even if a stale UI still
+   * offers an approval action (#486).
+   */
+  async assertReleaseNotDisputed(commitmentId: number): Promise<void> {
+    const commitment = await this.getCommitment(commitmentId);
+    const status = commitment?.status;
+    if (
+      status === CommitmentStatus.Disputed ||
+      status === 'Disputed' ||
+      status === 'disputed' ||
+      status === 'frozen'
+    ) {
+      throw new Error(`Commitment ${commitmentId} is disputed; releases are frozen.`);
+    }
+  }
+
+  /**
+   * Verifies that `caller` is an authorized party (issuer/buyer,
+   * counterparty/seller, or designated resolver) for opening a dispute (#486).
+   */
+  async assertAuthorizedDisputeCaller(commitmentId: number, caller: string): Promise<void> {
+    const commitment = await this.getCommitment(commitmentId);
+    const candidates = [
+      commitment?.issuer,
+      commitment?.counterparty,
+      commitment?.resolver_address,
+      commitment?.resolverAddress,
+      commitment?.partyA,
+      commitment?.partyB,
+    ].filter((v): v is string => typeof v === 'string' && v.length > 0);
+    if (!candidates.includes(caller)) {
+      throw new Error(`Caller ${caller} is not authorized to open a dispute on commitment ${commitmentId}.`);
+    }
+  }
+
+  /**
+   * Validates mutual cancellation consent bound to current state and refund
+   * destination, preventing races with approved settlement (#485).
+   */
+  validateMutualCancellationConsent(input: {
+    commitmentId: number;
+    buyer: string;
+    refundDestination: string;
+    expectedStateDigest: string;
+    buyerStateDigest: string;
+    sellerStateDigest: string;
+    buyerApproved: boolean;
+    sellerApproved: boolean;
+    settlementApprovedOrInFlight?: boolean;
+  }): { valid: true; refundDestination: string; stateDigest: string } {
+    if (!input.buyerApproved || !input.sellerApproved) {
+      throw new Error('Both buyer and seller must consent to mutual cancellation.');
+    }
+    if (input.settlementApprovedOrInFlight) {
+      throw new Error('Cannot mutually cancel while settlement release is approved or in flight.');
+    }
+    if (input.refundDestination !== input.buyer) {
+      throw new Error('Refund destination must match the agreed pact buyer.');
+    }
+    if (
+      !input.expectedStateDigest ||
+      input.buyerStateDigest !== input.expectedStateDigest ||
+      input.sellerStateDigest !== input.expectedStateDigest
+    ) {
+      throw new Error('Cancellation consents must bind to the current pact state digest.');
+    }
+    return {
+      valid: true,
+      refundDestination: input.refundDestination,
+      stateDigest: input.expectedStateDigest,
+    };
+  }
+
+  /**
+   * Read-only calls are simulated, never submitted, so a zero-sequence stub
+   * account is enough to build the envelope.
+   */
+  private readOnlyAccount(): Account {
+    return new Account(this.keypair.publicKey(), '0');
   }
 }

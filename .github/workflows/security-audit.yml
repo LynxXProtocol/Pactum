@@ -1,0 +1,104 @@
+name: Security Audit
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  npm-audit:
+    name: 'NPM Audit (${{ matrix.directory }})'
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        directory: [frontend, backend, sdk/js]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check if package.json has dependencies to audit
+        id: check
+        run: |
+          FILE="${{ matrix.directory }}/package.json"
+          if [ ! -f "$FILE" ] || [ ! -s "$FILE" ]; then
+            echo "has_deps=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Skipped::${{ matrix.directory }}/package.json is missing or empty. Skipping audit."
+            exit 0
+          fi
+
+          # Check if the package.json has any dependencies
+          HAS_DEPS=$(node -e "
+            const pkg = require('./$FILE');
+            const hasDeps = pkg.dependencies && Object.keys(pkg.dependencies).length > 0;
+            console.log(hasDeps ? 'true' : 'false');
+          ")
+
+          if [ "$HAS_DEPS" = "true" ]; then
+            echo "has_deps=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_deps=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Skipped::${{ matrix.directory }}/package.json has no production dependencies. Skipping audit."
+          fi
+
+      - name: Set up Node.js (.nvmrc)
+        if: steps.check.outputs.has_deps == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Cache npm dependencies
+        if: steps.check.outputs.has_deps == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-npm-audit-${{ matrix.directory }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-audit-${{ matrix.directory }}-
+
+      # One root lockfile: install and audit the workspace scope from the
+      # root. No `npm install` fallback — a drifted lockfile must fail.
+      - name: Install dependencies
+        if: steps.check.outputs.has_deps == 'true'
+        run: npm ci -w ${{ matrix.directory }} --include-workspace-root=false --ignore-scripts --omit=dev
+
+      - name: Run npm audit
+        if: steps.check.outputs.has_deps == 'true'
+        run: |
+          echo "🔍 Running npm audit for workspace ${{ matrix.directory }}..."
+          npm audit -w ${{ matrix.directory }} --omit=dev --audit-level=high
+        continue-on-error: false
+
+  cargo-audit:
+    name: Cargo Security Audit
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Cache Cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-audit-${{ hashFiles('contracts/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-audit-
+
+      - name: Install cargo-audit
+        run: cargo install --locked --version 0.23.0 cargo-audit
+
+      - name: Run cargo audit
+        working-directory: contracts
+        run: |
+          echo "🔍 Running cargo audit in contracts/..."
+          cargo audit
+        continue-on-error: false

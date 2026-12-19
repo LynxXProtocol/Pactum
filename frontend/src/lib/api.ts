@@ -1,26 +1,186 @@
-export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached'
+import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
+export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
+
+export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
+
+// ── Versioned pact contract v1 (PACT-009) ───────────────────────────────────
+// Additive only: the legacy `Commitment` types and functions below remain
+// unchanged for existing callers. New code consumes `PactDtoV1`, where IDs,
+// timestamps and amounts are canonical decimal strings so u64/i128 values
+// never lose precision. Keep in sync with packages/domain/src/dto.ts.
+
+export const PACT_CONTRACT_VERSION = 'pact-009.v1' as const;
+export const PACT_API_VERSION = 'v1' as const;
+
+export type PactLifecycleState =
+  | 'pending'
+  | 'active'
+  | 'fulfilled'
+  | 'late'
+  | 'breached'
+  | 'disputed'
+  | 'refunded'
+  | 'cancelled';
+
+export type PactOutcome = 'fulfilled' | 'late' | 'breached';
+
+export interface PactDtoV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  id: string;
+  issuer: string;
+  counterparty: string;
+  terms_hash: string;
+  due_at: string;
+  status: PactLifecycleState;
+  outcome: PactOutcome | null;
+  created_at: string | null;
+  attested_at: string | null;
+  encrypted: boolean;
+  amount_minor: string | null;
+  asset: string | null;
+  /** Additive PACT-015 snapshot; null state means no authoritative source is attached. */
+  payment_lifecycle?: PactPaymentLifecycleV1;
+}
+
+export interface PactListResponseV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  api_version: typeof PACT_API_VERSION;
+  items: PactDtoV1[];
+  next_cursor: string | null;
+  limit: number;
+  has_more: boolean;
+  filter: Record<string, string>;
+}
+
+export interface PactErrorEnvelopeV1 {
+  contract_version: typeof PACT_CONTRACT_VERSION;
+  api_version: typeof PACT_API_VERSION;
+  error: {
+    code: string;
+    message: string;
+    status: number;
+    retryable: boolean;
+    details: Record<string, string | number | boolean | null>;
+    request_id?: string;
+  };
+}
+
+const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> = {
+  Pending: 'pending',
+  Fulfilled: 'fulfilled',
+  Late: 'late',
+  Breached: 'breached',
+  Disputed: 'disputed',
+};
+
+/**
+ * Converts a legacy numeric `Commitment` into the versioned `pact-009.v1` DTO.
+ * Fails closed when the id or timestamp is not a safe non-negative integer.
+ */
+export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
+  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
+    throw new Error('Commitment id cannot be represented exactly as a string id');
+  }
+  if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
+    throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
+  }
+  const createdAt =
+    commitment.created_at === undefined ? null : String(commitment.created_at);
+  return {
+    contract_version: PACT_CONTRACT_VERSION,
+    id: String(commitment.id),
+    issuer: commitment.issuer,
+    counterparty: commitment.counterparty,
+    terms_hash: commitment.terms_hash,
+    due_at: String(commitment.due_at),
+    status: LIFECYCLE_BY_LEGACY_STATUS[commitment.status],
+    outcome:
+      commitment.outcome === null || commitment.outcome === undefined
+        ? null
+        : LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'fulfilled' ||
+            LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'late' ||
+            LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'breached'
+          ? (LIFECYCLE_BY_LEGACY_STATUS[
+              commitment.outcome
+            ] as PactOutcome)
+          : null,
+    created_at: createdAt,
+    attested_at:
+      commitment.attested_at === null || commitment.attested_at === undefined
+        ? null
+        : String(commitment.attested_at),
+    encrypted: commitment.encrypted === true,
+    amount_minor: null,
+    asset: null,
+    // Work lifecycle and reputation are not payment state.
+    payment_lifecycle: { version: 'pact-015.v1', state: null },
+  };
+}
 
 export interface Reputation {
-  address: string
-  fulfilled: number
-  late: number
-  breached: number
-  total: number
+  address: string;
+  fulfilled: number;
+  late: number;
+  breached: number;
+  total: number;
 }
 
 export interface Commitment {
-  id: number
-  issuer: string
-  counterparty: string
-  terms_hash: string
-  due_at: number
-  status: CommitmentStatus
-  outcome: CommitmentStatus | null
+  id: OnChainId;
+  issuer: string;
+  counterparty: string;
+  terms_hash: string;
+  due_at: number;
+  status: CommitmentStatus;
+  outcome: CommitmentStatus | null;
+  created_at?: number;
+  attested_at?: number | null;
+  /** True when the terms are stored as AES-GCM ciphertext on the backend. */
+  encrypted?: boolean;
+  /** Optional payment snapshot; older API responses do not include it. */
+  payment_lifecycle?: PactPaymentLifecycleV1;
 }
 
 export interface CommitmentFilters {
-  status?: CommitmentStatus
-  address?: string
+  status?: CommitmentStatus;
+  address?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface CommitmentsResponse {
+  items: Commitment[];
+  total?: number;
+  page?: number;
+  limit?: number;
+}
+
+export interface ScoreData {
+  score: number;
+  fulfilledCount: number;
+  lateCount: number;
+  breachedCount: number;
+  epoch: number;
+  sourceLedgerSeq: number;
+}
+
+export interface PactumStateProof {
+  version: string;
+  networkPassphrase: string;
+  ledgerSeq: number;
+  ledgerHeaderHash: string;
+  stateRootHash: string;
+  contractId: string;
+  stellarAddress: string;
+  scoreData: ScoreData;
+  leafHash: string;
+  merkleProof: Array<{ sibling: string; isRight: boolean }>;
+  headerProof: {
+    previousLedgerHash: string;
+    txSetResultHash: string;
+    bucketListHash: string;
+    ledgerVersion: number;
+  };
 }
 
 export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed'
@@ -36,6 +196,110 @@ const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, init)
 
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
+
+  if (!res.ok) {
+    let parsed: Record<string, unknown> | undefined;
+    try {
+      parsed = (await res.json()) as Record<string, unknown>;
+    } catch {
+      // Ignore non-JSON error bodies
+    }
+
+    const nested =
+      parsed && typeof parsed.error === 'object' && parsed.error !== null
+        ? (parsed.error as Record<string, unknown>)
+        : undefined;
+
+    if (nested && typeof nested.code === 'string' && typeof nested.message === 'string') {
+      throw new ApiRequestError({
+        code: nested.code,
+        message: nested.message,
+        status: typeof nested.status === 'number' ? nested.status : res.status,
+        correlationId:
+          typeof nested.correlationId === 'string' ? nested.correlationId : headerCorrelationId,
+        details:
+          typeof nested.details === 'object' && nested.details !== null
+            ? (nested.details as Record<string, unknown>)
+            : undefined,
+      });
+    }
+
+    const legacyMessage =
+      parsed && typeof parsed.message === 'string'
+        ? parsed.message
+        : parsed && typeof parsed.error === 'string'
+          ? parsed.error
+          : `Request failed: ${res.status} ${res.statusText}`;
+
+    throw new ApiRequestError({
+      code: 'REQUEST_FAILED',
+      message: legacyMessage,
+      status: res.status,
+      correlationId: headerCorrelationId,
+    });
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export function fetchReputation(address: string, signal?: AbortSignal): Promise<Reputation> {
+  return request<Reputation>(`/reputation/${encodeURIComponent(address)}`, { signal });
+}
+
+export async function fetchReputationProof(
+  address: string,
+  signal?: AbortSignal,
+): Promise<PactumStateProof> {
+  const response = await request<StateProofResponse>(
+    `/api/v1/proofs/trust-score/${encodeURIComponent(address)}`,
+    { signal },
+  );
+
+  if (!response.success || !response.proof) {
+    throw new Error('State proof response is missing its proof payload');
+  }
+
+  return response.proof;
+}
+
+export async function fetchCommitments(
+  filters: CommitmentFilters = {},
+  signal?: AbortSignal,
+): Promise<Commitment[]> {
+  const params = new URLSearchParams();
+
+  if (filters.status) params.set('status', filters.status);
+  if (filters.address) params.set('address', filters.address);
+  if (filters.page) params.set('page', filters.page.toString());
+  if (filters.limit) params.set('limit', filters.limit.toString());
+
+  const query = params.toString();
+  const res = await request<Commitment[] | CommitmentsResponse>(
+    `/commitments${query ? `?${query}` : ''}`,
+    { signal },
+  );
+  if (Array.isArray(res)) {
+    return res;
+  }
+  return res?.items ?? [];
+}
+
+/**
+ * Fetches a single commitment by its on-chain id. Returns `null` if no commitment with that
+ * id has been indexed (a 404 from the backend), rather than throwing -- callers treat "not
+ * found" as a normal, expected outcome of a user-entered id, not an error state.
+ */
+export async function fetchCommitmentById(
+  id: OnChainId | bigint | number,
+): Promise<Commitment | null> {
+  const canonicalId = formatOnChainId(id);
+  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
+  if (res.status === 404) {
+    return null;
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => null) as { error?: unknown; code?: unknown } | null
     const message = typeof body?.error === 'string'
@@ -43,19 +307,58 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       : `Request failed: ${res.status} ${res.statusText}`
     throw new Error(message)
   }
-
-  return res.json() as Promise<T>
+  return res.json() as Promise<Commitment>;
 }
 
-export function fetchReputation(address: string): Promise<Reputation> {
-  return request<Reputation>(`/reputation/${encodeURIComponent(address)}`)
+/**
+ * Creates a commitment record on the backend (optimistic, before on-chain confirmation).
+ */
+export function createCommitment(payload: {
+  issuer: string;
+  counterparty: string;
+  termsHash: string;
+  dueAt: number;
+}): Promise<{ id: OnChainId; status: string }> {
+  return request<{ id: OnChainId; status: string }>('/commitments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      issuer: payload.issuer,
+      counterparty: payload.counterparty,
+      terms_hash: payload.termsHash,
+      due_at: payload.dueAt,
+    }),
+  });
 }
 
-export function fetchCommitments(filters: CommitmentFilters = {}): Promise<Commitment[]> {
-  const params = new URLSearchParams()
+// ── Encrypted Terms API ──────────────────────────────────────────────────────
 
-  if (filters.status) params.set('status', filters.status)
-  if (filters.address) params.set('address', filters.address)
+export interface EncryptedTermsPayload {
+  commitmentId: string;
+  issuer: string;
+  counterparty: string;
+  /** base64url(IV || AES-GCM ciphertext || auth-tag) — never plaintext */
+  ciphertext: string;
+}
+
+export interface EncryptedTermsResponse {
+  ciphertext: string;
+  issuer: string;
+  counterparty: string;
+  createdAt: string;
+}
+
+/**
+ * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
+ * The backend never receives plaintext — only an opaque encrypted blob.
+ */
+export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ message: string }> {
+  return request<{ message: string }>('/commitments/encrypted', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
 
   const query = params.toString()
   return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`)
