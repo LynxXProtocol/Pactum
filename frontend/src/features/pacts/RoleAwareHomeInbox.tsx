@@ -41,13 +41,11 @@ interface RolePaginationState {
   /** Cursor stack where index 0 is null (page 1), index 1 is cursor for page 2, etc. */
   cursors: Array<string | null>;
   pageIndex: number;
-  snapshotId: string | null;
 }
 
 const INITIAL_PAGINATION: RolePaginationState = {
   cursors: [null],
   pageIndex: 0,
-  snapshotId: null,
 };
 
 const FRESHNESS_TONE_CLASSES: Record<'success' | 'info' | 'warning' | 'danger', string> = {
@@ -83,11 +81,16 @@ export function RoleAwareHomeInbox({
   const headingId = useId();
   const panelId = useId();
   const abortRef = useRef<AbortController | null>(null);
+  const snapshotIdByRoleRef = useRef<Record<InboxRole, string | null>>({
+    buyer: null,
+    seller: null,
+  });
 
   const currentPagination = paginationByRole[activeRole];
   const currentCursor = currentPagination.cursors[currentPagination.pageIndex] ?? null;
 
   const resetRolePagination = useCallback((role: InboxRole) => {
+    snapshotIdByRoleRef.current[role] = null;
     setPaginationByRole((prev) => ({
       ...prev,
       [role]: INITIAL_PAGINATION,
@@ -118,20 +121,13 @@ export function RoleAwareHomeInbox({
         cursor: currentCursor,
         pageSize,
         statusFilter,
-        snapshotId: currentPagination.snapshotId,
+        snapshotId: snapshotIdByRoleRef.current[activeRole],
         signal: controller.signal,
       })
       .then((res) => {
         if (!active) return;
+        snapshotIdByRoleRef.current[activeRole] = res.snapshotId;
         setPageData(res);
-        setPaginationByRole((prev) => {
-          const roleState = prev[activeRole];
-          if (roleState.snapshotId === res.snapshotId) return prev;
-          return {
-            ...prev,
-            [activeRole]: { ...roleState, snapshotId: res.snapshotId },
-          };
-        });
       })
       .catch((err: unknown) => {
         if (!active) return;
@@ -160,16 +156,7 @@ export function RoleAwareHomeInbox({
       active = false;
       controller.abort();
     };
-  }, [
-    walletAddress,
-    dataSource,
-    activeRole,
-    currentCursor,
-    currentPagination.snapshotId,
-    pageSize,
-    statusFilter,
-    refreshNonce,
-  ]);
+  }, [walletAddress, dataSource, activeRole, currentCursor, pageSize, statusFilter, refreshNonce]);
 
   const handleRoleSwitch = (nextRole: InboxRole) => {
     if (nextRole === activeRole) return;
