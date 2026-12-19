@@ -18,6 +18,7 @@ import {
   buildTransactionPreview,
   formatPreviewAmount,
   requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
   DISPUTE_STAKE_AMOUNT_RAW,
   type MoneyActionIntent,
 } from './transactionPreview';
@@ -73,6 +74,70 @@ function transferXdr(to: string, amount: bigint): string {
     ],
     USDC_CONTRACT,
   );
+}
+
+const REGISTRY_CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 41));
+const NATIVE_SAC_CONTRACT = Asset.native().contractId(Networks.TESTNET);
+
+/**
+ * Prepared `dispute` transaction whose auth entry authorizes the registry
+ * pulling the stake from the signer through `tokenContractId` — the shape
+ * simulation produces when DisputeToken is configured to that contract.
+ */
+function disputeXdrWithStake(
+  tokenContractId: string,
+  amountRaw: bigint,
+  to: string = REGISTRY_CONTRACT,
+): string {
+  const disputeArgs = [nativeToScVal(9n, { type: 'u64' }), xdr.ScVal.scvString('reason')];
+  const invoke = new xdr.InvokeContractArgs({
+    contractAddress: Address.fromString(REGISTRY_CONTRACT).toScAddress(),
+    functionName: 'dispute',
+    args: disputeArgs,
+  });
+  const stakeTransfer = new xdr.SorobanAuthorizedInvocation({
+    function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(
+      new xdr.InvokeContractArgs({
+        contractAddress: Address.fromString(tokenContractId).toScAddress(),
+        functionName: 'transfer',
+        args: [
+          Address.fromString(SIGNER.publicKey()).toScVal(),
+          Address.fromString(to).toScVal(),
+          nativeToScVal(amountRaw, { type: 'i128' }),
+        ],
+      }),
+    ),
+    subInvocations: [],
+  });
+  const entry = new xdr.SorobanAuthorizationEntry({
+    credentials: xdr.SorobanCredentials.sorobanCredentialsSourceAccount(),
+    rootInvocation: new xdr.SorobanAuthorizedInvocation({
+      function: xdr.SorobanAuthorizedFunction.sorobanAuthorizedFunctionTypeContractFn(invoke),
+      subInvocations: [stakeTransfer],
+    }),
+  });
+  const account = new Account(SIGNER.publicKey(), '100');
+  return new TransactionBuilder(account, {
+    fee: '100000',
+    networkPassphrase: Networks.TESTNET,
+  })
+    .addOperation(
+      Operation.invokeHostFunction({
+        func: xdr.HostFunction.hostFunctionTypeInvokeContract(invoke),
+        auth: [entry],
+      }),
+    )
+    .setTimeout(60)
+    .build()
+    .toXDR();
+}
+
+function explainDispute(xdrStr: string) {
+  return explainTransactionEnvelope(xdrStr, {
+    networkPassphrase: Networks.TESTNET,
+    signerAddress: SIGNER.publicKey(),
+    expectedContractIds: [REGISTRY_CONTRACT],
+  });
 }
 
 describe('buildTransactionPreview (PACT-105)', () => {
@@ -261,25 +326,29 @@ describe('buildTransactionPreview (PACT-105)', () => {
     expect(preview.blockers.map((b) => b.code)).toContain('INTENT_MISMATCH');
   });
 
-  it('shows the dispute stake debit and blocks missing stake details', () => {
-    const disputeXdr = sorobanXdr('dispute', [
-      nativeToScVal(9n, { type: 'u64' }),
-      xdr.ScVal.scvString('reason'),
-    ]);
+  it('shows the dispute stake debit established from the prepared transaction', () => {
+    // DisputeToken configured to the native SAC: the authorized stake
+    // transfer in the exact prepared transaction establishes XLM + amount.
+    const explanation = explainDispute(
+      disputeXdrWithStake(NATIVE_SAC_CONTRACT, BigInt(DISPUTE_STAKE_AMOUNT_RAW)),
+    );
+    const stakeIntent = stakeIntentFromExplanation(explanation);
+    expect(stakeIntent?.token).toMatchObject({ code: 'XLM', assetId: 'native', supported: true });
+    expect(stakeIntent?.amounts?.[0].amountRaw).toBe(DISPUTE_STAKE_AMOUNT_RAW);
+    expect(stakeIntent?.destination).toBe(REGISTRY_CONTRACT);
+
     const preview = buildTransactionPreview({
       intent: {
         action: 'dispute',
         signerAddress: SIGNER.publicKey(),
         networkPassphrase: Networks.TESTNET,
-        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
-        amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
-        destination: PACTUM_CONTRACT,
+        ...stakeIntent,
         destinationLabel: 'Dispute stake escrow (registry)',
-        contractId: PACTUM_CONTRACT,
+        contractId: REGISTRY_CONTRACT,
         functionName: 'dispute',
         preparedAtMs: NOW,
       },
-      explanation: explain(disputeXdr),
+      explanation,
       nowMs: NOW,
     });
     expect(preview.status).toBe('ready');
@@ -296,6 +365,84 @@ describe('buildTransactionPreview (PACT-105)', () => {
       nowMs: NOW,
     });
     expect(missing.blockers.map((b) => b.code)).toContain('MISSING_ECONOMIC_DETAILS');
+  });
+
+  it('blocks a dispute preview that assumes XLM when the stake token differs', () => {
+    // Registry DisputeToken is the USDC contract, but the preview intent
+    // claims the stake is XLM: mismatch must block before wallet approval.
+    const explanation = explainDispute(
+      disputeXdrWithStake(USDC_CONTRACT, BigInt(DISPUTE_STAKE_AMOUNT_RAW)),
+    );
+    expect(stakeIntentFromExplanation(explanation)?.token).toMatchObject({
+      code: 'USDC',
+      assetId: USDC_CONTRACT,
+    });
+    const preview = buildTransactionPreview({
+      intent: {
+        action: 'dispute',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+        amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+        destination: REGISTRY_CONTRACT,
+        contractId: REGISTRY_CONTRACT,
+        functionName: 'dispute',
+        preparedAtMs: NOW,
+      },
+      explanation,
+      nowMs: NOW,
+    });
+    expect(preview.canConfirm).toBe(false);
+    expect(preview.blockers.map((b) => b.code)).toContain('INTENT_MISMATCH');
+
+    // Same token, wrong amount also blocks.
+    const wrongAmount = buildTransactionPreview({
+      intent: {
+        action: 'dispute',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        token: { code: 'USDC', assetId: USDC_CONTRACT, decimals: 7, supported: true },
+        amounts: [{ label: 'Dispute stake', amountRaw: '1' }],
+        destination: REGISTRY_CONTRACT,
+        contractId: REGISTRY_CONTRACT,
+        functionName: 'dispute',
+        preparedAtMs: NOW,
+      },
+      explanation,
+      nowMs: NOW,
+    });
+    expect(wrongAmount.canConfirm).toBe(false);
+    expect(wrongAmount.blockers.map((b) => b.code)).toContain('INTENT_MISMATCH');
+  });
+
+  it('blocks dispute signing when the stake cannot be established from the transaction', () => {
+    // No authorized stake transfer in the prepared transaction (e.g. the
+    // registry pays the stake itself, as in resolve_dispute): never preview
+    // an assumed XLM stake — block instead.
+    const disputeXdr = sorobanXdr(
+      'dispute',
+      [nativeToScVal(9n, { type: 'u64' }), xdr.ScVal.scvString('reason')],
+      REGISTRY_CONTRACT,
+    );
+    const explanation = explainDispute(disputeXdr);
+    expect(stakeIntentFromExplanation(explanation)).toBeNull();
+    const preview = buildTransactionPreview({
+      intent: {
+        action: 'dispute',
+        signerAddress: SIGNER.publicKey(),
+        networkPassphrase: Networks.TESTNET,
+        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+        amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
+        destination: REGISTRY_CONTRACT,
+        contractId: REGISTRY_CONTRACT,
+        functionName: 'dispute',
+        preparedAtMs: NOW,
+      },
+      explanation,
+      nowMs: NOW,
+    });
+    expect(preview.canConfirm).toBe(false);
+    expect(preview.blockers[0].message).toContain('could not be established');
   });
 
   it('does not classify a contract resolver as a token transfer on create', () => {
@@ -348,6 +495,17 @@ describe('requireTransactionPreviewApproval', () => {
     const confirm = vi.fn(async () => true);
     await expect(requireTransactionPreviewApproval(ready, confirm)).resolves.toBeUndefined();
     expect(confirm).toHaveBeenCalledWith(ready);
+  });
+
+  it('fails closed for a ready preview when no confirmation handler is present', async () => {
+    await expect(
+      requireTransactionPreviewApproval(
+        ready,
+        undefined as unknown as (preview: typeof ready) => Promise<boolean>,
+      ),
+    ).rejects.toMatchObject({
+      diagnosticCode: expect.stringContaining('PREVIEW_CONFIRMATION_REQUIRED'),
+    });
   });
 
   it('throws a diagnosable, private-data-free error on cancel', async () => {

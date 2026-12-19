@@ -283,8 +283,11 @@ export interface CreateCommitmentParams {
   networkPassphrase?: string;
   onStatusUpdate?: (statusMessage: string) => void;
   walletProvider?: WalletProvider;
-  /** PACT-105: UI confirmation gate shown before wallet approval. */
-  onPreview?: (preview: TransactionPreview) => Promise<boolean>;
+  /**
+   * PACT-105: UI confirmation gate shown before wallet approval. Required —
+   * signing is blocked without a preview confirmation handler (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
 }
 
 export interface CreateCommitmentResult {

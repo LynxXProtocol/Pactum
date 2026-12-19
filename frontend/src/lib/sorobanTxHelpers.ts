@@ -20,7 +20,7 @@ import { authorizeProtectedAction } from './walletAuthority';
 import {
   buildTransactionPreview,
   requireTransactionPreviewApproval,
-  DISPUTE_STAKE_AMOUNT_RAW,
+  stakeIntentFromExplanation,
   type MoneyAction,
   type MoneyActionIntent,
   type TransactionPreview,
@@ -46,8 +46,12 @@ const METHOD_ACTIONS: Readonly<Record<string, MoneyAction>> = {
 export interface TransactionPreviewOptions {
   /** Economic intent shown to the user; defaults are derived from the call. */
   previewIntent?: Partial<MoneyActionIntent>;
-  /** UI gate: resolves true only when the user confirms the preview. */
-  onPreview?: (preview: TransactionPreview) => Promise<boolean>;
+  /**
+   * UI gate: resolves true only when the user confirms the preview.
+   * Required — a money action must never reach the wallet without the
+   * preview being shown and explicitly confirmed (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
 }
 
 const BASE_FEE = '100000';
@@ -84,7 +88,8 @@ export async function submitGenericSorobanTx({
   onExplain?: (explanation: TransactionExplanation) => void;
   /** PACT-105: economic intent + UI confirmation gate shown before signing. */
   previewIntent?: Partial<MoneyActionIntent>;
-  onPreview?: (preview: TransactionPreview) => Promise<boolean>;
+  /** Required confirmation gate; signing is blocked without it. */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -151,12 +156,25 @@ export async function submitGenericSorobanTx({
   // PACT-105: every money action shows signer/network/token/amounts/
   // destination/warnings and blocks intent mismatch or unsupported
   // operations before the wallet is asked to approve anything.
+  const action = previewIntent?.action ?? METHOD_ACTIONS[methodName] ?? 'transfer';
+  // Dispute stake token/amount/destination come from the stake transfer the
+  // signer authorizes in the exact prepared transaction (the registry pulls
+  // it through its configured DisputeToken contract — not assumed XLM). When
+  // the prepared transaction does not establish a stake transfer, no stake
+  // intent is invented and the preview blocks signing. A caller-supplied
+  // intent still wins here, but is then validated against that transfer and
+  // blocked on any mismatch.
+  const stakeIntent =
+    action === 'dispute' || action === 'resolve_dispute'
+      ? stakeIntentFromExplanation(explanation)
+      : null;
   const preview = buildTransactionPreview({
     intent: {
+      ...(stakeIntent ?? {}),
       ...previewIntent,
       // Signer/network/contract/function always come from the actual call,
       // never from caller-supplied preview data.
-      action: previewIntent?.action ?? METHOD_ACTIONS[methodName] ?? 'transfer',
+      action,
       signerAddress,
       networkPassphrase,
       contractId,
@@ -266,8 +284,8 @@ export async function submitAttest(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
-  previewOptions?: TransactionPreviewOptions,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -288,8 +306,8 @@ export async function submitDispute(
   reason: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
-  previewOptions?: TransactionPreviewOptions,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -302,13 +320,11 @@ export async function submitDispute(
     walletProvider: provider,
     onStatusUpdate,
     ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
     previewIntent: {
-      token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
-      amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
-      destination:
-        import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
       destinationLabel: 'Dispute stake escrow (registry)',
-      ...previewOptions?.previewIntent,
+      ...previewOptions.previewIntent,
     },
   });
 }
@@ -318,8 +334,8 @@ export async function submitResolve(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
-  previewOptions?: TransactionPreviewOptions,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -332,12 +348,14 @@ export async function submitResolve(
     walletProvider: provider,
     onStatusUpdate,
     ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
+    // The registry pays the stake itself, so if the prepared transaction
+    // does not establish the stake transfer, signing blocks rather than
+    // previewing an assumed XLM stake.
     previewIntent: {
-      token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
-      amounts: [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }],
-      destination: 'Winning party',
       destinationLabel: 'Stake paid to',
-      ...previewOptions?.previewIntent,
+      ...previewOptions.previewIntent,
     },
   });
 }
@@ -345,8 +363,8 @@ export async function submitResolve(
 export async function submitInitRegistry(
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
-  previewOptions?: TransactionPreviewOptions,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   return submitGenericSorobanTx({
     methodName: 'init',
