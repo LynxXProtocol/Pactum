@@ -24,6 +24,8 @@ import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
 import { SupportLookupService } from './payments/supportLookup';
+import { createProtectedActionsRouter } from './payments/protectedActionsRoutes';
+import { createRateLimitStore } from './payments/rateLimit';
 import { logger } from './logger/logger';
 import client from 'prom-client';
 import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
@@ -185,6 +187,9 @@ redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {
   ttlSeconds: Number(process.env.REPUTATION_CACHE_TTL_SECONDS ?? 300),
 });
+// Distributed rate-limit store (PACT-083). Uses Redis when available and
+// degrades to process-local limits with explicit degraded headers when not.
+const actionRateLimitStore = createRateLimitStore(redis);
 
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the
@@ -274,6 +279,13 @@ app.use(
     token: process.env.SUPPORT_OPERATOR_TOKEN,
   }),
 );
+
+// -- Action-specific distributed rate limits (PACT-083) -----------------------
+// Protects invitations, uploads, and sponsorship actions from abuse. Each action
+// is limited by validated actor identity AND network source. Redis backs the
+// counters when available; on Redis/cache failure the limiter degrades to a
+// process-local limit and marks responses with X-RateLimit-Degraded: local.
+app.use('/api/v1/actions', createProtectedActionsRouter({ store: actionRateLimitStore }));
 
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);
