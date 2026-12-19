@@ -66,3 +66,9 @@ local walkthroughs and tests.
   loading/retry, file validation, upload progress, retry with the same idempotency
   key, explicit confirmation/cancel/receipt, confirmation retry, and private evidence
   opened through the authenticated transport with a local blob URL only.
+
+## Buyer acceptance and funding (PACT-093 / #501)
+
+See [`buyerFunding/README.md`](./buyerFunding/README.md) for the buyer share-link
+journey: terms review, canonical-intent consent, funding states, invariants and
+rollback.
