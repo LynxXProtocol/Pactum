@@ -27,12 +27,12 @@ COPY packages/domain/package.json ./packages/domain/
 COPY packages/settlement/package.json ./packages/settlement/
 COPY evm/package.json ./evm/
 COPY zk/package.json ./zk/
-RUN npm ci -w backend --include-workspace-root=false
+RUN npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
 
 COPY packages/domain ./packages/domain
 COPY packages/settlement ./packages/settlement
 COPY backend ./backend
-RUN npm run build -w packages/settlement && npm run build -w backend
+RUN npm run build -w backend
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
 FROM node:22.24.0-alpine
