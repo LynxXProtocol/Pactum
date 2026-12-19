@@ -163,6 +163,15 @@ export default function CreateCommitmentWizard({
 
   const [simulationPreview, setSimulationPreview] = useState<SimulationPreview | null>(null);
   const [showSimModal, setShowSimModal] = useState(false);
+  // Snapshot the signer/provider/network/counterparty the preview was built
+  // for. Display and submission both use this snapshot; a wallet change
+  // while the preview waits invalidates it (see effect below).
+  const [previewSnapshot, setPreviewSnapshot] = useState<{
+    signerAddress: string;
+    provider: string | null;
+    counterparty: string;
+    networkPassphrase: string;
+  } | null>(null);
 
   /**
    * Ref for storing promise resolvers for the simulation preview modal.
@@ -183,6 +192,23 @@ export default function CreateCommitmentWizard({
     resolve: () => void;
     reject: (error: Error) => void;
   } | null>(null);
+
+  // Invalidate a pending preview if the connected wallet changes: the
+  // confirmed signer must be the submitted signer.
+  useEffect(() => {
+    if (!showSimModal || !previewSnapshot) return;
+    if (
+      connectedAddress !== previewSnapshot.signerAddress ||
+      (provider ?? null) !== previewSnapshot.provider
+    ) {
+      modalResolverRef.current?.reject(
+        new Error('Wallet changed while reviewing the preview. Review the new wallet and retry.'),
+      );
+      modalResolverRef.current = null;
+      setShowSimModal(false);
+      setPreviewSnapshot(null);
+    }
+  }, [showSimModal, previewSnapshot, connectedAddress, provider]);
 
   /**
    * Ref to track whether the component is still mounted.
@@ -364,6 +390,14 @@ export default function CreateCommitmentWizard({
 
       // Preflight simulation before prompting Freighter
       setStatusMessage('Running preflight simulation...');
+      const { Networks: SnapshotNetworks } = await import('@stellar/stellar-sdk');
+      setPreviewSnapshot({
+        signerAddress: connectedAddress,
+        provider: provider ?? null,
+        counterparty: data.counterparty,
+        networkPassphrase:
+          import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || SnapshotNetworks.TESTNET,
+      });
       setShowSimModal(true);
       setSimulationPreview(null);
 
@@ -450,9 +484,11 @@ export default function CreateCommitmentWizard({
           setShowSimModal(false);
           return;
         }
-        // Non-fatal: if preflight itself errors, proceed anyway with a warning
-        console.warn('[Preflight] simulation error, proceeding anyway:', simErr);
+        // PACT-105 fail-closed: without a successful preview the user has not
+        // reviewed signer/network/destination, so never proceed to signing.
+        console.warn('[Preflight] simulation error, aborting before signing:', simErr);
         setShowSimModal(false);
+        throw simErr;
       }
 
       // Best-effort registration with the backend so the dashboard can list
@@ -473,12 +509,19 @@ export default function CreateCommitmentWizard({
 
       // Submit Soroban transaction to Stellar Testnet via the connected wallet.
       // Errors propagate to the outer catch so users always see on-chain failures.
+      if (
+        !previewSnapshot ||
+        connectedAddress !== previewSnapshot.signerAddress ||
+        (provider ?? null) !== previewSnapshot.provider
+      ) {
+        throw new Error('Wallet changed while reviewing the preview. Review the new wallet and retry.');
+      }
       const result = await submitCreateCommitment({
-        issuerAddress: connectedAddress,
-        counterpartyAddress: data.counterparty,
+        issuerAddress: previewSnapshot.signerAddress,
+        counterpartyAddress: previewSnapshot.counterparty,
         termsHashHex,
         dueAtSeconds,
-        walletProvider: provider ?? 'freighter',
+        walletProvider: (previewSnapshot.provider as typeof provider) ?? 'freighter',
         onStatusUpdate: (msg: string) => setStatusMessage(msg),
       });
 
@@ -1191,6 +1234,34 @@ export default function CreateCommitmentWizard({
       <SimulationPreviewModal
         isOpen={showSimModal}
         preview={simulationPreview}
+        details={(() => {
+          const passphrase =
+            previewSnapshot?.networkPassphrase ??
+            import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE ??
+            'Test SDF Network ; September 2015';
+          const network =
+            passphrase === 'Test SDF Network ; September 2015'
+              ? { label: 'Stellar Testnet', warning: 'Stellar Testnet: no mainnet funds will move.', blocked: undefined }
+              : passphrase === 'Public Global Stellar Network ; September 2015'
+                ? { label: 'Stellar Mainnet', warning: 'Stellar Mainnet: real funds will move for the network fee.', blocked: undefined }
+                : passphrase === 'Standalone Network ; February 2017'
+                  ? { label: 'Stellar Standalone (local)', warning: 'Local standalone network: no mainnet funds will move.', blocked: undefined }
+                  : {
+                      label: 'Unsupported network',
+                      warning: 'The configured network is not recognized, so this cannot be approved.',
+                      blocked: 'Unsupported network configuration.',
+                    };
+          return {
+            signerAddress: previewSnapshot?.signerAddress ?? connectedAddress ?? null,
+            networkLabel: network.label,
+            destinationLabel: 'Counterparty',
+            destination: previewSnapshot?.counterparty ?? values.counterparty ?? null,
+            tokenLabel: 'No token transfer',
+            amountLabel: 'No funds move in this action (network fee only)',
+            warnings: [network.warning, 'Creating a pact records its terms hash on-chain.'],
+            blockedReason: network.blocked,
+          };
+        })()}
         onConfirm={() => {
           if (modalResolverRef.current) {
             modalResolverRef.current.resolve();

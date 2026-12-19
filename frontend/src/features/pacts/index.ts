@@ -32,7 +32,10 @@ export type {
   DemoWalkthroughLinks,
 } from './demoEngine';
 export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
-export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  DisputeRefundJourneyPanel,
+  type DisputeRefundJourneyPanelProps,
+} from './DisputeRefundJourneyPanel';
 export {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -51,3 +54,27 @@ export type {
   ResolutionRuleSummary,
   ResolvedAllocationView,
 } from './types';
+export {
+  MONEY_ACTION_LABELS,
+  TransactionPreviewBlockedError,
+  buildTransactionPreview,
+  formatPreviewAmount,
+  networkLabelForPassphrase,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+} from '../../lib/transactionPreview';
+export type {
+  MoneyAction,
+  MoneyActionIntent,
+  PreviewAmount,
+  PreviewBlocker,
+  PreviewBlockerCode,
+  PreviewToken,
+  TransactionPreview,
+  TransactionPreviewStatus,
+} from '../../lib/transactionPreview';
+export {
+  TransactionPreviewDialog,
+  TransactionPreviewSummary,
+  useTransactionPreviewGate,
+} from './components/TransactionPreviewDialog';
