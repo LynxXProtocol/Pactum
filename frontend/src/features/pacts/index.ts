@@ -1,4 +1,46 @@
 export { default as PactsDemoMode } from './PactsDemoMode';
+export { default as ReceiptPanel, ReceiptView, type ReceiptPanelProps } from './ReceiptPanel';
+export {
+  RECEIPT_EXPORT_VERSION,
+  RECEIPT_PRIVACY_NOTICE,
+  ReceiptExportError,
+  buildReceiptExport,
+  downloadReceipt,
+  receiptFileName,
+  serializeReceiptCsv,
+  serializeReceiptJson,
+} from './receiptExport';
+export type { ReceiptExportDocument, ReceiptExportFormat } from './receiptExport';
+export {
+  assertPrivateReceipt,
+} from './receiptValidation';
+export {
+  explorerUrl,
+  formatReceiptAmount,
+  getReceiptStatusMeta,
+  isReceiptCompleted,
+} from './receiptFormat';
+export { createHttpReceiptTransport, type ReceiptTransport } from './receiptApi';
+export {
+  createFixtureReceipt,
+  createFixtureReceiptForOutcome,
+  createFixtureReceiptTransport,
+  FIXTURE_RECEIPT_ID,
+  FIXTURE_TX_HASH,
+} from './receiptFixtures';
+export {
+  initialState as initialReceiptState,
+  receiptReducer,
+  type ReceiptAction,
+  type ReceiptExportState,
+  type ReceiptViewState,
+} from './receiptWorkflow';
+export { ReceiptApiError } from './receiptTypes';
+export type {
+  PaymentReceipt,
+  ReceiptAmounts,
+  ReceiptOutcome,
+} from './receiptTypes';
 export {
   DEMO_DISCLAIMER,
   DEMO_EMPTY_MESSAGE,

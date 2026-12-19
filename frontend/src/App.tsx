@@ -33,6 +33,7 @@ import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext'
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import ReceiptPanel from './features/pacts/ReceiptPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -264,6 +265,7 @@ export default function App() {
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
+  const [receiptPactId, setReceiptPactId] = useState('1');
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -559,6 +561,31 @@ export default function App() {
                 </svg>
               </span>
               Proof of Delivery
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'receipt' ? 'active' : ''}`}
+              id="nav-receipt"
+              aria-label="Receipt and export navigation"
+              onClick={() => {
+                setActivePage('receipt');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h10v11l-2-1.2-2 1.2-2-1.2-2 1.2z" />
+                  <path d="M5.5 5.5h5M5.5 8h5" />
+                </svg>
+              </span>
+              Receipt &amp; Export
             </button>
 
             <button
@@ -881,7 +908,9 @@ export default function App() {
                       ? 'Create Commitment'
                       : activePage === 'delivery'
                         ? 'Proof of Delivery'
-                        : activePage === 'attest'
+                        : activePage === 'receipt'
+                          ? 'Receipt & Export'
+                          : activePage === 'attest'
                           ? 'Attest'
                           : activePage === 'dispute'
                             ? 'Raise Dispute'
@@ -1308,6 +1337,49 @@ export default function App() {
               ) : (
                 <div className="inline-alert warning">
                   Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Private Receipt and Export (PACT-102 / #444)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'receipt' ? 'active' : ''}`}
+            id="page-receipt"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Payment Receipt</div>
+                <div className="section-sub">
+                  Review amounts, fees, outcome and the public explorer reference, then export a
+                  private-safe record
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="receipt-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="receipt-pact-id"
+                  className="form-input"
+                  value={receiptPactId}
+                  onChange={(event) => setReceiptPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'receipt' &&
+              (receiptPactId ? (
+                <ReceiptPanel
+                  key={`${receiptPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={receiptPactId}
+                  viewerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to view its payment receipt.
                 </div>
               ))}
           </section>
