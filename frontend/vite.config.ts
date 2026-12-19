@@ -75,6 +75,9 @@ export default defineConfig(({ mode }) => {
         // PACT-057: bundle the wallet-authority package straight from source so the
         // host build/dev does not depend on a separate `packages/wallet` build step.
         '@pactum/wallet': path.resolve(import.meta.dirname, '../packages/wallet/src/index.ts'),
+        // CI installs only the frontend workspaces, so resolve the shared domain
+        // package from source instead of requiring a separate build step.
+        '@pactum/domain': path.resolve(import.meta.dirname, '../packages/domain/src/index.ts'),
       },
     },
     define: {

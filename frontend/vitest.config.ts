@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      '@pactum/domain': path.resolve(import.meta.dirname, '../packages/domain/src/index.ts'),
     },
   },
   test: {

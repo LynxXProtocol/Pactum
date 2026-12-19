@@ -9,6 +9,7 @@
     "skipLibCheck": true,
     "paths": {
       "@/*": ["./src/*"],
+      "@pactum/domain": ["../packages/domain/src/index.ts"],
       "@pactum/wallet": ["../packages/wallet/src/index.ts"]
     },
     /* Bundler mode */

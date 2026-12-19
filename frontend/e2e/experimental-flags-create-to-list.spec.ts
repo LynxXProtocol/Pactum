@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
 import { installSuccessfulSorobanRpc } from './mock-soroban-success';
 
 /**
@@ -28,9 +29,13 @@ import { installSuccessfulSorobanRpc } from './mock-soroban-success';
  * - Mesh off: the mesh entrypoint renders its accessible disabled notice.
  */
 
-const MOCK_ADDRESS = 'GASV7ZZOPNYYFEPJ6N3GX4VINJELUQQDRX6UWWOO43F55CV6OBQUEGVK';
+// Deterministic test-only keypair so the Freighter mock returns a real
+// signature from the connected signer. No real account or secret is involved.
+const TEST_SIGNER = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21));
+const MOCK_ADDRESS = TEST_SIGNER.publicKey();
 const COUNTERPARTY = 'GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB';
-const SHORT_ADDRESS = 'GASV7Z...EGVK';
+const SHORT_ADDRESS = `${MOCK_ADDRESS.slice(0, 6)}...${MOCK_ADDRESS.slice(-4)}`;
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 const COMMITMENT_ID = 42;
 
 const bridgeEnabled = process.env.VITE_EXPERIMENTAL_CRDT_BRIDGE === 'true';
@@ -41,7 +46,7 @@ async function installFreighterMock(page: Page) {
   await page.addInitScript(
     ({ mockAddress }: any) => {
       (window as any).freighter = {};
-      window.addEventListener('message', (event: MessageEvent) => {
+      window.addEventListener('message', async (event: MessageEvent) => {
         if (event.source !== window) return;
         const data = event.data;
         if (!data || data.source !== 'FREIGHTER_EXTERNAL_MSG_REQUEST') return;
@@ -77,9 +82,10 @@ async function installFreighterMock(page: Page) {
           case 'SUBMIT_TRANSACTION':
           case 'REQUEST_SIGN_TRANSACTION': {
             const txXdr = data.transactionXdr ?? data.transaction ?? '';
+            const signedXdr = await (window as any).__e2eSignFreighterTx(txXdr);
             response = {
-              signedTxXdr: txXdr,
-              signedTransaction: txXdr,
+              signedTxXdr: signedXdr,
+              signedTransaction: signedXdr,
               signerAddress: mockAddress,
             };
             break;
@@ -131,6 +137,11 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
     encrypted: false,
   };
 
+  await page.exposeFunction('__e2eSignFreighterTx', (unsignedXdr: string) => {
+    const tx = TransactionBuilder.fromXDR(unsignedXdr, TESTNET_PASSPHRASE);
+    tx.sign(TEST_SIGNER);
+    return tx.toXDR();
+  });
   await installFreighterMock(page);
   await installSuccessfulSorobanRpc(page, { commitmentId: COMMITMENT_ID });
 

@@ -27,10 +27,10 @@ describe('Numeric ID Collision Guard Tooling (Pactum #232)', () => {
     assert.equal(result.valid, true, `Migration collisions detected: ${result.errors.join('; ')}`);
     assert.equal(result.errors.length, 0);
     assert.ok(
-      result.totalMigrations >= 11,
-      `Expected >=11 migrations, found ${result.totalMigrations}`,
+      result.totalMigrations >= 17,
+      `Expected >=17 migrations, found ${result.totalMigrations}`,
     );
-    assert.equal(result.maxPrefix, 11);
+    assert.equal(result.maxPrefix, 17);
   });
 
   it('should detect duplicate discriminant values in a contract error enum', () => {

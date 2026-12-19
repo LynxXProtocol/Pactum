@@ -22,10 +22,7 @@ export type PactCursorDecodeResult =
   | { readonly ok: false; readonly error: CursorDecodeError; readonly message: string };
 
 export type CursorDecodeError =
-  | 'malformed_token'
-  | 'unsupported_cursor_version'
-  | 'invalid_cursor_time'
-  | 'invalid_cursor_id';
+  'malformed_token' | 'unsupported_cursor_version' | 'invalid_cursor_time' | 'invalid_cursor_id';
 
 function isValidIsoTime(value: unknown): value is string {
   if (typeof value !== 'string' || value.length === 0) return false;
@@ -33,18 +30,33 @@ function isValidIsoTime(value: unknown): value is string {
   return Number.isFinite(parsed);
 }
 
+// Buffer's browser polyfill does not implement the `base64url` encoding, so
+// encode/decode through standard base64 and translate the URL-safe alphabet.
+function toBase64Url(value: string): string {
+  return Buffer.from(value, 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+function fromBase64Url(token: string): string {
+  const normalized = token.replace(/-/g, '+').replace(/_/g, '/');
+  const padding = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+  return Buffer.from(normalized + padding, 'base64').toString('utf8');
+}
+
 /** Encodes a keyset cursor with a version discriminator. */
 export function encodePactCursor(cursor: { time: string; id: string | number | bigint }): string {
   if (!isValidIsoTime(cursor.time)) {
-    throw new ContractValidationError('INVALID_CURSOR', 'Cursor time must be an ISO-8601 timestamp.', [
-      { field: 'time', code: 'invalid_cursor_time', message: 'Cursor time is not parseable.' },
-    ]);
+    throw new ContractValidationError(
+      'INVALID_CURSOR',
+      'Cursor time must be an ISO-8601 timestamp.',
+      [{ field: 'time', code: 'invalid_cursor_time', message: 'Cursor time is not parseable.' }],
+    );
   }
   const id = normalizePactId(cursor.id);
-  return Buffer.from(
-    JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }),
-    'utf8',
-  ).toString('base64url');
+  return toBase64Url(JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }));
 }
 
 /**
@@ -58,14 +70,22 @@ export function decodePactCursor(token: string): PactCursorDecodeResult {
 
   let parsed: unknown;
   try {
-    const raw = Buffer.from(token, 'base64url').toString('utf8');
+    const raw = fromBase64Url(token);
     parsed = JSON.parse(raw);
   } catch {
-    return { ok: false, error: 'malformed_token', message: 'Cursor token is not valid base64url JSON.' };
+    return {
+      ok: false,
+      error: 'malformed_token',
+      message: 'Cursor token is not valid base64url JSON.',
+    };
   }
 
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    return { ok: false, error: 'malformed_token', message: 'Cursor payload must be a JSON object.' };
+    return {
+      ok: false,
+      error: 'malformed_token',
+      message: 'Cursor payload must be a JSON object.',
+    };
   }
 
   const record = parsed as Record<string, unknown>;
