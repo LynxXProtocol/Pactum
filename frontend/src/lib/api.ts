@@ -183,39 +183,18 @@ export interface PactumStateProof {
   };
 }
 
-interface StateProofResponse {
-  success: true;
-  proof: PactumStateProof;
+export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed'
+
+export interface FeeSponsorshipResult {
+  innerHash: string
+  transactionHash: string | null
+  status: FeeSponsorshipStatus
 }
 
-// Matches the backend's actual default port (docker-compose.yml PORT: 3000,
-// host-mapped ${BACKEND_PORT:-3000}:3000) -- 4000 was stale and pointed at
-// nothing, which silently dropped every commitments-list fetch.
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
 
-export interface ApiErrorDetail {
-  code: string;
-  message: string;
-  status: number;
-  correlationId?: string;
-  details?: Record<string, unknown>;
-}
-
-export class ApiRequestError extends Error {
-  readonly code: string;
-  readonly status: number;
-  readonly correlationId?: string;
-  readonly details?: Record<string, unknown>;
-
-  constructor(detail: ApiErrorDetail) {
-    super(detail.message);
-    this.name = 'ApiRequestError';
-    this.code = detail.code;
-    this.status = detail.status;
-    this.correlationId = detail.correlationId;
-    this.details = detail.details;
-  }
-}
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_BASE_URL}${path}`, init)
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);
@@ -322,7 +301,11 @@ export async function fetchCommitmentById(
     return null;
   }
   if (!res.ok) {
-    throw new Error(`Request failed: ${res.status} ${res.statusText}`);
+    const body = await res.json().catch(() => null) as { error?: unknown; code?: unknown } | null
+    const message = typeof body?.error === 'string'
+      ? `${body.error}${typeof body.code === 'string' ? ` (${body.code})` : ''}`
+      : `Request failed: ${res.status} ${res.statusText}`
+    throw new Error(message)
   }
   return res.json() as Promise<Commitment>;
 }
@@ -377,17 +360,18 @@ export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ me
   });
 }
 
-/**
- * Fetches the ciphertext blob for a commitment. Decryption happens in the browser.
- *
- * @param commitmentId - The on-chain commitment ID (number as string).
- */
-export function fetchEncryptedTerms(
-  commitmentId: string,
-  signal?: AbortSignal,
-): Promise<EncryptedTermsResponse> {
-  return request<EncryptedTermsResponse>(
-    `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
-    { signal },
-  );
+  const query = params.toString()
+  return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`)
+}
+
+export function submitSponsoredTransaction(transactionXdr: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>('/api/sponsorship', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transactionXdr }),
+  })
+}
+
+export function fetchSponsorshipStatus(innerHash: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>(`/api/sponsorship/${encodeURIComponent(innerHash)}`)
 }
