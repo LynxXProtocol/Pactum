@@ -38,7 +38,7 @@ export const AVAILABLE_REMEDIES: Record<RemedyType, EscalationRemedy> = {
     label: 'Request Refund',
     headline: 'Full Refund',
     description:
-      'Request a full refund of the escrowed amount. The seller agrees to forfeit the payment.',
+      'Request an immediate refund of the escrowed amount. The seller agrees to forfeit the payment.',
     implications: [
       'The escrowed funds are released back to you',
       'The commitment is marked as refunded in your history',

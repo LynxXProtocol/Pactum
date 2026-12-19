@@ -50,4 +50,4 @@ export type {
   ParticipantRole,
   ResolutionRuleSummary,
   ResolvedAllocationView,
-} from './types';
+} from './disputeTypes';

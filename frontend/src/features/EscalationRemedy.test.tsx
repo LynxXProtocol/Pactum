@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import * as matchers from '@testing-library/jest-dom/matchers';
+import type {} from '@testing-library/jest-dom/vitest';
 /**
  * Tests for EscalationRemedy component.
  *
@@ -8,6 +10,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+expect.extend(matchers);
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import EscalationRemedy, { AVAILABLE_REMEDIES } from './EscalationRemedy';
 
@@ -37,7 +40,7 @@ describe('EscalationRemedy', () => {
         />
       );
 
-      expect(screen.getByText(/full refund of the escrowed amount/i)).toBeInTheDocument();
+      expect(screen.getByText(/refund of the escrowed amount/i)).toBeInTheDocument();
       expect(screen.getByText(/neutral dispute review/i)).toBeInTheDocument();
     });
 

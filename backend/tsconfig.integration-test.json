@@ -12,5 +12,9 @@
     "tests/setup.ts",
     "tests/integration/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", "dist-integration-test"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-integration-test"
+  ]
 }

@@ -84,7 +84,7 @@ export const errorCodeHelp: Record<SettlementErrorCode, HelpContext> = {
   APPROVAL_REQUIRED: {
     headline: 'Delivery is awaiting your approval',
     problem:
-      'The seller has submitted a delivery, but it is still awaiting approval. Review and approve it to complete the commitment, or wait for the deadline to request escalation.',
+      'The seller has submitted a delivery that is awaiting approval. Review and approve it to complete the commitment, or wait for the deadline to request escalation.',
     steps: [
       'Review the submitted delivery evidence',
       'Approve it if the work meets the terms',

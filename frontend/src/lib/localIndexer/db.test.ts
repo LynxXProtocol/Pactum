@@ -73,7 +73,7 @@ describe('patchCommitmentStatus', () => {
   it('updates status and outcome on an existing commitment', async () => {
     await upsertCommitment(commitment(1, { status: 'Pending', outcome: null }));
 
-    await patchCommitmentStatus('1', { status: 'Fulfilled', outcome: 'Fulfilled' });
+    await patchCommitmentStatus(1, { status: 'Fulfilled', outcome: 'Fulfilled' });
 
     const [result] = await listCommitments();
     expect(result).toMatchObject({ id: '1', status: 'Fulfilled', outcome: 'Fulfilled' });
@@ -82,14 +82,14 @@ describe('patchCommitmentStatus', () => {
   it('leaves outcome untouched when only status is given, e.g. a dispute', async () => {
     await upsertCommitment(commitment(1, { status: 'Pending', outcome: null }));
 
-    await patchCommitmentStatus('1', { status: 'Disputed' });
+    await patchCommitmentStatus(1, { status: 'Disputed' });
 
     const [result] = await listCommitments();
     expect(result).toMatchObject({ id: '1', status: 'Disputed', outcome: null });
   });
 
   it('is a no-op when the commitment has not been indexed yet', async () => {
-    await patchCommitmentStatus('99', { status: 'Fulfilled', outcome: 'Fulfilled' });
+    await patchCommitmentStatus(99, { status: 'Fulfilled', outcome: 'Fulfilled' });
     expect(await listCommitments()).toEqual([]);
   });
 });

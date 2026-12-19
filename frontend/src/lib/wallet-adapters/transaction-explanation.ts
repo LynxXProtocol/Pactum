@@ -621,9 +621,11 @@ export function explainTransactionEnvelope(
       }
 
       const invokeArgs = hostFn.invokeContract();
-      const contractId = StrKey.encodeContract(
-        Buffer.from(invokeArgs.contractAddress().contractId() as unknown as ArrayLike<number>),
-      );
+      const contractHash = invokeArgs.contractAddress().contractId();
+      if (!(contractHash instanceof Uint8Array) || contractHash.length !== 32) {
+        throw new Error('Invalid contract address in transaction envelope');
+      }
+      const contractId = StrKey.encodeContract(Buffer.from(contractHash));
       const functionName = invokeArgs.functionName().toString('utf8');
       const scArgs = invokeArgs.args();
       const boundedArgs = scArgs.slice(0, MAX_SCVAL_ITEMS).map((a) => summarizeBoundedScVal(a).summary);

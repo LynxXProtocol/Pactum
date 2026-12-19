@@ -29,13 +29,10 @@ import { installSuccessfulSorobanRpc } from './mock-soroban-success';
  * - Mesh off: the mesh entrypoint renders its accessible disabled notice.
  */
 
-// Deterministic test-only keypair so the Freighter mock returns a real
-// signature from the connected signer. No real account or secret is involved.
 const TEST_SIGNER = Keypair.fromRawEd25519Seed(Buffer.alloc(32, 21));
 const MOCK_ADDRESS = TEST_SIGNER.publicKey();
 const COUNTERPARTY = 'GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB';
 const SHORT_ADDRESS = `${MOCK_ADDRESS.slice(0, 6)}...${MOCK_ADDRESS.slice(-4)}`;
-const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 const COMMITMENT_ID = 42;
 
 const bridgeEnabled = process.env.VITE_EXPERIMENTAL_CRDT_BRIDGE === 'true';
@@ -138,7 +135,7 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   };
 
   await page.exposeFunction('__e2eSignFreighterTx', (unsignedXdr: string) => {
-    const tx = TransactionBuilder.fromXDR(unsignedXdr, TESTNET_PASSPHRASE);
+    const tx = TransactionBuilder.fromXDR(unsignedXdr, 'Test SDF Network ; September 2015');
     tx.sign(TEST_SIGNER);
     return tx.toXDR();
   });

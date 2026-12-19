@@ -75,7 +75,7 @@ fn binds_and_verifies_unique_escrow_to_registry_commitment() {
         asset,
         provider,
         escrow,
-        _code_hash,
+        code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -92,7 +92,7 @@ fn binds_and_verifies_unique_escrow_to_registry_commitment() {
         &0,
     );
 
-    let binding = bridge.bind_escrow(
+    let binding = bridge.bind_escrow_v2(
         &pact_id,
         &symbol_short!("testnet"),
         &escrow,
@@ -101,8 +101,11 @@ fn binds_and_verifies_unique_escrow_to_registry_commitment() {
         &asset,
         &100_000_000,
         &terms_digest,
-        &provider,
-        &1,
+        &crate::types::ProviderIdentity {
+            provider: provider.clone(),
+            version: 1,
+            code_hash: code_hash.clone(),
+        },
     );
 
     assert_eq!(binding.pact_id, pact_id);
@@ -149,7 +152,7 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         asset,
         provider,
         escrow,
-        _code_hash,
+        code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -177,7 +180,7 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         &0,
     );
 
-    bridge.bind_escrow(
+    bridge.bind_escrow_v2(
         &pact_1,
         &symbol_short!("testnet"),
         &escrow,
@@ -186,11 +189,14 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         &asset,
         &100_000_000,
         &terms_digest,
-        &provider,
-        &1,
+        &crate::types::ProviderIdentity {
+            provider: provider.clone(),
+            version: 1,
+            code_hash: code_hash.clone(),
+        },
     );
 
-    bridge.bind_escrow(
+    bridge.bind_escrow_v2(
         &pact_2,
         &symbol_short!("testnet"),
         &escrow,
@@ -199,8 +205,11 @@ fn rejects_presenting_same_escrow_for_second_pact() {
         &asset,
         &100_000_000,
         &terms_digest,
-        &provider,
-        &1,
+        &crate::types::ProviderIdentity {
+            provider: provider.clone(),
+            version: 1,
+            code_hash: code_hash.clone(),
+        },
     );
 }
 
@@ -217,7 +226,7 @@ fn rejects_binding_when_terms_digest_mismatches_registry() {
         asset,
         provider,
         escrow,
-        _code_hash,
+        code_hash,
         terms_digest,
     ) = setup_env();
 
@@ -235,7 +244,7 @@ fn rejects_binding_when_terms_digest_mismatches_registry() {
     );
     let wrong_digest = BytesN::from_array(&env, &[0x99; 32]);
 
-    bridge.bind_escrow(
+    bridge.bind_escrow_v2(
         &pact_id,
         &symbol_short!("testnet"),
         &escrow,
@@ -244,7 +253,10 @@ fn rejects_binding_when_terms_digest_mismatches_registry() {
         &asset,
         &100_000_000,
         &wrong_digest,
-        &provider,
-        &1,
+        &crate::types::ProviderIdentity {
+            provider: provider.clone(),
+            version: 1,
+            code_hash: code_hash.clone(),
+        },
     );
 }

@@ -11,11 +11,11 @@ import type {
   ApprovalPactView,
   AssetRef,
   CanonicalReleaseIntent,
-  ApprovalDeliveryRevision,
+  DeliveryRevision,
   PactSnapshot,
   PayoutPreview,
   PayoutWarning,
-} from './types';
+} from './approvalTypes';
 
 /** Canonical asset identifier matching `@pactum/settlement` `assetKey`. */
 export function formatAssetKey(asset: AssetRef): string {
@@ -148,7 +148,7 @@ export async function sha256Hex(input: string): Promise<string> {
  */
 export async function buildIdempotencyKey(
   pact: PactSnapshot,
-  revision: ApprovalDeliveryRevision,
+  revision: DeliveryRevision,
 ): Promise<string> {
   const material = `pactum:release:v1:${pact.network}:${pact.pactId}:${revision.revision}:${revision.contentDigest}:${pact.buyer}`;
   const digest = await sha256Hex(material);
@@ -161,7 +161,7 @@ export async function buildIdempotencyKey(
  */
 export async function buildCanonicalReleaseIntent(
   pact: PactSnapshot,
-  revision: ApprovalDeliveryRevision,
+  revision: DeliveryRevision,
   preview: PayoutPreview,
 ): Promise<CanonicalReleaseIntent> {
   const idempotencyKey = await buildIdempotencyKey(pact, revision);

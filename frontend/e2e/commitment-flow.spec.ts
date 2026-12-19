@@ -693,7 +693,7 @@ test('dashboard: encrypted commitment shows lock badge and decrypt button', asyn
   await expect(page.locator('#decrypt-modal-confirm')).toBeVisible({ timeout: 5000 });
 
   // The modal should identify this wallet as a party (issuer)
-  await expect(page.getByText('✓ authorized')).toBeVisible();
+  await expect(page.getByText('✓ authorized', { exact: true })).toBeVisible();
 
   // Close the modal
   await page.locator('#decrypt-modal-cancel').click();

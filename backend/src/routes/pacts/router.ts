@@ -17,9 +17,7 @@ const pactTermsSchema = z.object({
   amountMinor: z.number().int().positive(),
   currency: z.string().min(1).max(16),
   dueAt: z.string().datetime(),
-  metadata: z
-    .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
-    .optional(),
+  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
 });
 
 const createDraftSchema = z.object({
@@ -33,7 +31,12 @@ const updateDraftSchema = z.object({
 });
 
 const createInvitationSchema = z.object({
-  expiresInSeconds: z.number().int().min(60).max(60 * 60 * 24 * 30).default(86400),
+  expiresInSeconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(60 * 60 * 24 * 30)
+    .default(86400),
   intendedBuyer: z.string().regex(STELLAR_ADDRESS_REGEX).nullable().optional(),
 });
 

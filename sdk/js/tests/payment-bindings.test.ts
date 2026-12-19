@@ -15,6 +15,7 @@ import {
   encodeI128,
   encodeOptionAddress,
   encodeOptionU32,
+  encodeProviderIdentity,
   encodeSymbol,
   encodeU32,
   encodeU64,
@@ -88,11 +89,12 @@ describe('generated payment contract bindings', () => {
         ['schema_id', xdr.ScVal.scvVoid()],
         ['attestors', xdr.ScVal.scvVec([])],
         ['counters', encodeU64(counters)],
-      ].map(([name, value]) =>
-        new xdr.ScMapEntry({
-          key: xdr.ScVal.scvSymbol(name as string),
-          val: value as xdr.ScVal,
-        }),
+      ].map(
+        ([name, value]) =>
+          new xdr.ScMapEntry({
+            key: xdr.ScVal.scvSymbol(name as string),
+            val: value as xdr.ScVal,
+          }),
       ),
     );
 
@@ -124,7 +126,7 @@ describe('generated payment contract bindings', () => {
       xdr.ScVal.scvBool(true),
     ]);
 
-    const bindingCall = PactBridgeBindings.bind_escrow({
+    const bindingCall = PactBridgeBindings.bind_escrow_v2({
       pact_id: 15n,
       network: 'testnet',
       escrow_address: seller,
@@ -133,10 +135,9 @@ describe('generated payment contract bindings', () => {
       asset: buyer,
       amount: 25_000_000n,
       terms_digest: digest,
-      provider: seller,
-      provider_version: 3,
+      identity: { provider: seller, version: 3, code_hash: digest },
     });
-    expect(bindingCall.method).toBe('bind_escrow');
+    expect(bindingCall.method).toBe('bind_escrow_v2');
     expect(bindingCall.args).toEqual([
       encodeU64(15n),
       encodeSymbol('testnet'),
@@ -146,9 +147,9 @@ describe('generated payment contract bindings', () => {
       encodeAddress(buyer),
       encodeI128(25_000_000n),
       encodeBytes32(digest),
-      encodeAddress(seller),
-      encodeU32(3),
+      encodeProviderIdentity({ provider: seller, version: 3, code_hash: digest }),
     ]);
+    expect(scValToNative(bindingCall.args[8]).version).toBe(3);
     expect(scValToNative(bindingCall.args[0])).toBe(15n);
   });
 

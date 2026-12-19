@@ -144,9 +144,9 @@ describe('Paid-history settlement projection (#506) and auditable corrections (#
   });
 
   test('appends versioned corrections with provenance and rebuilds facts while retaining original settlement refs', async () => {
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const projectorStore = new InMemoryPaidHistoryProjectorStore();
     const correctionStore = new InMemoryPaidHistoryCorrectionStore();
-    const { Keypair } = await import('@stellar/stellar-sdk');
     const reviewer = Keypair.random().publicKey();
     const nonReviewer = Keypair.random().publicKey();
     const subject = Keypair.random().publicKey();

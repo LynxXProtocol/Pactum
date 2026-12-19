@@ -1,8 +1,5 @@
 import { ZodError } from 'zod';
-import {
-  isSettlementError,
-  type SettlementErrorCode,
-} from '@pactum/settlement';
+import { isSettlementError, type SettlementErrorCode } from '@pactum/settlement';
 import { redactSensitiveData } from '../logger/logger';
 
 export type ApplicationErrorCode =
@@ -42,16 +39,18 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Partial<Record<SettlementErrorCode, str
   INSUFFICIENT_FUNDS: 'The buyer has insufficient available balance to fund this pact.',
   DELIVERY_EMPTY: 'Delivery content cannot be empty.',
   DIGEST_MISMATCH: 'The provided content or evidence digest does not match the payload.',
-  IDEMPOTENCY_KEY_REUSED:
-    'This idempotency key was already used with a different request payload.',
+  IDEMPOTENCY_KEY_REUSED: 'This idempotency key was already used with a different request payload.',
   REVISION_CONFLICT:
     'The expected revision does not match the current pact revision. Reload and retry.',
-  REVISION_LIMIT_EXCEEDED: 'The maximum number of delivery revisions for this pact has been reached.',
+  REVISION_LIMIT_EXCEEDED:
+    'The maximum number of delivery revisions for this pact has been reached.',
   REVISION_NOT_FOUND: 'The requested delivery revision was not found.',
   STALE_REVISION: 'Only the latest delivery revision can be approved.',
-  APPROVAL_REQUIRED: 'Buyer approval of the latest delivery revision is required before settlement.',
+  APPROVAL_REQUIRED:
+    'Buyer approval of the latest delivery revision is required before settlement.',
   INVALID_REQUEST: 'The request is invalid.',
-  CANONICAL_DUE_TIME_MISMATCH: 'The pact due time does not match the canonical registry commitment.',
+  CANONICAL_DUE_TIME_MISMATCH:
+    'The pact due time does not match the canonical registry commitment.',
   DEADLINE_NOT_ELAPSED: 'The delivery deadline and grace window have not elapsed yet.',
   DELIVERY_ALREADY_SUBMITTED: 'A delivery revision has already been submitted for this pact.',
   UNSUPPORTED_NETWORK: 'The pact network is not supported by the accepted settlement policy.',
@@ -73,10 +72,6 @@ const APP_SAFE_MESSAGES: Readonly<Partial<Record<ApplicationErrorCode, string>>>
   IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header or idempotencyKey field is required.',
   INTERNAL_ERROR: 'An unexpected internal error occurred.',
 };
-
-function getSafeMessageFallback(code: ApplicationErrorCode): string {
-  return APP_SAFE_MESSAGES[code] ?? 'The operation was rejected.';
-}
 
 const APP_STATUS_BY_CODE: Readonly<Partial<Record<ApplicationErrorCode, number>>> = {
   UNAUTHORIZED: 401,
@@ -122,11 +117,12 @@ export class AppError extends Error {
     details?: Record<string, unknown>;
     cause?: unknown;
   }) {
-    super(options.internalMessage ?? options.safeMessage ?? getSafeMessageFallback(options.code));
+    super(options.internalMessage ?? options.safeMessage ?? APP_SAFE_MESSAGES[options.code]);
     this.name = 'AppError';
     this.code = options.code;
     this.status = options.status ?? APP_STATUS_BY_CODE[options.code] ?? 500;
-    this.safeMessage = options.safeMessage ?? getSafeMessageFallback(options.code);
+    this.safeMessage =
+      options.safeMessage ?? APP_SAFE_MESSAGES[options.code] ?? 'Payment pact operation rejected.';
     this.details = sanitizeErrorDetails(options.details);
     if (options.cause !== undefined) {
       (this as { cause?: unknown }).cause = options.cause;
@@ -208,100 +204,8 @@ export function toAppError(err: unknown): AppError {
 }
 
 export function getSafeMessageForCode(code: ApplicationErrorCode): string {
-  return getSafeMessageFallback(code);
+  return APP_SAFE_MESSAGES[code] ?? 'Payment pact operation rejected.';
 }
 
-/**
- * Fail-closed support lookup errors.
- *
- * Error messages are safe to show to a user. Details contain field names and
- * status metadata only; they never contain pact terms, evidence, secrets or
- * raw provider payloads.
- */
-
-export type SupportErrorCode =
-  | 'INVALID_SUPPORT_ID'
-  | 'SUPPORT_NOT_FOUND'
-  | 'INVALID_INTENT'
-  | 'INTENT_CONFLICT'
-  | 'INVALID_TRANSACTION_OUTCOME'
-  | 'INVALID_TRANSITION'
-  | 'OPERATOR_AUTH_REQUIRED'
-  | 'OPERATOR_AUTH_NOT_CONFIGURED'
-  | 'SUPPORT_LOOKUP_FAILED';
-
-const SUPPORT_STATUS_BY_CODE: Readonly<Record<SupportErrorCode, number>> = {
-  INVALID_SUPPORT_ID: 400,
-  SUPPORT_NOT_FOUND: 404,
-  INVALID_INTENT: 400,
-  INTENT_CONFLICT: 409,
-  INVALID_TRANSACTION_OUTCOME: 400,
-  INVALID_TRANSITION: 409,
-  OPERATOR_AUTH_REQUIRED: 401,
-  OPERATOR_AUTH_NOT_CONFIGURED: 503,
-  SUPPORT_LOOKUP_FAILED: 500,
-};
-
-const SUPPORT_RETRYABLE_BY_CODE: Readonly<Record<SupportErrorCode, boolean>> = {
-  INVALID_SUPPORT_ID: false,
-  SUPPORT_NOT_FOUND: false,
-  INVALID_INTENT: false,
-  INTENT_CONFLICT: false,
-  INVALID_TRANSACTION_OUTCOME: false,
-  INVALID_TRANSITION: false,
-  OPERATOR_AUTH_REQUIRED: false,
-  OPERATOR_AUTH_NOT_CONFIGURED: false,
-  SUPPORT_LOOKUP_FAILED: true,
-};
-
-const SUPPORT_TITLE_BY_STATUS: Readonly<Record<number, string>> = {
-  400: 'Bad Request',
-  401: 'Unauthorized',
-  404: 'Not Found',
-  409: 'Conflict',
-  500: 'Internal Server Error',
-  503: 'Service Unavailable',
-};
-
-export type SupportErrorDetails = Readonly<Record<string, string | number | boolean | null>>;
-
-export class SupportError extends Error {
-  readonly code: SupportErrorCode;
-  readonly status: number;
-  readonly retryable: boolean;
-  readonly details: SupportErrorDetails;
-
-  constructor(
-    code: SupportErrorCode,
-    message: string,
-    options: { retryable?: boolean; details?: SupportErrorDetails } = {},
-  ) {
-    super(message);
-    this.name = 'SupportError';
-    this.code = code;
-    this.status = SUPPORT_STATUS_BY_CODE[code];
-    this.retryable = options.retryable ?? SUPPORT_RETRYABLE_BY_CODE[code];
-    this.details = Object.freeze({ ...(options.details ?? {}) });
-    Object.setPrototypeOf(this, SupportError.prototype);
-  }
-
-  toJSON(): {
-    error: string;
-    code: SupportErrorCode;
-    message: string;
-    retryable: boolean;
-    details?: SupportErrorDetails;
-  } {
-    return {
-      error: SUPPORT_TITLE_BY_STATUS[this.status] ?? 'Error',
-      code: this.code,
-      message: this.message,
-      retryable: this.retryable,
-      ...(Object.keys(this.details).length > 0 ? { details: this.details } : {}),
-    };
-  }
-}
-
-export function isSupportError(error: unknown): error is SupportError {
-  return error instanceof SupportError;
-}
+export { SupportError, isSupportError } from './supportErrors';
+export type { SupportErrorCode, SupportErrorDetails } from './supportErrors';

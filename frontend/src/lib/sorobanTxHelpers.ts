@@ -97,22 +97,14 @@ export async function submitGenericSorobanTx({
       methodName,
     );
   }
-  const unsignedXdr = preparedTx.toXDR();
-
   if (readiness) {
-    onStatusUpdate?.('Checking balance and recipient readiness...');
-    let preparedFee = BigInt(BASE_FEE);
-    try {
-      preparedFee = BigInt((preparedTx as { fee?: string }).fee ?? BASE_FEE);
-    } catch {
-      // Keep the conservative base fee if the prepared fee cannot be parsed.
-    }
     await assertPaymentReadiness({
       ...readiness,
       sourceAddress: signerAddress,
-      feeStroops: readiness.feeStroops ?? preparedFee,
+      feeStroops: BigInt(preparedTx.fee),
     });
   }
+  const unsignedXdr = preparedTx.toXDR();
 
   // Fail closed: decode and verify canonical transaction intent before any wallet signs.
   const explanation = explainTransactionEnvelope(unsignedXdr, {

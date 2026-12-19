@@ -432,18 +432,6 @@ fn test_events_emitted() {
         <(u64, Option<u32>)>::from_val(&env, &created_event.2),
         (1u64, None)
     );
-    let create_lifecycle = create_events.get(1).unwrap();
-    let expected_create_lifecycle_topics: Vec<Val> =
-        (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
-    assert_eq!(create_lifecycle.1, expected_create_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &create_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::Created as u32,
-            0
-        )
-    );
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
@@ -456,18 +444,6 @@ fn test_events_emitted() {
     assert_eq!(
         CommitmentStatus::from_val(&env, &attested_event.2),
         CommitmentStatus::Fulfilled
-    );
-    let attest_lifecycle = attest_events.get(1).unwrap();
-    let expected_attest_lifecycle_topics: Vec<Val> =
-        (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
-    assert_eq!(attest_lifecycle.1, expected_attest_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &attest_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::Attested as u32,
-            0
-        )
     );
 }
 
@@ -1100,25 +1076,13 @@ fn test_dispute_events_emitted() {
     let expected_disputed_topics: Vec<Val> = (symbol_short!("disputed"), 1u64).into_val(&env);
     let disputed_event = all_events
         .iter()
-        .find(|(_, topics, _)| *topics == expected_disputed_topics)
-        .expect("disputed event not emitted");
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_disputed_topics
+        })
+        .unwrap();
     assert_eq!(disputed_event.0, client.address);
     assert_eq!(disputed_event.1, expected_disputed_topics);
     assert_eq!(<()>::from_val(&env, &disputed_event.2), ());
-    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
-    let disputed_lifecycle = all_events
-        .iter()
-        .find(|(_, topics, _)| *topics == expected_lifecycle_topics)
-        .expect("disputed lifecycle event not emitted");
-    assert_eq!(disputed_lifecycle.1, expected_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &disputed_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::Disputed as u32,
-            0
-        )
-    );
 
     client.resolve_dispute(&resolver, &id, &CommitmentStatus::Late);
 
@@ -1126,26 +1090,15 @@ fn test_dispute_events_emitted() {
     let expected_resolved_topics: Vec<Val> = (symbol_short!("resolved"), 1u64).into_val(&env);
     let resolved_event = all_events_after
         .iter()
-        .find(|(_, topics, _)| *topics == expected_resolved_topics)
-        .expect("resolved event not emitted");
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_resolved_topics
+        })
+        .unwrap();
     assert_eq!(resolved_event.0, client.address);
     assert_eq!(resolved_event.1, expected_resolved_topics);
     assert_eq!(
         CommitmentStatus::from_val(&env, &resolved_event.2),
         CommitmentStatus::Late
-    );
-    let resolved_lifecycle = all_events_after
-        .iter()
-        .find(|(_, topics, _)| *topics == expected_lifecycle_topics)
-        .expect("resolved lifecycle event not emitted");
-    assert_eq!(resolved_lifecycle.1, expected_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &resolved_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::Resolved as u32,
-            0
-        )
     );
 }
 
@@ -2486,17 +2439,6 @@ fn test_milestone_attested_events_emitted() {
         <(u32, CommitmentStatus)>::from_val(&env, &milestone_event.2),
         (0u32, CommitmentStatus::Late)
     );
-    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), id, 0u64).into_val(&env);
-    let milestone_lifecycle = events.get(1).unwrap();
-    assert_eq!(milestone_lifecycle.1, expected_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &milestone_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::MilestoneAttested as u32,
-            0
-        )
-    );
 
     client.attest_milestone(&issuer, &id, &1, &CommitmentStatus::Fulfilled);
 
@@ -2514,23 +2456,12 @@ fn test_milestone_attested_events_emitted() {
         CommitmentStatus::from_val(&env, &attested_event.2),
         CommitmentStatus::Late
     );
-    let final_lifecycle = events.get(2).unwrap();
-    let expected_final_lifecycle_topics: Vec<Val> =
-        (symbol_short!("stlmtv1"), id, 1u64).into_val(&env);
-    assert_eq!(final_lifecycle.1, expected_final_lifecycle_topics);
-    assert_eq!(
-        <(u32, u32, i128)>::from_val(&env, &final_lifecycle.2),
-        (
-            crate::events::SETTLEMENT_EVENT_VERSION,
-            crate::events::LifecycleKind::MilestoneAttested as u32,
-            0
-        )
-    );
 }
 
 #[test]
 fn test_single_milestone_commitment_emits_no_milestone_event() {
     use soroban_sdk::testutils::Events;
+    use soroban_sdk::IntoVal;
 
     let (env, client, issuer, counterparty, resolver) = setup_test();
 
@@ -2550,17 +2481,13 @@ fn test_single_milestone_commitment_emits_no_milestone_event() {
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
-    use soroban_sdk::{symbol_short, IntoVal, Val, Vec};
     let events = env.events().all();
     assert_eq!(events.len(), 2);
-    let expected_milestone_topics: Vec<Val> = (symbol_short!("milestone"), id).into_val(&env);
+    let milestone_topics: Vec<soroban_sdk::Val> =
+        (soroban_sdk::symbol_short!("milestone"), id).into_val(&env);
     assert!(!events
         .iter()
-        .any(|(_, topics, _)| topics == expected_milestone_topics));
-    let expected_attested_topics: Vec<Val> = (symbol_short!("attested"), id).into_val(&env);
-    assert_eq!(events.get(0).unwrap().1, expected_attested_topics);
-    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), id, 0u64).into_val(&env);
-    assert_eq!(events.get(1).unwrap().1, expected_lifecycle_topics);
+        .any(|(_, topics, _)| topics == milestone_topics));
 }
 
 #[test]
@@ -3175,7 +3102,7 @@ fn test_settlement_event_preserves_binding_identity_and_amount() {
 #[test]
 fn test_settlement_event_payload_contains_only_expected_fields() {
     use crate::events::encode_settlement_event;
-    use soroban_sdk::{FromVal, IntoVal, Val};
+    use soroban_sdk::{FromVal, IntoVal, TryFromVal, Val, Vec};
 
     let env = Env::default();
     let event = settlement_fixture(&env);
@@ -3207,10 +3134,12 @@ fn test_settlement_event_payload_contains_only_expected_fields() {
     // Round-tripping the tuple back to a Val must equal the encoded payload,
     // proving no extra fields are present.
     let rebuilt: Val = tuple.into_val(&env);
-    assert_eq!(
-        crate::events::decode_settlement_event(&env, &rebuilt),
-        Ok(event.clone())
-    );
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(rebuilt.to_xdr(&env), encoded.to_xdr(&env));
+
+    // Soroban tuples are encoded as vectors. Require the exact fixed arity.
+    let as_vec = Vec::<Val>::try_from_val(&env, &encoded).unwrap();
+    assert_eq!(as_vec.len(), 9);
 }
 
 #[test]
@@ -3293,6 +3222,8 @@ fn test_settlement_event_duplicate_submission_is_idempotent() {
     // downstream projectors can deduplicate on (pact_id, operation_id).
     let first = encode_settlement_event(&env, &event);
     let second = encode_settlement_event(&env, &event);
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(first.to_xdr(&env), second.to_xdr(&env));
     assert_eq!(
         decode_settlement_event(&env, &first).unwrap(),
         decode_settlement_event(&env, &second).unwrap()

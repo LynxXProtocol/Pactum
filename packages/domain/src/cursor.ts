@@ -30,20 +30,23 @@ function isValidIsoTime(value: unknown): value is string {
   return Number.isFinite(parsed);
 }
 
-// Buffer's browser polyfill does not implement the `base64url` encoding, so
-// encode/decode through standard base64 and translate the URL-safe alphabet.
-function toBase64Url(value: string): string {
-  return Buffer.from(value, 'utf8')
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+// Use web-standard primitives in both browsers and Node. Browser Buffer
+// polyfills do not necessarily implement the base64url encoding.
+function encodeBase64Url(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(token: string): string {
-  const normalized = token.replace(/-/g, '+').replace(/_/g, '/');
-  const padding = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
-  return Buffer.from(normalized + padding, 'base64').toString('utf8');
+function decodeBase64Url(value: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
+    throw new Error('Invalid base64url');
+  }
+  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder('utf-8', { fatal: true }).decode(
+    Uint8Array.from(binary, (character) => character.charCodeAt(0)),
+  );
 }
 
 /** Encodes a keyset cursor with a version discriminator. */
@@ -56,7 +59,7 @@ export function encodePactCursor(cursor: { time: string; id: string | number | b
     );
   }
   const id = normalizePactId(cursor.id);
-  return toBase64Url(JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }));
+  return encodeBase64Url(JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }));
 }
 
 /**
@@ -70,7 +73,7 @@ export function decodePactCursor(token: string): PactCursorDecodeResult {
 
   let parsed: unknown;
   try {
-    const raw = fromBase64Url(token);
+    const raw = decodeBase64Url(token);
     parsed = JSON.parse(raw);
   } catch {
     return {

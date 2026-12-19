@@ -11,9 +11,6 @@
  */
 export * from './types';
 export * from './errors';
-export * from './capabilities';
-export * from './readiness';
-export * from './signing';
 export * from './crypto';
 export * from './persistence';
 export * from './provider';
@@ -23,3 +20,7 @@ export * from './soroban';
 
 /** PACT-063 serialized Soroban submission and retry coordination. */
 export * from './submission';
+
+export * from './capabilities';
+export * from './readiness';
+export * from './signing';
