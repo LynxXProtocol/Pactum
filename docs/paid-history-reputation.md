@@ -7,6 +7,9 @@ receipt answers "was this pact settled with verified evidence, and how?" It does
 answer "was the work good?" Ratings, reviews, and quality scores are outside this
 policy and never change a paid-history result.
 
+For a reader-facing explanation of the categories, minimum history, abuse limitations,
+and prohibited interpretations, see the [reputation interpretation guide](payment-pacts/reputation-interpretation.md).
+
 ## 1. Current behavior and scope boundary
 
 Before this change:

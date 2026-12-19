@@ -7,6 +7,7 @@ This directory contains deterministic, contract-validated API examples for the P
 - [`examples.md`](./examples.md) — Human-readable request/response and error examples with `curl` commands.
 - [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.
 - [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.
+- [`reputation-interpretation.md`](./reputation-interpretation.md) — How to interpret qualifying completions, sample-size limits, abuse safeguards, uncertainty, and claims the data cannot support.
 
 ## Authentication & Roles
 
