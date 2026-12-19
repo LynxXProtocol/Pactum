@@ -14,6 +14,8 @@ import {
   type SubscriberSocket,
   type SubscriptionHubOptions,
 } from '../payments/subscriptionHub';
+import { SubscriptionHub, type SubscriptionHubOptions, type SubscriberSocket } from '../payments/subscriptionHub';
+import { getSubscriptionSecretFromEnv, extractTokenFromUrl, verifySubscriptionToken } from '../payments/subscriptionAuth';
 
 /**
  * Minimal Redis pub/sub surface used by WebSocketService. Injectable so tests

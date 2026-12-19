@@ -10,7 +10,12 @@
     "src/payments/**/*.ts",
     "src/ws/**/*.ts",
     "src/middleware/correlationId.ts",
-    "src/middleware/operatorAuth.ts"
+    "src/middleware/operatorAuth.ts",
+    "src/ws/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", "dist-payments-test"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-payments-test"
+  ]
 }

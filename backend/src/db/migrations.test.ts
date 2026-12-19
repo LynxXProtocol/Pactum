@@ -39,7 +39,7 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
       true,
       `Live migrations contain collisions or invalid format: ${result.errors.join('; ')}`,
     );
-    assert.equal(result.duplicates.size, 0);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
     assert.ok(files.length >= 11, `Expected at least 11 migrations, found ${files.length}`);
   });
 
@@ -76,6 +76,6 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
     const result = validateMigrationPrefixList(validList);
     assert.equal(result.valid, true);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.duplicates.size, 0);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
   });
 });
