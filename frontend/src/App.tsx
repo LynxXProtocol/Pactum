@@ -34,6 +34,7 @@ import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
+import { formatDeadline } from './lib/deadlinePresentation';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -99,7 +100,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
             {commitment.issuer} &rarr; {commitment.counterparty}
           </div>
           <div className="commitment-due">
-            {new Date(commitment.due_at * 1000).toLocaleDateString()}
+            {formatDeadline(commitment.due_at)}
           </div>
         </div>
         <div
@@ -1935,7 +1936,7 @@ export default function App() {
                             lookupResult.due_at * 1000 < Date.now();
                           alert(
                             overdue
-                              ? `Commitment #${lookupResult.id} is overdue (due ${new Date(lookupResult.due_at * 1000).toLocaleString()}).`
+                              ? `Commitment #${lookupResult.id} is overdue (due ${formatDeadline(lookupResult.due_at)}).`
                               : `Commitment #${lookupResult.id} is not overdue.`,
                           );
                         }}
@@ -1980,7 +1981,7 @@ export default function App() {
                         </div>
                         <div>
                           <strong>Due:</strong>{' '}
-                          {new Date(lookupResult.due_at * 1000).toLocaleString()}
+                          {formatDeadline(lookupResult.due_at)}
                         </div>
                         {lookupResult.outcome && (
                           <div>
