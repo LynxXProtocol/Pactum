@@ -11,7 +11,7 @@
  * always a user-visible choice that requires reconnecting.
  */
 
-export type WalletProviderId = 'freighter' | 'albedo' | 'ledger' | 'web3auth';
+export type WalletProviderId = 'freighter' | 'albedo' | 'ledger' | 'web3auth' | 'passkey';
 
 export type WalletMethod = 'transaction' | 'authEntry' | 'message';
 
@@ -24,6 +24,7 @@ export interface WalletEnvironment {
   readonly hasWebBluetooth: boolean;
   readonly hasFreighterExtension: boolean;
   readonly socialLoginConfigured: boolean;
+  readonly hasPasskeySupport?: boolean;
 }
 
 export interface WalletProviderInfo {
@@ -92,6 +93,14 @@ export const WALLET_PROVIDERS: Readonly<Record<WalletProviderId, WalletProviderI
     unavailableMessage:
       'Social login is not configured for this deployment. Set VITE_WEB3AUTH_CLIENT_ID or choose another wallet.',
   }),
+  passkey: Object.freeze({
+    id: 'passkey',
+    label: 'Passkey Smart Account',
+    kind: 'embedded',
+    capabilities: Object.freeze({ transaction: true, authEntry: true, message: false }),
+    unavailableMessage:
+      'Passkey smart-account onboarding requires a secure context with a WebAuthn platform authenticator on Stellar Testnet.',
+  }),
 });
 
 export const WALLET_PROVIDER_IDS: readonly WalletProviderId[] = Object.freeze([
@@ -99,11 +108,16 @@ export const WALLET_PROVIDER_IDS: readonly WalletProviderId[] = Object.freeze([
   'albedo',
   'ledger',
   'web3auth',
+  'passkey',
 ]);
 
 export function isWalletProviderId(value: unknown): value is WalletProviderId {
   return (
-    value === 'freighter' || value === 'albedo' || value === 'ledger' || value === 'web3auth'
+    value === 'freighter' ||
+    value === 'albedo' ||
+    value === 'ledger' ||
+    value === 'web3auth' ||
+    value === 'passkey'
   );
 }
 
@@ -128,6 +142,8 @@ export function isProviderAvailableInEnvironment(
       return environment.hasWebUSB || environment.hasWebBluetooth;
     case 'web3auth':
       return environment.socialLoginConfigured;
+    case 'passkey':
+      return Boolean(environment.hasPasskeySupport);
   }
 }
 

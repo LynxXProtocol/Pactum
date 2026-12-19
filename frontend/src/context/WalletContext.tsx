@@ -11,11 +11,9 @@ import {
   getFreighterAddress,
   isFreighterInstalled,
   isFreighterConnected,
-  getWalletCapabilities,
+  PACTUM_NETWORK_PASSPHRASE,
   WalletConnectionError,
-  type WalletCapabilities,
   type WalletErrorCode,
-  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
 import {
@@ -34,8 +32,16 @@ import type {
 } from '@pactum/wallet';
 import {
   getWalletCapabilities,
+  signMessageWithWallet,
   type WalletCapabilities,
 } from '../lib/wallet-adapters/capability-adapter';
+import {
+  preflightPaymentReadiness,
+  WalletReadinessError,
+  type PaymentReadinessParams,
+  type ReadinessIssue,
+  type ReadinessResult,
+} from '../lib/walletReadiness';
 
 export interface WalletContextType {
   address: string | null;
@@ -45,14 +51,18 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
-  /** Signing methods supported by the connected provider, or null when disconnected. */
-  capabilities: WalletCapabilities | null;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
   /** True when the connected address is a Soroban contract account (C...). */
   isContractAccount: boolean;
   /** Authentication standard used for session verification (#491). */
   authStandard: 'ed25519' | 'soroban_check_auth' | null;
+  /** Verified backend session token (#492); null until challenge-response succeeds. */
+  authToken: string | null;
+  /** True only when a challenge-verified backend session token is active for `address`. */
+  isAuthenticated: boolean;
+  isAuthenticating: boolean;
+  authError: string | null;
   /**
    * Signing capabilities of the connected provider (PACT-053): whether it can sign a
    * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
@@ -60,6 +70,9 @@ export interface WalletContextType {
    */
   capabilities: WalletCapabilities;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
+  authenticateSession: () => Promise<string | null>;
+  logoutAuthSession: () => Promise<void>;
+  checkReadiness: (input: Omit<PaymentReadinessParams, 'sourceAddress'>) => Promise<ReadinessResult>;
   disconnectWallet: () => void;
   clearError: () => void;
   /** PACT-057 device authority for the connected account (null when disconnected). */
@@ -110,7 +123,13 @@ interface PersistedWalletState {
 }
 
 function isKnownProvider(value: unknown): value is WalletProviderName {
-  return value === 'freighter' || value === 'albedo' || value === 'ledger' || value === 'web3auth';
+  return (
+    value === 'freighter' ||
+    value === 'albedo' ||
+    value === 'ledger' ||
+    value === 'web3auth' ||
+    value === 'passkey'
+  );
 }
 
 function loadPersistedState(): PersistedWalletState | null {
@@ -194,6 +213,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
   const [authorityChanges, setAuthorityChanges] = useState<AuthorityChangeEvent[]>([]);
   const [authorityError, setAuthorityError] = useState<string | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Restore any verified session token bound to the current connected address.
+  useEffect(() => {
+    const existing = loadAuthSession(address);
+    setAuthToken(existing?.token ?? null);
+    setAuthError(null);
+  }, [address]);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -324,6 +353,25 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return;
       }
 
+      if (persisted.provider === 'passkey') {
+        try {
+          const { loadStoredPasskeySession, checkPasskeyOnboardingSupport } = await import(
+            '../lib/passkeySmartAccount'
+          );
+          const support = await checkPasskeyOnboardingSupport();
+          const session = loadStoredPasskeySession();
+          if (isMounted && support.supported && session && session.address === persisted.address) {
+            setAddress(session.address);
+            setProvider('passkey');
+          } else if (isMounted) {
+            clearPersistedState();
+          }
+        } catch (err) {
+          console.warn('[WalletContext] Passkey restore failed:', err);
+        }
+        return;
+      }
+
       if (persisted.provider === 'web3auth') {
         try {
           const { restoreWeb3AuthSession } = await import('../lib/web3auth');
@@ -409,12 +457,113 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     [address],
   );
 
+  const authenticateSession = useCallback(async (): Promise<string | null> => {
+    if (!address || !provider) {
+      setAuthError('Connect a wallet before authenticating.');
+      return null;
+    }
+
+    const caps = getWalletCapabilities(provider);
+    if (!caps.message) {
+      setAuthError(`${provider} does not support message signing for challenge authentication.`);
+      return null;
+    }
+
+    setIsAuthenticating(true);
+    setAuthError(null);
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+      const domain = typeof window !== 'undefined' ? window.location.host : 'pactum.local';
+      const networkPassphrase =
+        import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || PACTUM_NETWORK_PASSPHRASE;
+
+      const challengeRes = await fetch(`${apiBase}/auth/challenge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          address,
+          purpose: 'auth_session',
+          domain,
+          networkPassphrase,
+        }),
+      });
+      if (!challengeRes.ok) {
+        const body = await challengeRes.json().catch(() => ({}));
+        throw new Error(body?.message || `Failed to request auth challenge (${challengeRes.status})`);
+      }
+
+      const challenge = (await challengeRes.json()) as {
+        challengeId: string;
+        message: string;
+      };
+
+      const { signedMessage } = await signMessageWithWallet(provider, challenge.message, {
+        address,
+        networkPassphrase,
+      });
+
+      const verifyRes = await fetch(`${apiBase}/auth/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeId: challenge.challengeId,
+          address,
+          signature: signedMessage,
+          domain,
+          networkPassphrase,
+        }),
+      });
+      if (!verifyRes.ok) {
+        const body = await verifyRes.json().catch(() => ({}));
+        throw new Error(body?.message || `Challenge verification failed (${verifyRes.status})`);
+      }
+
+      const verified = (await verifyRes.json()) as {
+        token: string;
+        subject?: { primaryAddress?: string; linkedAddresses?: string[] };
+      };
+      const session: PersistedAuthSession = {
+        address: verified.subject?.primaryAddress ?? address,
+        token: verified.token,
+        linkedAddresses: verified.subject?.linkedAddresses ?? [],
+      };
+      persistAuthSession(session);
+      setAuthToken(session.token);
+      return session.token;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Challenge authentication failed.';
+      setAuthError(msg);
+      return null;
+    } finally {
+      setIsAuthenticating(false);
+    }
+  }, [address, provider]);
+
+  const logoutAuthSession = useCallback(async () => {
+    const token = authToken;
+    clearPersistedAuthSession();
+    setAuthToken(null);
+    setAuthError(null);
+    if (!token) return;
+    try {
+      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+      await fetch(`${apiBase}/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Best-effort server revocation; client token is already cleared.
+    }
+  }, [authToken]);
+
   const disconnectWallet = useCallback(() => {
     const wasSocial = provider === 'web3auth';
     setAddress(null);
     setProvider(null);
+    setAuthToken(null);
+    setAuthError(null);
     clearPersistedState();
-    clearAuthSession();
+    clearPersistedAuthSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
@@ -441,7 +590,6 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
-        capabilities: provider ? getWalletCapabilities(provider) : null,
         isSocialLogin: provider === 'web3auth',
         isContractAccount: Boolean(address && /^C[A-Z2-7]{55}$/i.test(address)),
         authStandard: address
@@ -449,8 +597,15 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ? 'soroban_check_auth'
             : 'ed25519'
           : null,
+        authToken,
+        isAuthenticated: Boolean(address && authToken),
+        isAuthenticating,
+        authError,
         capabilities: getWalletCapabilities(provider),
         connectWallet,
+        authenticateSession,
+        logoutAuthSession,
+        checkReadiness,
         disconnectWallet,
         clearError,
         authority,

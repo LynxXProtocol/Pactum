@@ -29,6 +29,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   albedo: 'Awaiting signature in Albedo wallet...',
   ledger: 'Awaiting signature on Ledger device...',
   web3auth: 'Signing with your social-login Stellar key...',
+  passkey: 'Awaiting biometric passkey confirmation...',
 };
 
 export async function submitGenericSorobanTx({
@@ -65,6 +66,17 @@ export async function submitGenericSorobanTx({
 }) {
   onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
+
+  if (walletProvider === 'passkey') {
+    const { verifyPasskeySmartAccountCompatibility } = await import('./passkeySmartAccount');
+    const report = await verifyPasskeySmartAccountCompatibility(signerAddress, rpcUrl);
+    if (!report.settlementCompatible) {
+      throw new Error(
+        report.reason ??
+          'Passkey smart account is not compatible or funded for Stellar Testnet settlement.',
+      );
+    }
+  }
 
   onStatusUpdate?.('Fetching sequence number for account...');
   let account: any = null;
