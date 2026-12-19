@@ -4,6 +4,7 @@ This directory contains deterministic, contract-validated API examples for the P
 
 ## Files
 
+- [`user-onboarding-and-disputes.md`](./user-onboarding-and-disputes.md) — Plain-language user onboarding and dispute guide.
 - [`examples.md`](./examples.md) — Human-readable request/response and error examples with `curl` commands.
 - [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.
 - [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.
