@@ -170,6 +170,9 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
   const escalation = new DeadlineEscalation({ pacts, policies, delivery, clock });
   const releaseStore = new InMemoryReleaseStore();
 
+  let authorizer!: ReleaseAuthorizer;
+  const releaseEvents: Array<{ type: string; authorizationId?: string; reason?: string }> = [];
+
   const disputes = new DisputeFreezeCoordinator({
     pacts,
     policies,
@@ -182,18 +185,8 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
       },
     },
     releaseInvalidator: {
-      invalidateAuthorizations: (pactId, reason) => {
-        for (const auth of releaseStore.listAuthorizations(pactId)) {
-          if (auth.status === 'authorized') {
-            releaseStore.updateAuthorization({
-              ...auth,
-              status: 'invalidated',
-              invalidationReason: reason,
-              invalidatedAt: clock.nowSeconds(),
-            });
-          }
-        }
-      },
+      invalidateAuthorizations: (pactId, reason) =>
+        authorizer.invalidateAuthorizations(pactId, reason),
     },
   });
 
@@ -286,7 +279,7 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
     },
   };
 
-  const authorizer = new ReleaseAuthorizer({
+  authorizer = new ReleaseAuthorizer({
     pacts,
     policies,
     acceptedTerms,
@@ -296,6 +289,9 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
     clock,
     disputes,
     store: releaseStore,
+    onEvent: (event) => {
+      releaseEvents.push(event as { type: string; authorizationId?: string; reason?: string });
+    },
   });
 
   const refundTransfers: Array<{ destination: string; amount: bigint; txHash: string }> = [];
@@ -364,6 +360,8 @@ function createStagingJourneyHarness(options: JourneyOptions = {}) {
     getEscrowBalance: () => escrowBalance,
     getDepositCallCount: () => depositCallCount,
     getRefundTransfers: () => [...refundTransfers],
+    getReleaseEvents: () => [...releaseEvents],
+    releaseStore,
     isFundingReserved: (key: string) => fundingReservations.has(`${pact.pactId}:${key}`),
     clock,
     funding,
@@ -410,7 +408,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         evidence: 'premature-evidence',
         idempotencyKey: 'deliv-premature',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'PACT_NOT_FUNDED' }));
+    expect(h.delivery.getRevisions(pactId)).toHaveLength(0);
 
     // 3. Buyer funds exact amount; replay is idempotent without double deposit.
     const fundRes = await h.funding.fund({
@@ -460,7 +459,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         evidence: 'buyer-forged-evidence',
         idempotencyKey: 'deliv-buyer',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'SELLER_ROLE_REQUIRED' }));
+    expect(h.delivery.getRevisions(pactId)).toHaveLength(0);
 
     const rev1 = h.delivery.submitDelivery({
       pactId,
@@ -481,7 +481,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         revision: 1,
         contentDigest: rev1.revision.contentDigest,
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'BUYER_ROLE_REQUIRED' }));
+    expect(h.delivery.getSettlementApprovalState(pactId).status).toBe('awaiting_approval');
 
     // Buyer approves rev 1, then seller submits rev 2 (revise) -> rev 1 approval invalidated.
     const approve1 = h.delivery.approveDelivery({
@@ -512,7 +513,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         evidence: 'deliverable-v3-evidence',
         idempotencyKey: 'deliv-v3',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'REVISION_LIMIT_EXCEEDED' }));
+    expect(h.delivery.getRevisions(pactId)).toHaveLength(2);
 
     // Prior approval for rev 1 is no longer valid as a settlement gate.
     expect(h.delivery.getSettlementApprovalState(pactId).status).toBe('approval_stale');
@@ -525,7 +527,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         revision: 2,
         contentDigest: rev1.revision.contentDigest,
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'DELIVERY_DIGEST_MISMATCH' }));
+    expect(h.delivery.getSettlementApprovalState(pactId).status).toBe('approval_stale');
 
     // Stale rev-1 approval blocks release authorization until buyer explicitly approves rev 2.
     await expect(
@@ -669,7 +672,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest,
         idempotencyKey: 'cancel-seller-stale',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'CANCELLATION_STATE_MISMATCH' }));
 
     // Outsider cannot record consent and refund cannot be diverted away from buyer.
     const freshDigest = h.cancellation.getCurrentStateDigest(pact.pactId);
@@ -686,7 +689,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest,
         idempotencyKey: 'cancel-outsider',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'BUYER_ROLE_REQUIRED' }));
 
     expect(() =>
       h.cancellation.recordConsent({
@@ -701,7 +704,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest,
         idempotencyKey: 'cancel-divert',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'RECIPIENT_MISMATCH' }));
 
     // Both parties consent on freshDigest -> full 100% refund to buyer.
     h.cancellation.recordConsent({
@@ -727,7 +730,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest,
         idempotencyKey: 'cancel-exec-single-consent',
       }),
-    ).rejects.toThrowError();
+    ).rejects.toMatchObject({ code: 'CANCELLATION_NOT_MUTUAL' });
     expect(h.getRefundTransfers()).toHaveLength(0);
     expect(h.getEscrowBalance()).toBe(pact.amount);
 
@@ -784,6 +787,65 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
     h.ledger.refunded = pact.amount;
     h.ledger.remainingBalance = h.getEscrowBalance();
     h.assertConserved();
+
+    // Active release authorization blocks mutual cancellation with SETTLEMENT_ALREADY_APPROVED.
+    const hLocked = createStagingJourneyHarness({
+      pactOverrides: { fundingState: 'funded', lifecycle: 'active' },
+    });
+    const lockedPact = hLocked.getPact();
+    const lockedDelivery = hLocked.delivery.submitDelivery({
+      pactId: lockedPact.pactId,
+      actor: ADVERSARIAL_SELLER,
+      expectedRevision: 1,
+      content: 'locked-release-work',
+      evidence: 'locked-release-evidence',
+      idempotencyKey: 'deliv-locked-1',
+    });
+    const lockedDigest = hLocked.cancellation.getCurrentStateDigest(lockedPact.pactId);
+    hLocked.cancellation.recordConsent({
+      pactId: lockedPact.pactId,
+      actor: ADVERSARIAL_BUYER,
+      role: 'buyer',
+      stateDigest: lockedDigest,
+      termsDigest: lockedPact.termsDigest,
+      escrowAddress: lockedPact.escrowAddress,
+      refundDestination: ADVERSARIAL_BUYER,
+      amount: lockedPact.amount,
+      reasonDigest,
+      idempotencyKey: 'cancel-locked-buyer',
+    });
+    hLocked.cancellation.recordConsent({
+      pactId: lockedPact.pactId,
+      actor: ADVERSARIAL_SELLER,
+      role: 'seller',
+      stateDigest: lockedDigest,
+      termsDigest: lockedPact.termsDigest,
+      escrowAddress: lockedPact.escrowAddress,
+      refundDestination: ADVERSARIAL_BUYER,
+      amount: lockedPact.amount,
+      reasonDigest,
+      idempotencyKey: 'cancel-locked-seller',
+    });
+    await hLocked.authorizer.authorizeRelease({
+      pactId: lockedPact.pactId,
+      actor: ADVERSARIAL_BUYER,
+      revision: 1,
+      contentDigest: lockedDelivery.revision.contentDigest,
+      termsDigest: lockedPact.termsDigest,
+      idempotencyKey: 'auth-locks-cancel',
+    });
+    await expect(
+      hLocked.cancellation.executeMutualCancellation({
+        pactId: lockedPact.pactId,
+        caller: ADVERSARIAL_BUYER,
+        stateDigest: lockedDigest,
+        refundDestination: ADVERSARIAL_BUYER,
+        reasonDigest,
+        idempotencyKey: 'cancel-exec-while-release-approved',
+      }),
+    ).rejects.toMatchObject({ code: 'SETTLEMENT_ALREADY_APPROVED' });
+    expect(hLocked.getRefundTransfers()).toHaveLength(0);
+    expect(hLocked.getEscrowBalance()).toBe(lockedPact.amount);
   });
 
   it('verifies dispute freeze, stale-approval invalidation, deadline escalation, and resolver split allocation', async () => {
@@ -832,6 +894,21 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
     expect(opened.duplicate).toBe(false);
     expect(opened.dispute.status).toBe('frozen');
 
+    // Verify ReleaseAuthorizer.invalidateAuthorizations updated stored state and emitted its event.
+    const invalidatedAuth = h.releaseStore.getAuthorization(
+      pact.pactId,
+      preDisputeAuth.authorization.authorizationId,
+    );
+    expect(invalidatedAuth?.status).toBe('invalidated');
+    expect(invalidatedAuth?.invalidationReason).toBe('dispute_opened');
+    expect(h.getReleaseEvents()).toContainEqual(
+      expect.objectContaining({
+        type: 'release.authorization_invalidated',
+        authorizationId: preDisputeAuth.authorization.authorizationId,
+        reason: 'dispute_opened',
+      }),
+    );
+
     // Replaying openDispute is idempotent.
     const openedReplay = await h.disputes.openDispute({
       pactId: pact.pactId,
@@ -849,7 +926,8 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         authorizationId: preDisputeAuth.authorization.authorizationId,
         idempotencyKey: 'exec-after-dispute',
       }),
-    ).rejects.toThrowError();
+    ).rejects.toMatchObject({ code: 'APPROVAL_INVALIDATED' });
+    expect(h.getEscrowBalance()).toBe(pact.amount);
 
     // Update pact lifecycle to frozen to mirror on-chain freeze state.
     h.updatePact({ lifecycle: 'frozen' });
@@ -869,7 +947,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
           reasonDigest: disputeReason,
           idempotencyKey: `resolve-unauthorized-${nonResolver}`,
         }),
-      ).toThrowError();
+      ).toThrow(expect.objectContaining({ code: 'RESOLVER_ROLE_REQUIRED' }));
     }
 
     // Resolver cannot divert funds to outsider or break stroop conservation.
@@ -886,7 +964,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest: disputeReason,
         idempotencyKey: 'resolve-divert',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'RECIPIENT_MISMATCH' }));
 
     expect(() =>
       h.allocator.resolve({
@@ -901,9 +979,11 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest: disputeReason,
         idempotencyKey: 'resolve-over-allocate',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'ALLOCATION_SUM_MISMATCH' }));
 
-    // Authorized resolver split allocation: 145M seller + 100M buyer + 5M fee = 250M exact.
+    // Authorized resolver split allocation: check amounts and recipients against
+    // independently observed escrow credit (verifies allocation math, not payout clearing).
+    const observedEscrowCredit = h.getEscrowBalance();
     const resolution = h.allocator.resolve({
       pactId: pact.pactId,
       caller: ADVERSARIAL_RESOLVER,
@@ -918,6 +998,18 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
     });
     expect(resolution.duplicate).toBe(false);
     expect(resolution.allocation.outcomeKind).toBe('split_resolved');
+    expect(resolution.allocation.seller).toBe(ADVERSARIAL_SELLER);
+    expect(resolution.allocation.buyer).toBe(ADVERSARIAL_BUYER);
+    expect(resolution.allocation.feeRecipient).toBe(ADVERSARIAL_RESOLVER);
+    expect(resolution.allocation.sellerAmount).toBe(145_000_000n);
+    expect(resolution.allocation.buyerAmount).toBe(100_000_000n);
+    expect(resolution.allocation.fixedFee).toBe(5_000_000n);
+    expect(resolution.allocation.totalAmount).toBe(observedEscrowCredit);
+    expect(
+      resolution.allocation.sellerAmount +
+        resolution.allocation.buyerAmount +
+        resolution.allocation.fixedFee,
+    ).toBe(observedEscrowCredit);
 
     // Replay is idempotent; mutated payload with same key fails closed.
     const resolutionReplay = h.allocator.resolve({
@@ -947,11 +1039,11 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest: disputeReason,
         idempotencyKey: 'resolve-split-1',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'IDEMPOTENCY_CONFLICT' }));
 
-    h.ledger.released = 145_000_000n;
-    h.ledger.refunded = 100_000_000n;
-    h.ledger.agreedFees = 5_000_000n;
+    h.ledger.released = resolution.allocation.sellerAmount;
+    h.ledger.refunded = resolution.allocation.buyerAmount;
+    h.ledger.agreedFees = resolution.allocation.fixedFee;
     h.ledger.remainingBalance = 0n;
     h.assertConserved();
 
@@ -966,7 +1058,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         actor: ADVERSARIAL_SELLER,
         remedy: 'refund',
       }),
-    ).toThrowError();
+    ).toThrow(expect.objectContaining({ code: 'BUYER_ROLE_REQUIRED' }));
     const esc = hDeadline.escalation.open({
       pactId: hDeadline.getPact().pactId,
       actor: ADVERSARIAL_BUYER,
@@ -1056,8 +1148,13 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
           recoveryTxHash: `tx-hijack-${thief}`,
           recoveredAt: BASE_TIME + 20,
         }),
-      ).toThrowError();
+      ).toThrow(expect.objectContaining({ code: 'RECOVERY_UNAUTHORIZED' }));
     }
+    expect(
+      h.reconciler
+        .listRecoverableBalances(pactId)
+        .find((r) => r.recoveryId === thirdParty.recoverableRecord!.recoveryId)?.status,
+    ).toBe('recoverable');
 
     // Outsider recovers own third-party deposit; buyer recovers over-funding excess.
     const recoveredThirdParty = h.reconciler.markRecovered({

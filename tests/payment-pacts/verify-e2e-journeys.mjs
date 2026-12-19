@@ -143,6 +143,9 @@ function createHarness(options = {}) {
   const escalation = new DeadlineEscalation({ pacts, policies, delivery, clock });
   const releaseStore = new InMemoryReleaseStore();
 
+  let authorizer;
+  const releaseEvents = [];
+
   const disputes = new DisputeFreezeCoordinator({
     pacts,
     policies,
@@ -155,18 +158,8 @@ function createHarness(options = {}) {
       },
     },
     releaseInvalidator: {
-      invalidateAuthorizations: (pactId, reason) => {
-        for (const auth of releaseStore.listAuthorizations(pactId)) {
-          if (auth.status === 'authorized') {
-            releaseStore.updateAuthorization({
-              ...auth,
-              status: 'invalidated',
-              invalidationReason: reason,
-              invalidatedAt: clock.nowSeconds(),
-            });
-          }
-        }
-      },
+      invalidateAuthorizations: (pactId, reason) =>
+        authorizer.invalidateAuthorizations(pactId, reason),
     },
   });
 
@@ -259,7 +252,7 @@ function createHarness(options = {}) {
     },
   };
 
-  const authorizer = new ReleaseAuthorizer({
+  authorizer = new ReleaseAuthorizer({
     pacts,
     policies,
     acceptedTerms,
@@ -269,6 +262,9 @@ function createHarness(options = {}) {
     clock,
     disputes,
     store: releaseStore,
+    onEvent: (event) => {
+      releaseEvents.push(event);
+    },
   });
 
   const refundTransfers = [];
@@ -322,6 +318,8 @@ function createHarness(options = {}) {
     getEscrowBalance: () => escrowBalance,
     getDepositCallCount: () => depositCallCount,
     getRefundTransfers: () => [...refundTransfers],
+    getReleaseEvents: () => [...releaseEvents],
+    releaseStore,
     isFundingReserved: (key) => fundingReservations.has(`${pact.pactId}:${key}`),
     clock,
     funding,
@@ -367,16 +365,19 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       (err) => isSettlementError(err) && err.code === 'BUYER_ROLE_REQUIRED',
     );
 
-    assert.throws(() =>
-      h.delivery.submitDelivery({
-        pactId,
-        actor: STAGING_SELLER,
-        expectedRevision: 1,
-        content: 'premature-work',
-        evidence: 'premature-evidence',
-        idempotencyKey: 'deliv-premature',
-      }),
+    assert.throws(
+      () =>
+        h.delivery.submitDelivery({
+          pactId,
+          actor: STAGING_SELLER,
+          expectedRevision: 1,
+          content: 'premature-work',
+          evidence: 'premature-evidence',
+          idempotencyKey: 'deliv-premature',
+        }),
+      (err) => isSettlementError(err) && err.code === 'PACT_NOT_FUNDED',
     );
+    assert.equal(h.delivery.getRevisions(pactId).length, 0);
 
     const fundRes = await h.funding.fund({
       pactId,
@@ -414,16 +415,19 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     h.ledger.remainingBalance = 250_000_000n;
     h.assertConserved();
 
-    assert.throws(() =>
-      h.delivery.submitDelivery({
-        pactId,
-        actor: STAGING_BUYER,
-        expectedRevision: 1,
-        content: 'forged-by-buyer',
-        evidence: 'forged-evidence',
-        idempotencyKey: 'deliv-buyer',
-      }),
+    assert.throws(
+      () =>
+        h.delivery.submitDelivery({
+          pactId,
+          actor: STAGING_BUYER,
+          expectedRevision: 1,
+          content: 'forged-by-buyer',
+          evidence: 'forged-evidence',
+          idempotencyKey: 'deliv-buyer',
+        }),
+      (err) => isSettlementError(err) && err.code === 'SELLER_ROLE_REQUIRED',
     );
+    assert.equal(h.delivery.getRevisions(pactId).length, 0);
 
     const rev1 = h.delivery.submitDelivery({
       pactId,
@@ -435,14 +439,17 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     });
     assert.equal(rev1.revision.revision, 1);
 
-    assert.throws(() =>
-      h.delivery.approveDelivery({
-        pactId,
-        actor: STAGING_SELLER,
-        revision: 1,
-        contentDigest: rev1.revision.contentDigest,
-      }),
+    assert.throws(
+      () =>
+        h.delivery.approveDelivery({
+          pactId,
+          actor: STAGING_SELLER,
+          revision: 1,
+          contentDigest: rev1.revision.contentDigest,
+        }),
+      (err) => isSettlementError(err) && err.code === 'BUYER_ROLE_REQUIRED',
     );
+    assert.equal(h.delivery.getSettlementApprovalState(pactId).status, 'awaiting_approval');
 
     h.delivery.approveDelivery({
       pactId,
@@ -462,16 +469,20 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     assert.equal(rev2.revision.revision, 2);
     assert.equal(h.delivery.getSettlementApprovalState(pactId).status, 'approval_stale');
 
-    assert.throws(() =>
-      h.delivery.submitDelivery({
-        pactId,
-        actor: STAGING_SELLER,
-        expectedRevision: 3,
-        content: 'deliverable-v3',
-        evidence: 'evidence-v3',
-        idempotencyKey: 'deliv-v3',
-      }),
+    assert.throws(
+      () =>
+        h.delivery.submitDelivery({
+          pactId,
+          actor: STAGING_SELLER,
+          expectedRevision: 3,
+          content: 'deliverable-v3',
+          evidence: 'evidence-v3',
+          idempotencyKey: 'deliv-v3',
+        }),
+      (err) => isSettlementError(err) && err.code === 'REVISION_LIMIT_EXCEEDED',
     );
+    assert.equal(h.delivery.getRevisions(pactId).length, 2);
+    assert.equal(h.delivery.getSettlementApprovalState(pactId).status, 'approval_stale');
 
     // Stale rev-1 approval blocks release authorization until buyer explicitly approves rev 2.
     await assert.rejects(
@@ -602,50 +613,56 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       idempotencyKey: 'deliv-concurrent-1',
     });
 
-    assert.throws(() =>
-      h.cancellation.recordConsent({
-        pactId: pact.pactId,
-        actor: STAGING_SELLER,
-        role: 'seller',
-        stateDigest: staleDigest,
-        termsDigest: pact.termsDigest,
-        escrowAddress: pact.escrowAddress,
-        refundDestination: STAGING_BUYER,
-        amount: pact.amount,
-        reasonDigest,
-        idempotencyKey: 'cancel-seller-stale',
-      }),
+    assert.throws(
+      () =>
+        h.cancellation.recordConsent({
+          pactId: pact.pactId,
+          actor: STAGING_SELLER,
+          role: 'seller',
+          stateDigest: staleDigest,
+          termsDigest: pact.termsDigest,
+          escrowAddress: pact.escrowAddress,
+          refundDestination: STAGING_BUYER,
+          amount: pact.amount,
+          reasonDigest,
+          idempotencyKey: 'cancel-seller-stale',
+        }),
+      (err) => isSettlementError(err) && err.code === 'CANCELLATION_STATE_MISMATCH',
     );
 
     const freshDigest = h.cancellation.getCurrentStateDigest(pact.pactId);
-    assert.throws(() =>
-      h.cancellation.recordConsent({
-        pactId: pact.pactId,
-        actor: STAGING_OUTSIDER,
-        role: 'buyer',
-        stateDigest: freshDigest,
-        termsDigest: pact.termsDigest,
-        escrowAddress: pact.escrowAddress,
-        refundDestination: STAGING_BUYER,
-        amount: pact.amount,
-        reasonDigest,
-        idempotencyKey: 'cancel-outsider',
-      }),
+    assert.throws(
+      () =>
+        h.cancellation.recordConsent({
+          pactId: pact.pactId,
+          actor: STAGING_OUTSIDER,
+          role: 'buyer',
+          stateDigest: freshDigest,
+          termsDigest: pact.termsDigest,
+          escrowAddress: pact.escrowAddress,
+          refundDestination: STAGING_BUYER,
+          amount: pact.amount,
+          reasonDigest,
+          idempotencyKey: 'cancel-outsider',
+        }),
+      (err) => isSettlementError(err) && err.code === 'BUYER_ROLE_REQUIRED',
     );
 
-    assert.throws(() =>
-      h.cancellation.recordConsent({
-        pactId: pact.pactId,
-        actor: STAGING_BUYER,
-        role: 'buyer',
-        stateDigest: freshDigest,
-        termsDigest: pact.termsDigest,
-        escrowAddress: pact.escrowAddress,
-        refundDestination: STAGING_OUTSIDER,
-        amount: pact.amount,
-        reasonDigest,
-        idempotencyKey: 'cancel-divert',
-      }),
+    assert.throws(
+      () =>
+        h.cancellation.recordConsent({
+          pactId: pact.pactId,
+          actor: STAGING_BUYER,
+          role: 'buyer',
+          stateDigest: freshDigest,
+          termsDigest: pact.termsDigest,
+          escrowAddress: pact.escrowAddress,
+          refundDestination: STAGING_OUTSIDER,
+          amount: pact.amount,
+          reasonDigest,
+          idempotencyKey: 'cancel-divert',
+        }),
+      (err) => isSettlementError(err) && err.code === 'RECIPIENT_MISMATCH',
     );
 
     h.cancellation.recordConsent({
@@ -661,15 +678,17 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       idempotencyKey: 'cancel-buyer-fresh',
     });
 
-    await assert.rejects(() =>
-      h.cancellation.executeMutualCancellation({
-        pactId: pact.pactId,
-        caller: STAGING_BUYER,
-        stateDigest: freshDigest,
-        refundDestination: STAGING_BUYER,
-        reasonDigest,
-        idempotencyKey: 'cancel-exec-single-consent',
-      }),
+    await assert.rejects(
+      () =>
+        h.cancellation.executeMutualCancellation({
+          pactId: pact.pactId,
+          caller: STAGING_BUYER,
+          stateDigest: freshDigest,
+          refundDestination: STAGING_BUYER,
+          reasonDigest,
+          idempotencyKey: 'cancel-exec-single-consent',
+        }),
+      (err) => isSettlementError(err) && err.code === 'CANCELLATION_NOT_MUTUAL',
     );
     assert.equal(h.getRefundTransfers().length, 0);
     assert.equal(h.getEscrowBalance(), pact.amount);
@@ -723,6 +742,65 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     h.ledger.refunded = pact.amount;
     h.ledger.remainingBalance = h.getEscrowBalance();
     h.assertConserved();
+
+    // Active release authorization blocks mutual cancellation with SETTLEMENT_ALREADY_APPROVED.
+    const hLocked = createHarness({ pactOverrides: { fundingState: 'funded', lifecycle: 'active' } });
+    const lockedPact = hLocked.getPact();
+    const lockedDelivery = hLocked.delivery.submitDelivery({
+      pactId: lockedPact.pactId,
+      actor: STAGING_SELLER,
+      expectedRevision: 1,
+      content: 'locked-release-work',
+      evidence: 'locked-release-evidence',
+      idempotencyKey: 'deliv-locked-1',
+    });
+    const lockedDigest = hLocked.cancellation.getCurrentStateDigest(lockedPact.pactId);
+    hLocked.cancellation.recordConsent({
+      pactId: lockedPact.pactId,
+      actor: STAGING_BUYER,
+      role: 'buyer',
+      stateDigest: lockedDigest,
+      termsDigest: lockedPact.termsDigest,
+      escrowAddress: lockedPact.escrowAddress,
+      refundDestination: STAGING_BUYER,
+      amount: lockedPact.amount,
+      reasonDigest,
+      idempotencyKey: 'cancel-locked-buyer',
+    });
+    hLocked.cancellation.recordConsent({
+      pactId: lockedPact.pactId,
+      actor: STAGING_SELLER,
+      role: 'seller',
+      stateDigest: lockedDigest,
+      termsDigest: lockedPact.termsDigest,
+      escrowAddress: lockedPact.escrowAddress,
+      refundDestination: STAGING_BUYER,
+      amount: lockedPact.amount,
+      reasonDigest,
+      idempotencyKey: 'cancel-locked-seller',
+    });
+    await hLocked.authorizer.authorizeRelease({
+      pactId: lockedPact.pactId,
+      actor: STAGING_BUYER,
+      revision: 1,
+      contentDigest: lockedDelivery.revision.contentDigest,
+      termsDigest: lockedPact.termsDigest,
+      idempotencyKey: 'auth-locks-cancel',
+    });
+    await assert.rejects(
+      () =>
+        hLocked.cancellation.executeMutualCancellation({
+          pactId: lockedPact.pactId,
+          caller: STAGING_BUYER,
+          stateDigest: lockedDigest,
+          refundDestination: STAGING_BUYER,
+          reasonDigest,
+          idempotencyKey: 'cancel-exec-while-release-approved',
+        }),
+      (err) => isSettlementError(err) && err.code === 'SETTLEMENT_ALREADY_APPROVED',
+    );
+    assert.equal(hLocked.getRefundTransfers().length, 0);
+    assert.equal(hLocked.getEscrowBalance(), lockedPact.amount);
   });
 
   test('4. dispute freeze, stale-approval invalidation, deadline escalation, and resolver split allocation', async () => {
@@ -768,34 +846,60 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     assert.equal(opened.duplicate, false);
     assert.equal(opened.dispute.status, 'frozen');
 
-    await assert.rejects(() =>
-      h.authorizer.executeRelease({
-        pactId: pact.pactId,
-        actor: STAGING_BUYER,
-        authorizationId: preDisputeAuth.authorization.authorizationId,
-        idempotencyKey: 'exec-after-dispute',
-      }),
+    // Verify ReleaseAuthorizer.invalidateAuthorizations updated stored state and emitted its event.
+    const invalidatedAuth = h.releaseStore.getAuthorization(
+      pact.pactId,
+      preDisputeAuth.authorization.authorizationId,
     );
+    assert.equal(invalidatedAuth?.status, 'invalidated');
+    assert.equal(invalidatedAuth?.invalidationReason, 'dispute_opened');
+    assert.ok(
+      h
+        .getReleaseEvents()
+        .some(
+          (ev) =>
+            ev.type === 'release.authorization_invalidated' &&
+            ev.authorizationId === preDisputeAuth.authorization.authorizationId &&
+            ev.reason === 'dispute_opened',
+        ),
+    );
+
+    await assert.rejects(
+      () =>
+        h.authorizer.executeRelease({
+          pactId: pact.pactId,
+          actor: STAGING_BUYER,
+          authorizationId: preDisputeAuth.authorization.authorizationId,
+          idempotencyKey: 'exec-after-dispute',
+        }),
+      (err) => isSettlementError(err) && err.code === 'APPROVAL_INVALIDATED',
+    );
+    assert.equal(h.getEscrowBalance(), pact.amount);
 
     h.updatePact({ lifecycle: 'frozen' });
 
     for (const nonResolver of [STAGING_BUYER, STAGING_SELLER, STAGING_OUTSIDER]) {
-      assert.throws(() =>
-        h.allocator.resolve({
-          pactId: pact.pactId,
-          caller: nonResolver,
-          sellerRecipient: STAGING_SELLER,
-          buyerRecipient: STAGING_BUYER,
-          sellerAmount: 145_000_000n,
-          buyerAmount: 100_000_000n,
-          fixedFee: 5_000_000n,
-          feeRecipient: STAGING_RESOLVER,
-          reasonDigest: disputeReason,
-          idempotencyKey: `resolve-unauth-${nonResolver}`,
-        }),
+      assert.throws(
+        () =>
+          h.allocator.resolve({
+            pactId: pact.pactId,
+            caller: nonResolver,
+            sellerRecipient: STAGING_SELLER,
+            buyerRecipient: STAGING_BUYER,
+            sellerAmount: 145_000_000n,
+            buyerAmount: 100_000_000n,
+            fixedFee: 5_000_000n,
+            feeRecipient: STAGING_RESOLVER,
+            reasonDigest: disputeReason,
+            idempotencyKey: `resolve-unauth-${nonResolver}`,
+          }),
+        (err) => isSettlementError(err) && err.code === 'RESOLVER_ROLE_REQUIRED',
       );
     }
 
+    // Verify allocation math and recipients against independently observed escrow credit
+    // (this verifies allocation accounting only, not that on-chain payouts cleared).
+    const observedEscrowCredit = h.getEscrowBalance();
     const resolution = h.allocator.resolve({
       pactId: pact.pactId,
       caller: STAGING_RESOLVER,
@@ -810,6 +914,19 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     });
     assert.equal(resolution.duplicate, false);
     assert.equal(resolution.allocation.outcomeKind, 'split_resolved');
+    assert.equal(resolution.allocation.seller, STAGING_SELLER);
+    assert.equal(resolution.allocation.buyer, STAGING_BUYER);
+    assert.equal(resolution.allocation.feeRecipient, STAGING_RESOLVER);
+    assert.equal(resolution.allocation.sellerAmount, 145_000_000n);
+    assert.equal(resolution.allocation.buyerAmount, 100_000_000n);
+    assert.equal(resolution.allocation.fixedFee, 5_000_000n);
+    assert.equal(resolution.allocation.totalAmount, observedEscrowCredit);
+    assert.equal(
+      resolution.allocation.sellerAmount +
+        resolution.allocation.buyerAmount +
+        resolution.allocation.fixedFee,
+      observedEscrowCredit,
+    );
 
     const replay = h.allocator.resolve({
       pactId: pact.pactId,
@@ -825,9 +942,9 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     });
     assert.equal(replay.duplicate, true);
 
-    h.ledger.released = 145_000_000n;
-    h.ledger.refunded = 100_000_000n;
-    h.ledger.agreedFees = 5_000_000n;
+    h.ledger.released = resolution.allocation.sellerAmount;
+    h.ledger.refunded = resolution.allocation.buyerAmount;
+    h.ledger.agreedFees = resolution.allocation.fixedFee;
     h.ledger.remainingBalance = 0n;
     h.assertConserved();
 
@@ -835,12 +952,14 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
       pactOverrides: { fundingState: 'funded', lifecycle: 'active' },
     });
     hDeadline.clock.advance(86_400 + STAGING_POLICY.deadlineGraceSeconds + 1);
-    assert.throws(() =>
-      hDeadline.escalation.open({
-        pactId: hDeadline.getPact().pactId,
-        actor: STAGING_SELLER,
-        remedy: 'refund',
-      }),
+    assert.throws(
+      () =>
+        hDeadline.escalation.open({
+          pactId: hDeadline.getPact().pactId,
+          actor: STAGING_SELLER,
+          remedy: 'refund',
+        }),
+      (err) => isSettlementError(err) && err.code === 'BUYER_ROLE_REQUIRED',
     );
     const esc = hDeadline.escalation.open({
       pactId: hDeadline.getPact().pactId,
@@ -918,16 +1037,25 @@ describe('PACT-153 (#519) End-to-End Money and Permission Journeys on Staging', 
     assert.equal(wrongAsset.countsTowardFunding, false);
 
     for (const thief of [STAGING_BUYER, STAGING_SELLER, STAGING_RESOLVER]) {
-      assert.throws(() =>
-        h.reconciler.markRecovered({
-          pactId,
-          recoveryId: thirdParty.recoverableRecord.recoveryId,
-          caller: thief,
-          recoveryTxHash: `tx-hijack-${thief}`,
-          recoveredAt: BASE_TIME + 20,
-        }),
+      assert.throws(
+        () =>
+          h.reconciler.markRecovered({
+            pactId,
+            recoveryId: thirdParty.recoverableRecord.recoveryId,
+            caller: thief,
+            recoveryTxHash: `tx-hijack-${thief}`,
+            recoveredAt: BASE_TIME + 20,
+          }),
+        (err) => isSettlementError(err) && err.code === 'RECOVERY_UNAUTHORIZED',
       );
     }
+    // Rightful sender's recovery record remains pending and available after rejected hijack attempts.
+    assert.equal(
+      h.reconciler
+        .listRecoverableBalances(pactId)
+        .find((r) => r.recoveryId === thirdParty.recoverableRecord.recoveryId)?.status,
+      'recoverable',
+    );
 
     const recOutsider = h.reconciler.markRecovered({
       pactId,
