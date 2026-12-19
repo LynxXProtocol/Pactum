@@ -208,7 +208,13 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
+  inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
+  inboxFreshnessMaxAgeSeconds: Number(
+    process.env.PACT_INBOX_FRESHNESS_MAX_AGE_SECONDS ??
+      PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  ),
+});
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
 const notificationPreferencesRouter = createNotificationPreferencesRouter(sharedAuthService);
