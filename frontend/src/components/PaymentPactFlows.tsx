@@ -30,7 +30,7 @@ import type {
   ScreenId,
 } from '../lib/paymentPactFlow';
 import './PaymentPactFlows.css';
-import { formatDeadline, parseLocalDateTime } from '../lib/deadlinePresentation';
+import { parseLocalDateTime } from '../lib/deadlinePresentation';
 
 const DEFAULT_DELIVER_BY = new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000)
   .toISOString()
