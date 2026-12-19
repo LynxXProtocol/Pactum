@@ -32,9 +32,13 @@ import type {
 import './PaymentPactFlows.css';
 import { parseLocalDateTime } from '../lib/deadlinePresentation';
 
-const DEFAULT_DELIVER_BY = new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000)
-  .toISOString()
-  .slice(0, 16);
+function toLocalDateTimeValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// Use local calendar fields so the default keeps the same instant when parsed back.
+const DEFAULT_DELIVER_BY = toLocalDateTimeValue(new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000));
 
 const SCENARIO_TONE: Record<FlowScenario, string> = {
   ready: 'ready',

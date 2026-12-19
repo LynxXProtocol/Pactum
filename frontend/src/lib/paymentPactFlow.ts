@@ -13,6 +13,8 @@
  *  - No secret material is accepted, stored or emitted.
  */
 
+import { formatDeadline } from './deadlinePresentation.ts';
+
 export type PactRole = 'buyer' | 'seller';
 
 export type PactStatus =
