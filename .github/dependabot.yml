@@ -1,48 +1,12 @@
 version: 2
 updates:
-  # Frontend npm dependencies
+  # npm dependencies: ONE entry at the root. Every package (backend,
+  # frontend host, both remotes, sdk, cli, evm, zk) is a member of the root
+  # workspace with a single root package-lock.json, so per-directory npm
+  # entries would update lockfiles that no longer exist.
+  # See docs/reproducible-installs.md.
   - package-ecosystem: 'npm'
-    directory: '/frontend'
-    schedule:
-      interval: 'weekly'
-    open-pull-requests-limit: 5
-    groups:
-      minor-and-patch:
-        update-types:
-          - 'minor'
-          - 'patch'
-    ignore:
-      - dependency-name: '*'
-        update-types: ['version-update:semver-major']
-    labels:
-      - 'dependencies'
-      - 'npm'
-    commit-message:
-      prefix: 'chore(deps):'
-
-  # Backend npm dependencies
-  - package-ecosystem: 'npm'
-    directory: '/backend'
-    schedule:
-      interval: 'weekly'
-    open-pull-requests-limit: 5
-    groups:
-      minor-and-patch:
-        update-types:
-          - 'minor'
-          - 'patch'
-    ignore:
-      - dependency-name: '*'
-        update-types: ['version-update:semver-major']
-    labels:
-      - 'dependencies'
-      - 'npm'
-    commit-message:
-      prefix: 'chore(deps):'
-
-  # SDK npm dependencies
-  - package-ecosystem: 'npm'
-    directory: '/sdk/js'
+    directory: '/'
     schedule:
       interval: 'weekly'
     open-pull-requests-limit: 5

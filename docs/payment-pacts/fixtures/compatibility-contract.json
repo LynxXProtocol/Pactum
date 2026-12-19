@@ -1,0 +1,297 @@
+{
+  "policyVersion": "payment-pacts.api.v1",
+  "effectiveDate": "2026-12-17",
+  "apiVersion": "v1",
+  "policyVersions": {
+    "paidHistory": "pact-005.v1"
+  },
+  "deprecation": {
+    "minimumNoticeDays": 180,
+    "stages": ["announced", "deprecated", "sunset"],
+    "headers": {
+      "deprecation": "Deprecation",
+      "sunset": "Sunset",
+      "link": "Link"
+    }
+  },
+  "rateLimitStatus": 429,
+  "endpoints": [
+    {
+      "id": "commitments.create",
+      "method": "POST",
+      "path": "/commitments",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": false,
+      "source": "backend/src/routes/commitments.ts:140",
+      "successStatuses": [201],
+      "errorStatuses": [400, 500]
+    },
+    {
+      "id": "commitments.list",
+      "method": "GET",
+      "path": "/commitments",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": true,
+      "source": "backend/src/routes/commitments.ts:223",
+      "successStatuses": [200],
+      "errorStatuses": [400, 503]
+    },
+    {
+      "id": "commitments.get",
+      "method": "GET",
+      "path": "/commitments/:id",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": true,
+      "source": "backend/src/routes/commitments.ts:178",
+      "successStatuses": [200],
+      "errorStatuses": [400, 404, 500]
+    },
+    {
+      "id": "commitments.encrypted.store",
+      "method": "POST",
+      "path": "/commitments/encrypted",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": false,
+      "source": "backend/src/routes/commitments.ts:339",
+      "successStatuses": [201],
+      "errorStatuses": [400, 503]
+    },
+    {
+      "id": "commitments.encrypted.read",
+      "method": "GET",
+      "path": "/commitments/:id/encrypted",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": true,
+      "source": "backend/src/routes/commitments.ts:387",
+      "successStatuses": [200],
+      "errorStatuses": [400, 404, 503]
+    },
+    {
+      "id": "commitments.export",
+      "method": "GET",
+      "path": "/commitments/export/:address",
+      "aliases": [],
+      "version": "legacy-compatible",
+      "legacyRead": true,
+      "source": "backend/src/routes/export.ts:62",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500, 503]
+    },
+    {
+      "id": "reputation.legacy.read",
+      "method": "GET",
+      "path": "/reputation/:address",
+      "aliases": ["/api/reputation/:address"],
+      "version": "legacy",
+      "legacyRead": true,
+      "source": "backend/src/routes/reputation.ts:137",
+      "successStatuses": [200],
+      "errorStatuses": [400, 404, 503]
+    },
+    {
+      "id": "reputation.trustScore.read",
+      "method": "GET",
+      "path": "/reputation/:address/trust-score",
+      "aliases": ["/api/reputation/:address/trust-score"],
+      "version": "legacy",
+      "legacyRead": true,
+      "source": "backend/src/routes/reputation.ts:94",
+      "successStatuses": [200],
+      "errorStatuses": [400, 404, 500, 503]
+    },
+    {
+      "id": "reputation.history.read",
+      "method": "GET",
+      "path": "/reputation/:address/history",
+      "aliases": ["/api/reputation/:address/history"],
+      "version": "legacy",
+      "legacyRead": true,
+      "source": "backend/src/routes/reputation.ts:160",
+      "successStatuses": [200],
+      "errorStatuses": [500]
+    },
+    {
+      "id": "reputation.certificate.export",
+      "method": "POST",
+      "path": "/reputation/export/certificate",
+      "aliases": ["/api/reputation/export/certificate"],
+      "version": "legacy",
+      "legacyRead": false,
+      "source": "backend/src/routes/reputation.ts:47",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500]
+    },
+    {
+      "id": "reputation.encrypted.submit",
+      "method": "POST",
+      "path": "/reputation/encrypted/submit",
+      "aliases": ["/api/reputation/encrypted/submit"],
+      "version": "legacy",
+      "legacyRead": false,
+      "source": "backend/src/routes/he_reputation.ts:69",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500]
+    },
+    {
+      "id": "reputation.encrypted.read",
+      "method": "GET",
+      "path": "/reputation/encrypted/:address",
+      "aliases": ["/api/reputation/encrypted/:address"],
+      "version": "legacy",
+      "legacyRead": true,
+      "source": "backend/src/routes/he_reputation.ts:122",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500]
+    },
+    {
+      "id": "proofs.trustScore.read",
+      "method": "GET",
+      "path": "/api/v1/proofs/trust-score/:address",
+      "aliases": ["/proofs/trust-score/:address", "/api/proofs/trust-score/:address"],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/proofs.ts:13",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500]
+    },
+    {
+      "id": "proofs.batch.latest",
+      "method": "GET",
+      "path": "/api/v1/proofs/batch",
+      "aliases": ["/proofs/batch", "/api/proofs/batch"],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/proofs.ts:59",
+      "successStatuses": [200],
+      "errorStatuses": [404]
+    },
+    {
+      "id": "proofs.batch.create",
+      "method": "POST",
+      "path": "/api/v1/proofs/batch",
+      "aliases": ["/proofs/batch", "/api/proofs/batch"],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/proofs.ts:73",
+      "successStatuses": [200],
+      "errorStatuses": [400, 500]
+    }
+  ],
+  "statusMappings": {
+    "fundingStates": {
+      "draft": {
+        "paymentStatus": "draft",
+        "legacyCommitmentStatus": "Pending",
+        "terminal": false
+      },
+      "awaiting_funding": {
+        "paymentStatus": "awaiting_funding",
+        "legacyCommitmentStatus": "Pending",
+        "terminal": false
+      },
+      "funding_pending": {
+        "paymentStatus": "funding_pending",
+        "legacyCommitmentStatus": "Pending",
+        "terminal": false
+      },
+      "funded": {
+        "paymentStatus": "funded",
+        "legacyCommitmentStatus": "Pending",
+        "terminal": false
+      },
+      "released": {
+        "paymentStatus": "released",
+        "legacyCommitmentStatusByTiming": {
+          "onOrBeforeDue": "Fulfilled",
+          "afterDue": "Late"
+        },
+        "terminal": true
+      },
+      "refunded": {
+        "paymentStatus": "refunded",
+        "legacyCommitmentStatus": null,
+        "terminal": true
+      },
+      "cancelled": {
+        "paymentStatus": "cancelled",
+        "legacyCommitmentStatus": null,
+        "terminal": true
+      }
+    },
+    "workStates": {
+      "no_delivery": {
+        "canSettle": false,
+        "publicWorkStatus": "no_delivery"
+      },
+      "awaiting_approval": {
+        "canSettle": false,
+        "publicWorkStatus": "awaiting_approval"
+      },
+      "approved": {
+        "canSettle": true,
+        "publicWorkStatus": "approved"
+      },
+      "approval_stale": {
+        "canSettle": false,
+        "publicWorkStatus": "approval_stale"
+      }
+    },
+    "escalationEligibilities": {
+      "not_due": { "canOpenEscalation": false, "dependsOnClock": true },
+      "eligible": { "canOpenEscalation": true, "dependsOnClock": true },
+      "delivered": { "canOpenEscalation": false, "dependsOnClock": false },
+      "not_funded": { "canOpenEscalation": false, "dependsOnClock": false },
+      "settled": { "canOpenEscalation": false, "dependsOnClock": false },
+      "frozen": { "canOpenEscalation": false, "dependsOnClock": false },
+      "invalid_due_time": { "canOpenEscalation": false, "dependsOnClock": false }
+    },
+    "legacyCommitmentStatuses": {
+      "Pending": { "discriminant": 0, "legacyDbStatus": "pending" },
+      "Fulfilled": { "discriminant": 1, "legacyDbStatus": "completed" },
+      "Late": { "discriminant": 2, "legacyDbStatus": "completed" },
+      "Breached": { "discriminant": 3, "legacyDbStatus": "completed" },
+      "Disputed": { "discriminant": 4, "legacyDbStatus": "disputed" }
+    },
+    "paidHistoryCategories": {
+      "paid": { "evidenceKind": "settlement_receipt", "qualifying": true },
+      "late": { "evidenceKind": "settlement_receipt", "qualifying": true },
+      "split_resolved": { "evidenceKind": "split_resolution", "qualifying": true },
+      "refunded": { "evidenceKind": "refund_receipt", "qualifying": false },
+      "disputed": { "evidenceKind": "dispute_record", "qualifying": false },
+      "cancelled": { "evidenceKind": "cancellation_record", "qualifying": false },
+      "legacy": { "evidenceKind": "legacy_attestation", "qualifying": false }
+    },
+    "settlementErrorStatuses": {
+      "PACT_NOT_FOUND": 404,
+      "INSUFFICIENT_FUNDS": 409,
+      "POLICY_NOT_FOUND": 409,
+      "POLICY_MISMATCH": 409,
+      "SELLER_ROLE_REQUIRED": 403,
+      "BUYER_ROLE_REQUIRED": 403,
+      "PACT_NOT_FUNDED": 409,
+      "PACT_ALREADY_SETTLED": 409,
+      "PACT_FROZEN": 409,
+      "DELIVERY_EMPTY": 422,
+      "DIGEST_MISMATCH": 422,
+      "IDEMPOTENCY_KEY_REUSED": 409,
+      "REVISION_CONFLICT": 409,
+      "REVISION_LIMIT_EXCEEDED": 409,
+      "REVISION_NOT_FOUND": 404,
+      "STALE_REVISION": 409,
+      "APPROVAL_REQUIRED": 409,
+      "INVALID_REQUEST": 400,
+      "CANONICAL_DUE_TIME_MISMATCH": 409,
+      "DEADLINE_NOT_ELAPSED": 409,
+      "DELIVERY_ALREADY_SUBMITTED": 409,
+      "UNSUPPORTED_NETWORK": 422,
+      "UNSUPPORTED_ASSET": 422,
+      "NO_SUPPORTED_REMEDY": 409,
+      "ESCALATION_NOT_AVAILABLE": 409
+    }
+  }
+}

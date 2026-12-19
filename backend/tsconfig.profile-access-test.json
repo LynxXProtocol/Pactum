@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./dist-profile-access-test",
+    "rootDir": "."
+  },
+  "include": [
+    "src/routes/pacts/profileAccess.ts",
+    "src/routes/pacts/profileAccessService.ts",
+    "src/routes/pacts/profileAccess.test.ts",
+    "src/db/timescale.ts",
+    "src/logger/logger.ts"
+  ],
+  "exclude": ["node_modules", "dist", "dist-profile-access-test"]
+}

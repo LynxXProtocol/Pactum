@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "evidenceClass": "synthetic",
+  "dataset": "payment-pacts-negative-integrity-contradiction",
+  "walkthroughs": [
+    {
+      "id": "w-501",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 100, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Integrity fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-502",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 200, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Integrity fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-503",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 300, "asset": "SYN", "status": "failed" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Integrity fixture: a completed task contradicts a failed reservation."
+    },
+    {
+      "id": "w-504",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 400, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Integrity fixture: baseline walkthrough."
+    },
+    {
+      "id": "w-505",
+      "roles": ["buyer", "seller"],
+      "consent": { "buyer": true, "seller": true },
+      "reservation": { "amount": 500, "asset": "SYN", "status": "reserved" },
+      "objectionToReservation": { "raised": false, "category": null, "resolution": null, "resolved": false },
+      "task": { "status": "completed" },
+      "notes": "Integrity fixture: baseline walkthrough."
+    }
+  ]
+}

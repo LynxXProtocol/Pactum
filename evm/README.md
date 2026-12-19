@@ -29,8 +29,10 @@ real and covered by tests.
 ## Running it
 
 ```bash
+# From the repository root: one workspace install (see
+# docs/reproducible-installs.md). Never `npm install` inside evm/.
+npm ci -w evm --include-workspace-root=false
 cd evm
-npm install
 npm run compile
 npm test
 ```

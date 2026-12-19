@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "generator": {
+    "name": "pactum-payment-pacts-fixtures",
+    "version": "1.0.0"
+  },
+  "network": "testnet",
+  "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "fixtureCount": 6,
+  "statuses": [
+    "Pending",
+    "Fulfilled",
+    "Late",
+    "Breached",
+    "Disputed"
+  ],
+  "files": {
+    "fixtures.json": "sha256:25c3dcd8409ee879e4b65ca10936d6d57b209bb19533707dac5f9d567d2b07bc"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "version": "pact-004.v1",
+  "deliverable": "PACT-004",
+  "issueNumber": 476,
+  "dependencies": ["pact-002.v1", "PACT-003"],
+  "actors": [
+    "admin",
+    "timelock_admin",
+    "timelock_guardian",
+    "pause_guardian",
+    "resolver",
+    "provider",
+    "relayer",
+    "sponsor",
+    "buyer",
+    "seller"
+  ],
+  "scenarioIds": [
+    "THREAT-01-REENTRANCY-CHECK-AUTH",
+    "THREAT-02-UNILATERAL-UPGRADE",
+    "THREAT-03-MUTABLE-PROVIDER-SWAP",
+    "THREAT-04-CONFUSED-DEPUTY-SIGNER",
+    "THREAT-05-EXIT-PAUSE-GRIEFING",
+    "THREAT-06-RESOLVER-ABSENT-STUCK-DISPUTE",
+    "THREAT-07-POST-ACCEPTANCE-PARTY-SWAP",
+    "THREAT-08-PROVIDER-OUTAGE-DOUBLE-PAY",
+    "THREAT-09-TOKEN-RESTRICTION-STUCK-PAYOUT",
+    "THREAT-10-CANCEL-VS-RELEASE-RACE",
+    "THREAT-11-SILENCE-APPROVAL-CONFUSION"
+  ]
+}

@@ -8,15 +8,13 @@ import {
 
 vi.mock('@pactum/sdk', () => {
   return {
-    PactumClient: vi.fn().mockImplementation(() => {
-      return {
-        getReputation: vi.fn().mockResolvedValue({
-          fulfilledCount: 10n,
-          lateCount: 2n,
-          breachedCount: 1n,
-        }),
-      };
-    }),
+    PactumClient: class {
+      getReputation = vi.fn().mockResolvedValue({
+        fulfilledCount: 10n,
+        lateCount: 2n,
+        breachedCount: 1n,
+      });
+    },
   };
 });
 

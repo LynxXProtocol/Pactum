@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 1,
+  "dataset": "payment-pacts-funded-agreement-walkthroughs-synthetic",
+  "evidenceClass": "synthetic",
+  "decision": "change",
+  "mechanicsDecision": "proceed",
+  "reason": "synthetic_evidence_requires_real_validation",
+  "criteria": {
+    "requiredConsentedWalkthroughs": 5,
+    "minCompletionRate": 0.8,
+    "unresolvedObjectionsAllowed": false,
+    "syntheticEvidenceAllowsProceed": false,
+    "results": {
+      "walkthroughs": 5,
+      "consentedWalkthroughs": 5,
+      "excludedConsent": 0,
+      "rolesCovered": [
+        "buyer",
+        "seller"
+      ],
+      "bothRoles": true,
+      "completed": 4,
+      "completionRate": 0.8,
+      "objectionsRaised": 3,
+      "objectionsResolved": 3,
+      "objectionsUnresolved": 0,
+      "integrityFailures": 0
+    },
+    "checks": {
+      "sufficientEvidence": true,
+      "bothRoles": true,
+      "noUnresolvedObjections": true,
+      "completionThresholdMet": true,
+      "syntheticEvidenceBlock": true
+    }
+  },
+  "walkthroughs": [
+    {
+      "id": "w-001",
+      "roles": [
+        "buyer",
+        "seller"
+      ],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservationStatus": "reserved",
+      "objection": {
+        "raised": false,
+        "category": null,
+        "resolved": false
+      },
+      "taskStatus": "completed"
+    },
+    {
+      "id": "w-002",
+      "roles": [
+        "buyer",
+        "seller"
+      ],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservationStatus": "reserved",
+      "objection": {
+        "raised": true,
+        "category": "cost_of_reservation",
+        "resolved": true
+      },
+      "taskStatus": "completed"
+    },
+    {
+      "id": "w-003",
+      "roles": [
+        "buyer",
+        "seller"
+      ],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservationStatus": "reserved",
+      "objection": {
+        "raised": true,
+        "category": "unclear_release_conditions",
+        "resolved": true
+      },
+      "taskStatus": "completed"
+    },
+    {
+      "id": "w-004",
+      "roles": [
+        "buyer",
+        "seller"
+      ],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservationStatus": "reserved",
+      "objection": {
+        "raised": true,
+        "category": "liquidity_constraint",
+        "resolved": true
+      },
+      "taskStatus": "completed"
+    },
+    {
+      "id": "w-005",
+      "roles": [
+        "buyer",
+        "seller"
+      ],
+      "consent": {
+        "buyer": true,
+        "seller": true
+      },
+      "reservationStatus": "reserved",
+      "objection": {
+        "raised": false,
+        "category": null,
+        "resolved": false
+      },
+      "taskStatus": "partially_completed"
+    }
+  ]
+}
