@@ -1,0 +1,24 @@
+name: Reproducible Installs
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Check reproducible-install invariants
+    run: node scripts/ci/check-reproducible-installs.mjs
+    shell: bash
+  - name: Run reproducible-install guard tests
+    run: node --test scripts/ci/check-reproducible-installs.test.mjs
+    shell: bash
+  - name: Verify root lockfile is in sync (npm ci dry-run)
+    run: npm ci --dry-run --ignore-scripts
+    shell: bash
+  - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+  - name: Verify Cargo.lock is in sync
+    working-directory: contracts
+    run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
+    shell: bash

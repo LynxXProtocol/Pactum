@@ -52,6 +52,13 @@ describe('Unified Application Errors & Redaction (PACT-021)', () => {
     }
   });
 
+  it('uses a safe fallback for newer settlement error codes', () => {
+    const mapped = toAppError(new SettlementError('NETWORK_MISMATCH', 'private provider detail'));
+    assert.equal(mapped.code, 'NETWORK_MISMATCH');
+    assert.equal(mapped.safeMessage, 'Payment pact operation rejected.');
+    assert.doesNotMatch(JSON.stringify(mapped.toApiEnvelope('corr-test')), /private provider detail/);
+  });
+
   it('maps ZodError and SyntaxError to 400 with safe details', () => {
     const schema = z.object({ count: z.number().int().min(1) });
     let zodErr: unknown;

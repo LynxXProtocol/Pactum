@@ -211,5 +211,4 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
     );
   });
 
-  });
 });

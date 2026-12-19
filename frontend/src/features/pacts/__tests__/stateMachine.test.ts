@@ -5,7 +5,7 @@ import {
   MAX_DIAGNOSTIC_EVENTS,
 } from '../stateMachine';
 import { buildCanonicalReleaseIntent, derivePayoutPreview } from '../canonicalIntent';
-import type { ApprovalPactView } from '../types';
+import type { ApprovalPactView } from '../approvalTypes';
 
 const BUYER = 'GBUYERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const OTHER = 'GOTHERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
