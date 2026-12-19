@@ -18,8 +18,23 @@ function signMessage(keypair: Keypair, message: string): string {
 }
 
 describe('Authenticated object-level authorization (#495)', () => {
+  test('accepts a SEP-53 wallet signature for a single-use challenge', async () => {
+    const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
+    const wallet = Keypair.random();
+    const challenge = await auth.issueChallenge({
+      address: wallet.publicKey(),
+      purpose: 'auth_session',
+    });
+    const session = await auth.verifyChallengeAndCreateSession({
+      challengeId: challenge.challengeId,
+      address: wallet.publicKey(),
+      signature: wallet.signMessage(challenge.message).toString('base64'),
+    });
+    assert.equal((await auth.authenticateToken(session.token)).primaryAddress, wallet.publicKey());
+  });
+
   test('issues single-use challenge, verifies Stellar signature, and rejects replay', async () => {
-    let nowMs = 1_700_000_000_000;
+    const nowMs = 1_700_000_000_000;
     const auth = new AuthService({
       store: new InMemoryAuthStore(),
       sessionSecret: 'test-secret-at-least-16-chars',
@@ -83,7 +98,10 @@ describe('Authenticated object-level authorization (#495)', () => {
       AuthUnauthorizedError,
     );
 
-    await assert.rejects(() => auth.authenticateToken('tampered.token.value'), AuthUnauthorizedError);
+    await assert.rejects(
+      () => auth.authenticateToken('tampered.token.value'),
+      AuthUnauthorizedError,
+    );
   });
 
   test('binds account linking to verified control and enforces object-level pact access', async () => {
@@ -231,7 +249,10 @@ describe('Contract-account (C-account) session verification (#491)', () => {
   const CONTRACT_ACCOUNT = 'CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT';
 
   test('never treats C-accounts as Ed25519 keys', () => {
-    assert.equal(verifyStellarSignature(CONTRACT_ACCOUNT, 'hello', Buffer.alloc(64).toString('base64')), false);
+    assert.equal(
+      verifyStellarSignature(CONTRACT_ACCOUNT, 'hello', Buffer.alloc(64).toString('base64')),
+      false,
+    );
   });
 
   test('verifies C-account challenge with bound domain/network/nonce and creates session', async () => {
@@ -328,7 +349,8 @@ describe('Contract-account (C-account) session verification (#491)', () => {
           address: CONTRACT_ACCOUNT,
           signature: 'x'.repeat(200),
         }),
-      (err: unknown) => err instanceof AuthValidationError && err.code === 'SIGNATURE_SIZE_OUT_OF_BOUNDS',
+      (err: unknown) =>
+        err instanceof AuthValidationError && err.code === 'SIGNATURE_SIZE_OUT_OF_BOUNDS',
     );
 
     const c3 = await auth.issueChallenge({ address: CONTRACT_ACCOUNT });
@@ -339,7 +361,8 @@ describe('Contract-account (C-account) session verification (#491)', () => {
           address: CONTRACT_ACCOUNT,
           signature: 'exceed-cpu',
         }),
-      (err: unknown) => err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_RESOURCE_EXCEEDED',
+      (err: unknown) =>
+        err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_RESOURCE_EXCEEDED',
     );
   });
 
@@ -357,7 +380,8 @@ describe('Contract-account (C-account) session verification (#491)', () => {
           address: CONTRACT_ACCOUNT,
           signature: 'some-auth-entry',
         }),
-      (err: unknown) => err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_NOT_CONFIGURED',
+      (err: unknown) =>
+        err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_NOT_CONFIGURED',
     );
   });
 });

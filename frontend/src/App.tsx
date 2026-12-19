@@ -1,3 +1,4 @@
+import { CommitmentSignIn } from '@/components/CommitmentSignIn';
 import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, lazy, Suspense } from 'react';
 
@@ -33,7 +34,12 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
-import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
+import {
+  DisputeRefundJourneyPanel,
+  PactsDemoMode,
+  parseDemoRoute,
+  type DemoRole,
+} from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
 
 interface CommitmentItemProps {
@@ -876,24 +882,24 @@ export default function App() {
                       : activePage === 'delivery'
                         ? 'Proof of Delivery'
                         : activePage === 'attest'
-                        ? 'Attest'
-                        : activePage === 'dispute'
-                          ? 'Raise Dispute'
-                          : activePage === 'resolve'
-                            ? 'Resolve Dispute'
-                            : activePage === 'lookup'
-                              ? 'Get Commitment'
-                              : activePage === 'initialize'
-                                ? 'Initialize'
-                                : activePage === 'mobile-flows'
-                                  ? 'Payment Pacts Flows'
-                              : activePage === 'mesh'
-                                ? 'BFT Mesh Network'
+                          ? 'Attest'
+                          : activePage === 'dispute'
+                            ? 'Raise Dispute'
+                            : activePage === 'resolve'
+                              ? 'Resolve Dispute'
+                              : activePage === 'lookup'
+                                ? 'Get Commitment'
                                 : activePage === 'initialize'
                                   ? 'Initialize'
-                                  : activePage === 'demo'
-                                    ? 'Demo Mode'
-                                    : 'Dashboard'}
+                                  : activePage === 'mobile-flows'
+                                    ? 'Payment Pacts Flows'
+                                    : activePage === 'mesh'
+                                      ? 'BFT Mesh Network'
+                                      : activePage === 'initialize'
+                                        ? 'Initialize'
+                                        : activePage === 'demo'
+                                          ? 'Demo Mode'
+                                          : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1248,6 +1254,7 @@ export default function App() {
               </div>
             </div>
             <div className="commitment-list" id="commitments-list-page">
+              <CommitmentSignIn />
               <LocalIndexerNotice />
               {commitmentsQuery.isLoading && (
                 <div className="inline-alert info">Loading commitments...</div>
@@ -1806,7 +1813,9 @@ export default function App() {
                       onClick={async () => {
                         try {
                           const arb = await fetchArbitrator();
-                          const el = document.getElementById('resolve-arbitrator') as HTMLInputElement | null;
+                          const el = document.getElementById(
+                            'resolve-arbitrator',
+                          ) as HTMLInputElement | null;
                           if (el) el.value = arb;
                         } catch (err) {
                           alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');

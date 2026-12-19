@@ -13,14 +13,7 @@ export const PACT_CONTRACT_VERSION = 'pact-009.v1' as const;
 export const PACT_API_VERSION = 'v1' as const;
 
 export type PactLifecycleState =
-  | 'pending'
-  | 'active'
-  | 'fulfilled'
-  | 'late'
-  | 'breached'
-  | 'disputed'
-  | 'refunded'
-  | 'cancelled';
+  'pending' | 'active' | 'fulfilled' | 'late' | 'breached' | 'disputed' | 'refunded' | 'cancelled';
 
 export type PactOutcome = 'fulfilled' | 'late' | 'breached';
 
@@ -82,8 +75,7 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
   }
-  const createdAt =
-    commitment.created_at === undefined ? null : String(commitment.created_at);
+  const createdAt = commitment.created_at === undefined ? null : String(commitment.created_at);
   return {
     contract_version: PACT_CONTRACT_VERSION,
     id: String(commitment.id),
@@ -98,9 +90,7 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
         : LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'fulfilled' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'late' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'breached'
-          ? (LIFECYCLE_BY_LEGACY_STATUS[
-              commitment.outcome
-            ] as PactOutcome)
+          ? (LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] as PactOutcome)
           : null,
     created_at: createdAt,
     attested_at:
@@ -287,6 +277,7 @@ export async function fetchReputationProof(
 export async function fetchCommitments(
   filters: CommitmentFilters = {},
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<Commitment[]> {
   const params = new URLSearchParams();
 
@@ -298,7 +289,7 @@ export async function fetchCommitments(
   const query = params.toString();
   const res = await request<Commitment[] | CommitmentsResponse>(
     `/commitments${query ? `?${query}` : ''}`,
-    { signal },
+    { signal, headers },
   );
   if (Array.isArray(res)) {
     return res;
