@@ -527,7 +527,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         revision: 2,
         contentDigest: rev1.revision.contentDigest,
       }),
-    ).toThrow(expect.objectContaining({ code: 'DELIVERY_DIGEST_MISMATCH' }));
+    ).toThrow(expect.objectContaining({ code: 'DIGEST_MISMATCH' }));
     expect(h.delivery.getSettlementApprovalState(pactId).status).toBe('approval_stale');
 
     // Stale rev-1 approval blocks release authorization until buyer explicitly approves rev 2.
@@ -1039,7 +1039,7 @@ describe('End-to-end money and permission journeys on staging (PACT-153 / #519)'
         reasonDigest: disputeReason,
         idempotencyKey: 'resolve-split-1',
       }),
-    ).toThrow(expect.objectContaining({ code: 'IDEMPOTENCY_CONFLICT' }));
+    ).toThrow(expect.objectContaining({ code: 'IDEMPOTENCY_KEY_REUSED' }));
 
     h.ledger.released = resolution.allocation.sellerAmount;
     h.ledger.refunded = resolution.allocation.buyerAmount;

@@ -61,10 +61,11 @@ node scripts/ci/check-reproducible-installs.mjs
   - **Ambiguous funding timeouts**: `ExactAmountFunding` intentionally retains
     the reservation (`FUNDING_IN_PROGRESS`) to prevent double deposits.
     `DepositReconciler` can classify an observed deposit as exact funding, but
-    it does **not** release the reservation or finalize the funding receipt.
-    Do **not** retry with a new idempotency key while the original outcome is
-    unknown; instead, escalate to an operator to query the underlying Stellar
-    Horizon / Soroban RPC transaction result and reconcile or clear the
-    original attempt once on-chain finality is confirmed.
+    it does **not** release the reservation or finalize the funding receipt, and
+    no in-package recovery operation currently clears the reservation or
+    completes the original attempt. Do **not** retry with a new idempotency key
+    while the original outcome is unknown; escalate to an on-call operator to
+    inspect the underlying Stellar Horizon / Soroban RPC transaction result and
+    handle out-of-band incident remediation once on-chain finality is confirmed.
   - **Frozen disputes**: recovery is owned by `DisputeFreezeCoordinator` +
     `ResolverAllocator` (disclosed conservation-preserving allocation).
