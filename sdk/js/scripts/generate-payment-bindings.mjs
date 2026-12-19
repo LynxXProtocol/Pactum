@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import * as prettier from 'prettier';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const sdkRoot = path.resolve(scriptDir, '..');
@@ -224,7 +225,8 @@ if (!checkOnly) await mkdir(outputDir, { recursive: true });
 
 for (const [contractName, contract] of Object.entries(spec.contracts)) {
   const outputPath = path.join(outputDir, `${contractName.toLowerCase()}.ts`);
-  const generated = render(contractName, contract);
+  const config = await prettier.resolveConfig(outputPath);
+  const generated = await prettier.format(render(contractName, contract), { ...config, filepath: outputPath });
   if (checkOnly) {
     let existing;
     try {
