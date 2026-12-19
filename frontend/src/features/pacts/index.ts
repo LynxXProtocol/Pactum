@@ -140,6 +140,7 @@ export {
   formatPreviewAmount,
   networkLabelForPassphrase,
   requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
 } from '../../lib/transactionPreview';
 export type {
   MoneyAction,

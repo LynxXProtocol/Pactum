@@ -62,7 +62,14 @@ const TRANSFER_ACTIONS: ReadonlySet<MoneyAction> = new Set([
   'resolve_dispute',
 ]);
 
-/** Registry dispute stake (contracts/registry DISPUTE_STAKE_AMOUNT): 10 XLM in base units. */
+/**
+ * Registry dispute stake amount (contracts/registry DISPUTE_STAKE_AMOUNT),
+ * in base units of the registry's configured DisputeToken — which is NOT
+ * necessarily XLM. Signing previews must establish the actual token and
+ * amount from the prepared transaction (see `authorizedTransfers` in the
+ * PACT-058 explanation), never assume this amount is XLM. Retained only for
+ * fixture/demo previews that prepare no transaction.
+ */
 export const DISPUTE_STAKE_AMOUNT_RAW = '100000000';
 
 export interface PreviewToken {
@@ -111,7 +118,8 @@ export type PreviewBlockerCode =
   | 'MISSING_ECONOMIC_DETAILS'
   | 'INVALID_AMOUNT'
   | 'STALE_TRANSACTION'
-  | 'PREVIEW_UNAVAILABLE';
+  | 'PREVIEW_UNAVAILABLE'
+  | 'PREVIEW_CONFIRMATION_REQUIRED';
 
 export interface PreviewBlocker {
   readonly code: PreviewBlockerCode;
@@ -356,26 +364,36 @@ export function buildTransactionPreview(input: BuildTransactionPreviewInput): Tr
             (op.kind === 'payment' || op.kind === 'contract_call') &&
             op.transfer !== undefined,
         );
-        // dispute/resolve_dispute move the stake in a contract sub-call the
-        // top-level explanation does not decode; when no transfer is decoded
-        // the stake intent above is the preview. A decoded transfer must match.
-        const stakeSubCall =
-          (intent.action === 'dispute' || intent.action === 'resolve_dispute') &&
-          transferOps.length === 0;
+        // Sub-call transfers the signer authorizes inside auth entries —
+        // e.g. the dispute stake the registry pulls through its configured
+        // DisputeToken contract. These are decoded from the exact prepared
+        // transaction, so they (not an assumed XLM stake) are authoritative.
+        const authorizedTransfers = explanation.operations.flatMap((op) =>
+          op.kind === 'contract_call' ? (op.authorizedTransfers ?? []) : [],
+        );
         const matches =
-          stakeSubCall ||
           transferOps.some(
             (op) =>
               op.kind !== 'unsupported' &&
               op.recipient === intent.destination &&
               op.transfer?.assetId === token.assetId &&
               amountMatches(op),
+          ) ||
+          authorizedTransfers.some(
+            (authorized) =>
+              authorized.to === intent.destination &&
+              authorized.transfer.assetId === token.assetId &&
+              authorized.transfer.amountRaw === primaryAmount.amountRaw,
           );
         if (!matches) {
+          const isStakeAction =
+            intent.action === 'dispute' || intent.action === 'resolve_dispute';
           blockers.push({
             code: 'INTENT_MISMATCH',
             message:
-              'The prepared transaction token, amount or destination differs from the preview, so it was blocked before wallet approval.',
+              isStakeAction && authorizedTransfers.length === 0 && transferOps.length === 0
+                ? 'The dispute stake token and amount could not be established from the prepared transaction, so signing was blocked. The registry stake is paid in its configured dispute token, which is not assumed to be XLM.'
+                : 'The prepared transaction token, amount or destination differs from the preview, so it was blocked before wallet approval.',
           });
         }
       }
@@ -402,7 +420,10 @@ export function buildTransactionPreview(input: BuildTransactionPreviewInput): Tr
     // A non-transfer action must not smuggle a token transfer past the preview.
     if (!isTransfer) {
       const unexpected = explanation.operations.some(
-        (op) => op.kind !== 'unsupported' && op.transfer !== undefined,
+        (op) =>
+          op.kind !== 'unsupported' &&
+          (op.transfer !== undefined ||
+            (op.kind === 'contract_call' && (op.authorizedTransfers?.length ?? 0) > 0)),
       );
       if (unexpected && !blockers.some((b) => b.code === 'INTENT_MISMATCH')) {
         blockers.push({
@@ -468,18 +489,55 @@ export function buildTransactionPreview(input: BuildTransactionPreviewInput): Tr
   });
 }
 
+/**
+ * Derives the dispute-stake preview intent (token, amount, destination)
+ * from the stake transfer the signer authorizes in the exact prepared
+ * transaction, or null when the prepared transaction does not establish
+ * one. The registry pulls the stake through its configured DisputeToken
+ * contract, so the token is whatever that transfer names — never assumed
+ * to be XLM. A null result leaves the intent without economic details and
+ * the preview blocks signing.
+ */
+export function stakeIntentFromExplanation(
+  explanation: TransactionExplanation,
+): Pick<MoneyActionIntent, 'token' | 'amounts' | 'destination'> | null {
+  for (const op of explanation.operations) {
+    if (op.kind !== 'contract_call') continue;
+    const authorized = op.authorizedTransfers?.[0];
+    if (!authorized) continue;
+    return {
+      token: {
+        code: authorized.transfer.assetCode,
+        assetId: authorized.transfer.assetId,
+        decimals: authorized.transfer.decimals ?? 7,
+        supported: authorized.transfer.assetSupported,
+      },
+      amounts: [{ label: 'Dispute stake', amountRaw: authorized.transfer.amountRaw }],
+      destination: authorized.to,
+    };
+  }
+  return null;
+}
+
 /** Error thrown when the user cancels, or a blocked preview reaches signing. */
 export class TransactionPreviewBlockedError extends Error {
   readonly diagnosticCode: string;
-  constructor(preview: TransactionPreview, cancelled = false) {
+  constructor(
+    preview: TransactionPreview,
+    cancelled = false,
+    blocker?: PreviewBlocker,
+  ) {
     super(
       cancelled
         ? 'Transaction preview cancelled. Nothing was sent to your wallet.'
-        : (preview.blockers[0]?.message ??
+        : (blocker?.message ??
+            preview.blockers[0]?.message ??
             'Transaction preview blocked this action before wallet approval.'),
     );
     this.name = 'TransactionPreviewBlockedError';
-    this.diagnosticCode = preview.diagnosticCode;
+    this.diagnosticCode = blocker
+      ? `${preview.diagnosticCode}:${blocker.code}`
+      : preview.diagnosticCode;
   }
 }
 
@@ -487,19 +545,30 @@ export class TransactionPreviewBlockedError extends Error {
  * Gate used by every signing path: shows the preview via `confirm` and only
  * resolves when the user explicitly approves a `ready` preview. Blocked,
  * stale, disconnected, loading, empty and error previews never reach the
- * wallet. Without a `confirm` handler (non-UI callers) a ready preview is
- * still required, preserving the fail-closed checks.
+ * wallet.
+ *
+ * Fail closed without a confirmation handler: `confirm` is required, and a
+ * missing handler (e.g. an untyped caller omitting `onPreview`) blocks
+ * signing even for a `ready` preview — a money action must never reach the
+ * wallet without the preview being shown and explicitly confirmed.
  */
 export async function requireTransactionPreviewApproval(
   preview: TransactionPreview,
-  confirm?: (preview: TransactionPreview) => Promise<boolean>,
+  confirm: (preview: TransactionPreview) => Promise<boolean>,
 ): Promise<void> {
+  if (typeof confirm !== 'function') {
+    throw new TransactionPreviewBlockedError(preview, false, {
+      code: 'PREVIEW_CONFIRMATION_REQUIRED',
+      message:
+        'No transaction preview confirmation handler was provided, so this action was blocked before wallet approval. Nothing was sent.',
+    });
+  }
   if (!preview.canConfirm) {
     // Still surface blocked previews to the UI so the user sees why.
-    await confirm?.(preview).catch(() => false);
+    await confirm(preview).catch(() => false);
     throw new TransactionPreviewBlockedError(preview);
   }
-  if (confirm && !(await confirm(preview))) {
+  if (!(await confirm(preview))) {
     throw new TransactionPreviewBlockedError(preview, true);
   }
 }
