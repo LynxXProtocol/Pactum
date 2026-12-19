@@ -63,77 +63,37 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
     }
   };
 
+import { useState, useEffect } from 'react'
+
+import './App.css'
+import LandingPage from './components/LandingPage'
+import DocsPage from './components/DocsPage'
+import CreateCommitmentWizard from './components/CreateCommitmentWizard'
+import ReputationDashboard from './components/ReputationDashboard'
+import FreighterInstallModal from './components/FreighterInstallModal'
+import WalletConnectButton from './components/WalletConnectButton'
+import { PactDetailPage } from './features/pacts/PactDetailPage'
+import { useCommitments } from './hooks/useCommitments'
+import type { Commitment, CommitmentStatus } from './lib/api'
+import { useWallet } from './context/WalletContext'
+import { Menu, X, User } from 'lucide-react'
+
+function renderCommitmentItem(commitment: Commitment, onViewDetail?: (id: number) => void) {
   return (
-    <>
-      <div className="commitment-item" key={commitment.id}>
-        <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
-          {commitment.issuer.charAt(0)}
-        </div>
-        <div className="commitment-info">
-          <div
-            className="commitment-id"
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-          >
-            Commitment #{commitment.id}
-            {commitment.encrypted && (
-              <span
-                title="Terms are end-to-end encrypted"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '3px',
-                  fontSize: '10px',
-                  fontWeight: '700',
-                  color: '#4f46e5',
-                  background: '#eef2ff',
-                  padding: '1px 6px',
-                  borderRadius: '100px',
-                  border: '1px solid #a5b4fc',
-                }}
-              >
-                <Lock size={9} /> E2E Encrypted
-              </span>
-            )}
-          </div>
-          <div className="commitment-parties">
-            {commitment.issuer} &rarr; {commitment.counterparty}
-          </div>
-          <div className="commitment-due">
-            {new Date(commitment.due_at * 1000).toLocaleDateString()}
-          </div>
-        </div>
-        <div
-          className="commitment-status"
-          style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}
-        >
-          <span className={`badge ${commitment.status.toLowerCase()}`}>
-            <span className="badge-dot"></span>
-            {commitment.status}
-          </span>
-          {commitment.encrypted && (
-            <button
-              type="button"
-              id={`decrypt-btn-${commitment.id}`}
-              onClick={handleDecryptClick}
-              disabled={loadingCiphertext}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '11px',
-                fontWeight: '700',
-                color: '#4f46e5',
-                background: '#eef2ff',
-                border: '1px solid #a5b4fc',
-                borderRadius: '6px',
-                padding: '3px 8px',
-                cursor: loadingCiphertext ? 'wait' : 'pointer',
-              }}
-            >
-              <Lock size={10} />
-              {loadingCiphertext ? 'Loading…' : 'Decrypt Terms'}
-            </button>
-          )}
+    <div
+      className="commitment-item"
+      key={commitment.id}
+      style={{ cursor: onViewDetail ? 'pointer' : 'default' }}
+      onClick={() => onViewDetail?.(commitment.id)}
+      data-testid={`commitment-item-${commitment.id}`}
+    >
+      <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
+        {commitment.issuer.charAt(0)}
+      </div>
+      <div className="commitment-info">
+        <div className="commitment-id">Commitment #{commitment.id}</div>
+        <div className="commitment-parties">
+          {commitment.issuer} &rarr; {commitment.counterparty}
         </div>
       </div>
 
@@ -256,60 +216,7 @@ export default function App() {
     'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [deliveryPactId, setDeliveryPactId] = useState('1');
-  const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
-
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // ── PAGE: Get Commitment (id lookup) ──────────────────────────────────────
-  const [lookupResult, setLookupResult] = useState<Commitment | null>(null);
-  const [lookupError, setLookupError] = useState<string | null>(null);
-  const [lookupLoading, setLookupLoading] = useState(false);
-
-  const handleLookup = async () => {
-    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value?.trim();
-    let id: string;
-    try {
-      id = formatOnChainId(raw ?? '');
-    } catch {
-      setLookupError('Enter a valid commitment id.');
-      setLookupResult(null);
-      return;
-    }
-
-    setLookupLoading(true);
-    setLookupError(null);
-    setLookupResult(null);
-    try {
-      const commitment = await fetchCommitmentById(id);
-      if (!commitment) {
-        setLookupError(`No commitment found with id ${id}.`);
-      } else {
-        setLookupResult(commitment);
-      }
-    } catch (err) {
-      setLookupError(err instanceof Error ? err.message : 'Lookup failed.');
-    } finally {
-      setLookupLoading(false);
-    }
-  };
-
-  const handleGenericSubmit = async (actionName: string, actionFn: () => Promise<any>) => {
-    if (!wallet.address || !wallet.provider) {
-      alert('Please connect your wallet first.');
-      return;
-    }
-    setIsSubmitting(true);
-    try {
-      await actionFn();
-      alert(`${actionName} successful!`);
-    } catch (e: any) {
-      console.error(e);
-      alert(`Error during ${actionName}: ${e.message}`);
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const [selectedPactId, setSelectedPactId] = useState<number | null>(null);
 
   const commitmentsQuery = useCommitments(commitmentStatus ? { status: commitmentStatus } : {});
 
@@ -866,33 +773,15 @@ export default function App() {
               </button>
 
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
-                {activePage === 'reputation'
-                  ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'delivery'
-                        ? 'Proof of Delivery'
-                        : activePage === 'attest'
-                        ? 'Attest'
-                        : activePage === 'dispute'
-                          ? 'Raise Dispute'
-                          : activePage === 'resolve'
-                            ? 'Resolve Dispute'
-                            : activePage === 'lookup'
-                              ? 'Get Commitment'
-                              : activePage === 'initialize'
-                                ? 'Initialize'
-                                : activePage === 'mobile-flows'
-                                  ? 'Payment Pacts Flows'
-                              : activePage === 'mesh'
-                                ? 'BFT Mesh Network'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : activePage === 'demo'
-                                    ? 'Demo Mode'
-                                    : 'Dashboard'}
+                {activePage === 'reputation' ? 'Reputation Lookup' :
+                  activePage === 'commitments' ? 'Commitments' :
+                    activePage === 'create' ? 'Create Commitment' :
+                      activePage === 'attest' ? 'Attest' :
+                        activePage === 'dispute' ? 'Raise Dispute' :
+                          activePage === 'resolve' ? 'Resolve Dispute' :
+                            activePage === 'lookup' ? 'Get Commitment' :
+                              activePage === 'pact-detail' ? `Pact #${selectedPactId ?? ''}` :
+                              activePage === 'initialize' ? 'Initialize' : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1259,7 +1148,32 @@ export default function App() {
               {commitmentsQuery.data?.map((c) =>
                 renderCommitmentItem(c, wallet.address, wallet.provider),
               )}
+              {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, (id) => {
+                setSelectedPactId(id);
+                setActivePage('pact-detail');
+                setIsMobileMenuOpen(false);
+              }))}
             </div>
+          </section>
+
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Pact Detail & Event Timeline
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'pact-detail' ? 'active' : ''}`} id="page-pact-detail">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Pact Detail</div>
+                <div className="section-sub">Authoritative ledger state and full event timeline</div>
+              </div>
+            </div>
+            <PactDetailPage
+              pactId={selectedPactId}
+              onBack={() => {
+                setActivePage('commitments');
+                setIsMobileMenuOpen(false);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────

@@ -117,6 +117,15 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
   };
 }
 
+/** Discriminated union of event kinds emitted by a pact. */
+export type PactEventKind =
+  | 'created'
+  | 'attested'
+  | 'disputed'
+  | 'resolved'
+  | 'payment'
+  | 'notification'
+
 export interface Reputation {
   address: string;
   fulfilled: number;
@@ -139,6 +148,29 @@ export interface Commitment {
   encrypted?: boolean;
   /** Optional payment snapshot; older API responses do not include it. */
   payment_lifecycle?: PactPaymentLifecycleV1;
+}
+
+/**
+ * A single event in a pact's lifecycle timeline.
+ *
+ * - `work`         – issuer / counterparty state changes (created, attested, disputed, resolved)
+ * - `money`        – on-chain payment or fund-movement (payment)
+ * - `notification` – off-chain informational signal (notification)
+ */
+export interface PactEvent {
+  id: string
+  pact_id: number
+  kind: PactEventKind
+  /** ISO-8601 timestamp */
+  timestamp: string
+  /** Human-readable description; must not contain private terms */
+  label: string
+  /** Optional ledger sequence or transaction hash */
+  ledger_ref?: string | null
+  /** Whether this event has been finalised on-chain */
+  is_on_chain: boolean
+  /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
+  actor?: string | null
 }
 
 export interface CommitmentFilters {
@@ -365,29 +397,14 @@ export interface EncryptedTermsResponse {
   createdAt: string;
 }
 
-/**
- * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
- * The backend never receives plaintext — only an opaque encrypted blob.
- */
-export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ message: string }> {
-  return request<{ message: string }>('/commitments/encrypted', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  const query = params.toString()
+  return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`, { signal })
 }
 
-/**
- * Fetches the ciphertext blob for a commitment. Decryption happens in the browser.
- *
- * @param commitmentId - The on-chain commitment ID (number as string).
- */
-export function fetchEncryptedTerms(
-  commitmentId: string,
-  signal?: AbortSignal,
-): Promise<EncryptedTermsResponse> {
-  return request<EncryptedTermsResponse>(
-    `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
-    { signal },
-  );
+export function fetchCommitment(id: number, signal?: AbortSignal): Promise<Commitment> {
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal })
+}
+
+export function fetchPactEvents(pactId: number, signal?: AbortSignal): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal })
 }
