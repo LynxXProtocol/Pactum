@@ -32,7 +32,10 @@ export type {
   DemoWalkthroughLinks,
 } from './demoEngine';
 export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
-export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  DisputeRefundJourneyPanel,
+  type DisputeRefundJourneyPanelProps,
+} from './DisputeRefundJourneyPanel';
 export {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -51,3 +54,20 @@ export type {
   ResolutionRuleSummary,
   ResolvedAllocationView,
 } from './disputeTypes';
+
+// Seller profile and sample-size presentation (PACT-123 / #455).
+export { default as SellerProfilePanel, SellerProfileView } from './SellerProfilePanel';
+export type { SellerProfilePanelProps, SellerProfileViewProps } from './SellerProfilePanel';
+export * from './sellerProfileTypes';
+export {
+  createHttpSellerProfileTransport,
+  deriveSellerProfileUncertainty,
+  isValidSellerAddress,
+  normalizeSellerAddress,
+  parseLegacyCountersResponse,
+  parseSellerProfileResponse,
+} from './sellerProfileApi';
+export type { HttpSellerProfileTransportOptions, SellerProfileTransport } from './sellerProfileApi';
+export * from './sellerProfileFixtures';
+export * from './sellerProfilePresentation';
+export * from './sellerProfileWorkflow';
