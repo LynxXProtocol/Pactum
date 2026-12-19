@@ -243,11 +243,43 @@ describe('PACT-077 paginated pact inbox', () => {
         '/pacts?limit=10',
         authHeaders(auth.tokenFor(RESOLVER)),
       );
+      assert.equal(resolver.status, 200);
+      // RESOLVER is the buyer on 0003 and the resolver on 0002. Role
+      // resolution follows the existing authorization priority (buyer before
+      // resolver), so each item is reported with its resolved inbox role.
       assert.deepEqual(
-        resolver.json.items.map((item: any) => item.id),
-        ['pact-fixture-0003', 'pact-fixture-0002'],
+        resolver.json.items.map((item: any) => ({ id: item.id, role: item.role })),
+        [
+          { id: 'pact-fixture-0003', role: 'buyer' },
+          { id: 'pact-fixture-0002', role: 'resolver' },
+        ],
       );
-      assert.ok(resolver.json.items.every((item: any) => item.role === 'resolver'));
+
+      const resolverOnly = await sendJson(
+        server,
+        'GET',
+        '/pacts?role=resolver&limit=10',
+        authHeaders(auth.tokenFor(RESOLVER)),
+      );
+      assert.equal(resolverOnly.status, 200);
+      assert.deepEqual(
+        resolverOnly.json.items.map((item: any) => item.id),
+        ['pact-fixture-0002'],
+      );
+      assert.ok(resolverOnly.json.items.every((item: any) => item.role === 'resolver'));
+
+      const buyerOnly = await sendJson(
+        server,
+        'GET',
+        '/pacts?role=buyer&limit=10',
+        authHeaders(auth.tokenFor(RESOLVER)),
+      );
+      assert.equal(buyerOnly.status, 200);
+      assert.deepEqual(
+        buyerOnly.json.items.map((item: any) => item.id),
+        ['pact-fixture-0003'],
+      );
+      assert.ok(buyerOnly.json.items.every((item: any) => item.role === 'buyer'));
 
       // A linked address controlled by the same authenticated subject is included.
       await auth.store.linkAddress(SELLER, LINKED, '2026-01-02T00:00:00.000Z');
@@ -782,6 +814,22 @@ describe('PACT-077 paginated pact inbox', () => {
       ledgerHash: null,
       ledgerClosedAt: null,
     });
+
+    const mismatchedIndexerProvider = createIndexerPactInboxAsOfProvider({
+      async getCheckpoint() {
+        return { sequence: 77, hash: 'ledger-77' };
+      },
+      async getLedger() {
+        return {
+          sequence: 78,
+          hash: 'ledger-78',
+          previousHash: 'ledger-77',
+          closedAt: '2026-12-17T23:59:55.000Z',
+          events: [],
+        };
+      },
+    });
+    await assert.rejects(async () => mismatchedIndexerProvider.getSnapshot());
   });
 
   test('service query returns validated shape directly and rejects tampered cursor ids', async () => {

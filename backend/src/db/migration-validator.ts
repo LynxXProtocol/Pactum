@@ -10,8 +10,8 @@ export interface MigrationValidationResult {
 }
 
 /**
- * Validates a list of migration filenames, ensuring all .sql files start with a
- * three-digit zero-padded numeric prefix and that no two files share the same prefix.
+ * Validates database migrations for unique numeric prefixes, allowing only the
+ * exact grandfathered historical filename groups already present on main.
  */
 export function validateMigrationPrefixList(files: string[]): MigrationValidationResult {
   const errors: string[] = [];
@@ -39,7 +39,21 @@ export function validateMigrationPrefixList(files: string[]): MigrationValidatio
     }
   }
 
+  // Historical migration filenames are already recorded by full filename and
+  // checksum in deployed databases, so they must not be renamed. Only these
+  // exact grandfathered collisions are allowed; any new file sharing a prefix
+  // with them still fails validation.
+  const legacyGroups: Readonly<Record<string, readonly string[]>> = {
+    '012': [
+      '012_auth_and_pacts.sql',
+      '012_profile_data_controls.sql',
+      '012_transaction_intents.sql',
+    ],
+    '013': ['013_evidence.sql', '013_paid_history_facts_and_corrections.sql'],
+  };
   for (const [prefix, colliding] of duplicates.entries()) {
+    const legacy = legacyGroups[prefix];
+    if (legacy && colliding.every((file) => legacy.includes(file))) continue;
     errors.push(`Duplicate migration prefix '${prefix}' shared by: ${colliding.join(', ')}`);
   }
 

@@ -150,6 +150,12 @@ export function createIndexerPactInboxAsOfProvider(
         throw new Error('Invalid indexer checkpoint');
       }
       const ledger = await indexerStore.getLedger(checkpoint.sequence);
+      if (
+        ledger &&
+        (ledger.sequence !== checkpoint.sequence || ledger.hash !== checkpoint.hash)
+      ) {
+        throw new Error('Invalid indexer ledger snapshot');
+      }
       return {
         ledgerSequence: checkpoint.sequence,
         ledgerHash: checkpoint.hash,
@@ -169,7 +175,8 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * are namespaced into a valid opaque cursor ID and unwrapped after decoding.
  */
 function encodeCursorId(id: string): string {
-  if (isPactId(id)) return id;
+  const candidate: unknown = id;
+  if (isPactId(candidate)) return candidate;
   if (UUID_PATTERN.test(id)) {
     return `${UUID_CURSOR_PREFIX}${id.toLowerCase()}`;
   }

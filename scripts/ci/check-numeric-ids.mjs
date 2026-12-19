@@ -172,7 +172,8 @@ export function validateContractErrors(contractsDir = path.join(REPO_ROOT, 'cont
 }
 
 /**
- * Validates that database migrations have unique, strictly sequential numeric prefixes.
+ * Validates that database migrations have unique numeric prefixes, allowing
+ * only the exact grandfathered historical filename groups already on main.
  *
  * @param {string} migrationsDir - Directory containing migration .sql files
  * @returns {{ valid: boolean, errors: string[], totalMigrations: number, maxPrefix: number }}
@@ -214,9 +215,27 @@ export function validateMigrationPrefixes(
     }
   }
 
+  // Historical migration filenames are tracked by their full filename and
+  // checksum in schema_migrations. Renaming them would make deployed databases
+  // treat them as new migrations and re-run them. Allow only the exact legacy
+  // filename groups; any new file using one of these prefixes still fails.
+  const legacyGroups = new Map([
+    [
+      '012',
+      [
+        '012_auth_and_pacts.sql',
+        '012_profile_data_controls.sql',
+        '012_transaction_intents.sql',
+      ],
+    ],
+    ['013', ['013_evidence.sql', '013_paid_history_facts_and_corrections.sql']],
+  ]);
+
   // Check collisions
   for (const [prefix, collidingFiles] of prefixMap.entries()) {
-    if (collidingFiles.length > 1) {
+    const legacy = legacyGroups.get(prefix);
+    const knownLegacy = legacy && collidingFiles.every((file) => legacy.includes(file));
+    if (collidingFiles.length > 1 && !knownLegacy) {
       errors.push(
         `Duplicate migration prefix '${prefix}' shared by ${collidingFiles.length} files:\n` +
           collidingFiles.map((f) => `    - ${f}`).join('\n'),
@@ -271,7 +290,7 @@ export function run() {
       }
     } else {
       console.log(
-        `\n✅ Database migrations: ${migrationResult.totalMigrations} migrations (max prefix ${String(migrationResult.maxPrefix).padStart(3, '0')}) verified. All prefixes unique.`,
+        `\n✅ Database migrations: ${migrationResult.totalMigrations} migrations (max prefix ${String(migrationResult.maxPrefix).padStart(3, '0')}) verified. Only grandfathered historical collisions retained.`,
       );
     }
   }
@@ -283,7 +302,7 @@ export function run() {
     );
     process.exit(1);
   } else {
-    console.log('🎉 PASSED: All contract error discriminants and migration prefixes are unique.');
+    console.log('🎉 PASSED: No new contract error or migration prefix collisions found.');
     process.exit(0);
   }
 }
