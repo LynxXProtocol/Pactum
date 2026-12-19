@@ -1,4 +1,4 @@
--- Migration 013: Paid-history projected settlement facts and append-only
+-- Migration 016: Paid-history projected settlement facts and append-only
 -- auditable reputation corrections (#506, #510).
 
 CREATE TABLE IF NOT EXISTS paid_history_facts (

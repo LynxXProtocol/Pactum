@@ -1,4 +1,4 @@
--- Migration 012: Profile export, visibility settings, and app-data deletion controls (PACT-129 / Issue #461)
+-- Migration 014: Profile export, visibility settings, and app-data deletion controls (PACT-129 / Issue #461)
 --
 -- Separates mutable app-hosted profile/pact metadata (which users can restrict or delete)
 -- from immutable Stellar/Soroban on-chain evidence references.
