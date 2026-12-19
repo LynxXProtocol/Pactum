@@ -502,3 +502,22 @@ jobs:
           # depends on the file already existing.
           touch .env.e2e
           docker compose -f docker-compose.yml -f docker-compose.e2e.yml config --quiet
+
+  manifest-checks:
+    name: Deployment & ABI Manifest Checks
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js (.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check deployment and ABI manifests for drift (PACT-052)
+        run: npm run check:manifests
+
+      - name: Run deployment and ABI manifest test suite
+        run: npm run test:manifests
