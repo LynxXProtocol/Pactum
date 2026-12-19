@@ -101,6 +101,15 @@ export interface DeliveryApprovalResult {
   readonly duplicate: boolean;
 }
 
+/** Persisted delivery history for one pact, oldest first (see {@link DeliveryLedger.restore}). */
+export interface DeliveryHistory {
+  readonly pactId: string;
+  readonly revisions: readonly DeliveryRevision[];
+  readonly approvals: readonly DeliveryApproval[];
+}
+
+const HEX_DIGEST = /^[0-9a-f]{64}$/;
+
 export interface DeliveryLedgerDeps {
   readonly pacts: PactReader;
   readonly policies: PolicyReader;
@@ -333,6 +342,87 @@ export class DeliveryLedger {
     });
 
     return { approval, duplicate: false };
+  }
+
+  /**
+   * Loads persisted delivery history for one pact into this ledger (PACT-079).
+   *
+   * Lets a caller keep revisions and approvals in durable storage and rebuild
+   * the ledger before each command, so the rules above stay the only place the
+   * delivery decisions are made. The history is checked before anything is
+   * loaded, and the call throws a plain `Error` (a server fault, never a
+   * client error) when the history is inconsistent:
+   *
+   * - every record belongs to `pactId`;
+   * - revisions are contiguous from 1, each `previousRevision` /
+   *   `previousContentDigest` points at the revision before it, and digests
+   *   are 64-char hex;
+   * - idempotency keys are unique per pact;
+   * - every approval covers a recorded revision and its exact content digest.
+   *
+   * The pact must not already have history in this ledger. Restoring does not
+   * emit events, because nothing new happened.
+   */
+  restore(history: DeliveryHistory): void {
+    const { pactId, revisions, approvals } = history;
+    if (this.revisions.has(pactId) || this.approvals.has(pactId)) {
+      throw new Error(`Delivery history for pact ${pactId} is already loaded.`);
+    }
+
+    const keys = new Set<string>();
+    revisions.forEach((revision, index) => {
+      const expected = index + 1;
+      const previous = index > 0 ? revisions[index - 1]! : null;
+      if (
+        revision.pactId !== pactId ||
+        revision.revision !== expected ||
+        revision.previousRevision !== (previous?.revision ?? null) ||
+        revision.previousContentDigest !== (previous?.contentDigest ?? null) ||
+        !HEX_DIGEST.test(revision.contentDigest) ||
+        !HEX_DIGEST.test(revision.evidenceDigest) ||
+        keys.has(revision.idempotencyKey)
+      ) {
+        throw new Error(
+          `Delivery history for pact ${pactId} is inconsistent at revision ${expected}.`,
+        );
+      }
+      keys.add(revision.idempotencyKey);
+    });
+
+    for (const approval of approvals) {
+      const covered = revisions[approval.revision - 1];
+      if (
+        approval.pactId !== pactId ||
+        !covered ||
+        covered.contentDigest !== approval.contentDigest
+      ) {
+        throw new Error(
+          `Delivery approval history for pact ${pactId} does not match its revisions.`,
+        );
+      }
+    }
+
+    const frozenRevisions = revisions.map((revision) => Object.freeze({ ...revision }));
+    if (frozenRevisions.length > 0) {
+      this.revisions.set(pactId, Object.freeze(frozenRevisions));
+    }
+    if (approvals.length > 0) {
+      this.approvals.set(
+        pactId,
+        Object.freeze(approvals.map((approval) => Object.freeze({ ...approval }))),
+      );
+    }
+    for (const revision of frozenRevisions) {
+      this.idempotency.set(`${pactId}:${revision.idempotencyKey}`, {
+        fingerprint: digestCanonical({
+          pactId,
+          expectedRevision: revision.revision,
+          contentDigest: revision.contentDigest,
+          evidenceDigest: revision.evidenceDigest,
+        }),
+        revision: revision.revision,
+      });
+    }
   }
 
   /** All revisions recorded for a pact, oldest first. Immutable records. */

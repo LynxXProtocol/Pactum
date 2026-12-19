@@ -16,6 +16,7 @@ export type ApplicationErrorCode =
   | 'SERVICE_UNAVAILABLE'
   | 'TRANSACTION_FAILED'
   | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'EVIDENCE_REFERENCE_INVALID'
   | 'INTERNAL_ERROR';
 
 export interface ApiErrorBody {
@@ -71,6 +72,8 @@ const APP_SAFE_MESSAGES: Readonly<Record<ApplicationErrorCode, string>> = {
   SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Please retry shortly.',
   TRANSACTION_FAILED: 'Blockchain transaction submission failed.',
   IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header or idempotencyKey field is required.',
+  EVIDENCE_REFERENCE_INVALID:
+    'Every evidence id must name evidence the pact seller uploaded to this pact.',
   INTERNAL_ERROR: 'An unexpected internal error occurred.',
 };
 
@@ -84,6 +87,7 @@ const APP_STATUS_BY_CODE: Readonly<Partial<Record<ApplicationErrorCode, number>>
   SERVICE_UNAVAILABLE: 503,
   TRANSACTION_FAILED: 502,
   IDEMPOTENCY_KEY_REQUIRED: 400,
+  EVIDENCE_REFERENCE_INVALID: 422,
   INTERNAL_ERROR: 500,
 };
 
