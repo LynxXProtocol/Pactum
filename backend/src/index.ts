@@ -7,6 +7,7 @@ import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
 import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import { createNotificationPreferencesRouter } from './routes/notifications';
 import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
@@ -24,7 +25,6 @@ import {
   ReadinessOptions,
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
-import { correlationIdMiddleware } from './middleware/correlationId';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
@@ -211,6 +211,9 @@ app.use('/api/auth', createAuthRouter(sharedAuthService));
 const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
+const notificationPreferencesRouter = createNotificationPreferencesRouter(sharedAuthService);
+app.use('/notifications', notificationPreferencesRouter);
+app.use('/api/notifications', notificationPreferencesRouter);
 
 app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Export endpoint: GET /commitments/export/:address?format=csv|pdf  (Issue #209)

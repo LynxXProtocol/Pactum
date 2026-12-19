@@ -12,6 +12,15 @@ import { assertRoleChangeAllowed, PactStore } from './store';
 import { pactTermsSchema } from './terms';
 import { PactError, PactTerms } from './types';
 
+const pactTermsSchema = z.object({
+  title: z.string().min(1).max(200),
+  description: z.string().min(1).max(4000),
+  amountMinor: z.number().int().positive(),
+  currency: z.string().min(1).max(16),
+  dueAt: z.string().datetime(),
+  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+});
+
 const createDraftSchema = z.object({
   terms: pactTermsSchema,
   resolver: z.string().regex(STELLAR_ADDRESS_REGEX).nullable().optional(),
@@ -23,7 +32,12 @@ const updateDraftSchema = z.object({
 });
 
 const createInvitationSchema = z.object({
-  expiresInSeconds: z.number().int().min(60).max(60 * 60 * 24 * 30).default(86400),
+  expiresInSeconds: z
+    .number()
+    .int()
+    .min(60)
+    .max(60 * 60 * 24 * 30)
+    .default(86400),
   intendedBuyer: z.string().regex(STELLAR_ADDRESS_REGEX).nullable().optional(),
 });
 
