@@ -35,7 +35,12 @@ export const runMigrations = async () => {
   try {
     await client.query('BEGIN');
     
-    const migrationsDir = path.join(__dirname, 'migrations');
+    const migrationDirectories = [
+      path.join(__dirname, 'migrations'),
+      path.join(__dirname, '..', '..', 'src', 'db', 'migrations'),
+    ];
+    const migrationsDir = migrationDirectories.find(fs.existsSync);
+    if (!migrationsDir) throw new Error('Database migrations directory was not found');
     const migrationFiles = fs.readdirSync(migrationsDir)
       .filter(f => f.endsWith('.sql'))
       .sort();

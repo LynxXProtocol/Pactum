@@ -9,6 +9,7 @@
     "build": "tsc",
     "test": "npm run test:indexer",
     "test:indexer": "tsc -p tsconfig.indexer-test.json && find dist-indexer-test/src/indexer -type f -name '*.test.js' -exec node --test {} +",
+    "test:sponsorship": "tsc -p tsconfig.sponsorship-test.json && node --test dist-sponsorship-test/sponsorship/feeSponsorship.test.js",
     "analytics:worker": "node dist/workers/analyticsWorker.js",
     "migrate:timescale": "node -e \"require('./dist/db/timescale').runMigrations()\""
   },

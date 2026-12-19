@@ -67,6 +67,9 @@ psql -h localhost -U postgres -d pactum_timeseries -f src/db/migrations/001_time
 psql -h localhost -U postgres -d pactum_timeseries -f src/db/migrations/002_materialized_views.sql
 ```
 
+Fee sponsorship additionally requires `src/db/migrations/004_fee_sponsorship.sql`.
+Apply it before configuring `FEE_SPONSOR_PRIVATE_KEY`.
+
 ### 3. Configure Environment
 
 Add to your `.env` file:

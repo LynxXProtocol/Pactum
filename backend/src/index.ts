@@ -1,11 +1,11 @@
+import 'dotenv/config';
 import express, { Request, Response } from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import commitmentsRouter from './routes/commitments';
 import reputationRouter from './routes/reputation';
 import analyticsRoutes from './routes/analytics';
+import sponsorshipRouter from './routes/sponsorship';
 
-dotenv.config();
 const app = express();
 const port = process.env.PORT || 3000;
 
@@ -21,6 +21,7 @@ app.get('/health', (req: Request, res: Response) => {
 app.use('/commitments', commitmentsRouter);
 app.use('/reputation', reputationRouter);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/sponsorship', sponsorshipRouter);
 
 app.listen(port, () => {
   console.log(`[server]: Pactum Backend running at http://localhost:${port}`);
