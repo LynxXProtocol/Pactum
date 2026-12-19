@@ -315,9 +315,12 @@ export async function fetchCommitments(
  */
 export async function fetchCommitmentById(
   id: OnChainId | bigint | number,
+  signal?: AbortSignal,
 ): Promise<Commitment | null> {
   const canonicalId = formatOnChainId(id);
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
+  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`, {
+    signal,
+  });
   if (res.status === 404) {
     return null;
   }
