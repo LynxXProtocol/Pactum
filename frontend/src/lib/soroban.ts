@@ -42,6 +42,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   albedo: 'Awaiting signature in Albedo wallet...',
   ledger: 'Awaiting signature on Ledger device (confirm on-screen)...',
   web3auth: 'Signing with your social-login Stellar key...',
+  passkey: 'Awaiting biometric passkey confirmation...',
 };
 
 /**

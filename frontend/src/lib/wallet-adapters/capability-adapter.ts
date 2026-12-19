@@ -92,6 +92,7 @@ export const WALLET_CAPABILITIES: Readonly<Record<WalletProvider, WalletCapabili
     albedo: Object.freeze({ transaction: true, authEntry: false, message: false }),
     ledger: Object.freeze({ transaction: true, authEntry: false, message: false }),
     web3auth: Object.freeze({ transaction: true, authEntry: false, message: false }),
+    passkey: Object.freeze({ transaction: true, authEntry: true, message: false }),
   });
 
 /**
