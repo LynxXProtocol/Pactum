@@ -51,3 +51,44 @@ export type {
   ResolutionRuleSummary,
   ResolvedAllocationView,
 } from './types';
+export {
+  parsePactRoute,
+  buildPactPath,
+  pageToPactRoute,
+  routeToPage,
+  routeTitle,
+  isPactDeepLink,
+  isValidPactId,
+  isValidSupportCaseId,
+  type PactRoute,
+  type DashboardPage,
+} from './routing';
+export {
+  buildPactViewModel,
+  type PactViewModel,
+  type SafePactSummary,
+  type PactLiveActions,
+} from './viewModel';
+export {
+  evaluateFreshness,
+  isReadOnlyFreshness,
+  readCachedPact,
+  writeCachedPact,
+  clearCachedPact,
+  toSafePactRecord,
+  PACT_CACHE_TTL_MS,
+  type CachedPactRecord,
+  type PactDataFreshness,
+  type PactDataOrigin,
+  type PactRecord,
+} from './freshness';
+export {
+  evaluateLiveAction,
+  revalidatePactBeforeAction,
+  liveActionLabel,
+  LIVE_REVALIDATION_MAX_AGE_MS,
+  type LiveActionDecision,
+  type LiveActionDenialReason,
+  type PactLiveAction,
+} from './liveRevalidation';
+export { default as PactRoutePage } from './PactRoutePage';
