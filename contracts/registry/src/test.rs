@@ -3071,7 +3071,10 @@ fn test_settlement_event_preserves_binding_identity_and_amount() {
     let decoded = decode_settlement_event(&env, &encoded).unwrap();
 
     assert_eq!(decoded.pact_id, BytesN::from_array(&env, &[0xAAu8; 32]));
-    assert_eq!(decoded.operation_id, BytesN::from_array(&env, &[0xBBu8; 32]));
+    assert_eq!(
+        decoded.operation_id,
+        BytesN::from_array(&env, &[0xBBu8; 32])
+    );
     assert_eq!(decoded.amount, 12_345_678);
     assert_eq!(decoded.asset, BytesN::from_array(&env, &[0xCCu8; 32]));
     assert_eq!(decoded.network, BytesN::from_array(&env, &[0xDDu8; 32]));

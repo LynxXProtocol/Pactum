@@ -247,11 +247,7 @@ pub fn is_provider_quarantined(env: &Env, provider: &Address) -> bool {
 /// * [`Error::UpgradeAdminNotSet`] if governance has not been installed.
 /// * [`Error::ProviderQuarantined`] if the provider is quarantined.
 /// * [`Error::ProviderImplementationMismatch`] if a different hash is already pinned.
-pub fn pin_provider_implementation(
-    env: &Env,
-    provider: Address,
-    implementation_hash: BytesN<32>,
-) {
+pub fn pin_provider_implementation(env: &Env, provider: Address, implementation_hash: BytesN<32>) {
     require_upgrade_admin(env);
 
     if is_provider_quarantined(env, &provider) {
@@ -272,7 +268,8 @@ pub fn pin_provider_implementation(
     );
     // The upgrade admin is the authority that pinned the identity; record it as
     // the pinned upgrade power so later verification can detect drift.
-    let admin = upgrade_admin(env).unwrap_or_else(|| panic_with_error!(env, Error::UpgradeAdminNotSet));
+    let admin =
+        upgrade_admin(env).unwrap_or_else(|| panic_with_error!(env, Error::UpgradeAdminNotSet));
     env.storage()
         .instance()
         .set(&UpgradeKey::ProviderUpgradePower(provider.clone()), &admin);
@@ -287,11 +284,7 @@ pub fn pin_provider_implementation(
 /// # Panics
 /// * [`Error::ProviderImplementationNotPinned`] if no identity is pinned.
 /// * [`Error::ProviderImplementationMismatch`] if the observed hash differs.
-pub fn verify_provider_implementation(
-    env: &Env,
-    provider: Address,
-    observed_hash: BytesN<32>,
-) {
+pub fn verify_provider_implementation(env: &Env, provider: Address, observed_hash: BytesN<32>) {
     let pinned = provider_implementation(env, &provider)
         .unwrap_or_else(|| panic_with_error!(env, Error::ProviderImplementationNotPinned));
 
@@ -350,8 +343,8 @@ pub fn verify_provider_upgrade(
     // Upgrade power must still match the pinned authority.
     let pinned_power = provider_upgrade_power(env, &provider)
         .unwrap_or_else(|| panic_with_error!(env, Error::ProviderImplementationNotPinned));
-    let current_admin = upgrade_admin(env)
-        .unwrap_or_else(|| panic_with_error!(env, Error::UpgradeAdminNotSet));
+    let current_admin =
+        upgrade_admin(env).unwrap_or_else(|| panic_with_error!(env, Error::UpgradeAdminNotSet));
     if pinned_power != current_admin {
         env.storage()
             .instance()

@@ -297,9 +297,7 @@ fn test_pin_provider_implementation_succeeds_and_emits_event() {
 
     // The pin is announced so off-chain monitors can detect drift.
     let events = f.env.events().all();
-    let pinned = events
-        .iter()
-        .any(|(_, topics, _)| topics.len() >= 1);
+    let pinned = events.iter().any(|(_, topics, _)| topics.len() >= 1);
     assert!(pinned, "expected provider_implementation_pinned event");
 }
 

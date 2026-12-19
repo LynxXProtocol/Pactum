@@ -245,11 +245,7 @@ pub fn provider_upgrade_rejected(
 /// implementation no longer matches the pinned identity.
 ///
 /// Existing exit procedures remain available; only new bindings are blocked.
-pub fn provider_quarantined(
-    env: &Env,
-    provider: &Address,
-    implementation_hash: &BytesN<32>,
-) {
+pub fn provider_quarantined(env: &Env, provider: &Address, implementation_hash: &BytesN<32>) {
     env.events().publish(
         (symbol_short!("provquar"), provider.clone()),
         implementation_hash.clone(),

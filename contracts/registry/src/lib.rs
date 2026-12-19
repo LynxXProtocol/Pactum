@@ -185,13 +185,7 @@ impl RegistryContract {
             vote_threshold,
         );
 
-        events::emit_settlement_lifecycle(
-            &env,
-            id,
-            events::LifecycleKind::Created,
-            0,
-            0,
-        );
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
 
         id
     }
@@ -246,13 +240,7 @@ impl RegistryContract {
     pub fn attest(env: Env, caller: Address, id: u64, outcome: CommitmentStatus) {
         pausable::require_not_paused(&env);
         attestation::attest(&env, caller, id, outcome);
-        events::emit_settlement_lifecycle(
-            &env,
-            id,
-            events::LifecycleKind::Attested,
-            0,
-            0,
-        );
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Attested, 0, 0);
     }
 
     pub fn attest_milestone(
@@ -284,25 +272,13 @@ impl RegistryContract {
     pub fn dispute(env: Env, caller: Address, id: u64) {
         pausable::require_not_paused(&env);
         disputes::dispute(&env, caller, id);
-        events::emit_settlement_lifecycle(
-            &env,
-            id,
-            events::LifecycleKind::Disputed,
-            0,
-            0,
-        );
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Disputed, 0, 0);
     }
 
     pub fn resolve_dispute(env: Env, caller: Address, id: u64, final_outcome: CommitmentStatus) {
         pausable::require_exit_not_paused(&env);
         disputes::resolve_dispute(&env, caller, id, final_outcome);
-        events::emit_settlement_lifecycle(
-            &env,
-            id,
-            events::LifecycleKind::Resolved,
-            0,
-            0,
-        );
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Resolved, 0, 0);
     }
 
     pub fn cast_dispute_vote(env: Env, attestor: Address, id: u64, outcome: CommitmentStatus) {
@@ -787,13 +763,7 @@ impl RegistryContract {
         pausable::require_intake_not_paused(&env);
         let ids = commitments::create_batch(&env, params);
         for id in ids.iter() {
-            events::emit_settlement_lifecycle(
-                &env,
-                id,
-                events::LifecycleKind::Created,
-                0,
-                0,
-            );
+            events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
         }
         ids
     }
@@ -849,10 +819,7 @@ impl RegistryContract {
         reputation::get_paid_reputation(&env, address)
     }
 
-    pub fn get_paid_outcome(
-        env: Env,
-        commitment_id: u64,
-    ) -> Option<reputation::PaidOutcomeRecord> {
+    pub fn get_paid_outcome(env: Env, commitment_id: u64) -> Option<reputation::PaidOutcomeRecord> {
         reputation::get_paid_outcome(&env, commitment_id)
     }
 }

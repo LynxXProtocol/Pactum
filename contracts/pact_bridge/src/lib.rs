@@ -19,7 +19,9 @@ fn enter_reentrancy(env: &Env) {
     if env.storage().instance().has(&DataKey::ReentrancyLock) {
         panic_with_error!(env, BridgeError::ReentrantCall);
     }
-    env.storage().instance().set(&DataKey::ReentrancyLock, &true);
+    env.storage()
+        .instance()
+        .set(&DataKey::ReentrancyLock, &true);
 }
 
 fn exit_reentrancy(env: &Env) {
@@ -432,13 +434,13 @@ impl PactBridgeContract {
         if binding.status == BindingStatus::Cancelled {
             return false;
         }
-        let Some(spec) = env
-            .storage()
-            .persistent()
-            .get::<DataKey, ProviderSpec>(&DataKey::Provider(
-                binding.provider.clone(),
-                binding.provider_version,
-            ))
+        let Some(spec) =
+            env.storage()
+                .persistent()
+                .get::<DataKey, ProviderSpec>(&DataKey::Provider(
+                    binding.provider.clone(),
+                    binding.provider_version,
+                ))
         else {
             return false;
         };
