@@ -26,8 +26,9 @@ All paths are reload-safe: the nginx and Vercel hosts already rewrite unknown pa
   terms hash or encrypted blob.
 - Invalid links return a structured `malformed` or `not-found` route. Query strings are never
   echoed in the error state.
-- Loading, empty, error, stale (overdue pending) and narrow-screen states are explicit and
-  announced with `role="status"` / `role="alert"`.
+- Loading, empty, error, stale (overdue pending), offline, read-only cached and narrow-screen
+  states are explicit and announced with `role="status"` / `role="alert"`. Cached views never
+  authorize signing or settlement reporting; see `docs/pact-offline-stale.md`.
 
 ## Interface assumptions and dependencies
 
