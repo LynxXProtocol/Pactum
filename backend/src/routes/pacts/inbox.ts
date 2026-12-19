@@ -71,7 +71,7 @@ export const pactInboxQuerySchema = z
     payment_status: z.enum(PACT_FUNDING_STATES).optional(),
     work_status: z.enum(PACT_INBOX_WORK_STATUSES).optional(),
     cursor: z.string().min(1).max(1024).optional(),
-    limit: pactInboxLimitSchema.default('20'),
+    limit: pactInboxLimitSchema.default(20),
   })
   .strict();
 
