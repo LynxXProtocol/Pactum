@@ -32,7 +32,10 @@ export type {
   DemoWalkthroughLinks,
 } from './demoEngine';
 export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
-export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  DisputeRefundJourneyPanel,
+  type DisputeRefundJourneyPanelProps,
+} from './DisputeRefundJourneyPanel';
 export {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -51,3 +54,34 @@ export type {
   ResolutionRuleSummary,
   ResolvedAllocationView,
 } from './types';
+export {
+  default as PrivateClaimPresentationPanel,
+  PrivateClaimPresentationView,
+  type PrivateClaimPresentationPanelProps,
+  type PrivateClaimPresentationViewProps,
+} from './PrivateClaimPresentationPanel';
+export {
+  PRIVATE_CLAIM_FEATURE_ENV_VAR,
+  PRIVATE_CLAIM_FLAG_DISABLED_MESSAGE,
+  PRIVATE_CLAIM_REVIEW_ENV_VAR,
+  PRIVATE_CLAIM_REVIEW_PENDING_MESSAGE,
+  resolvePrivateClaimFeatureGate,
+  type PrivateClaimDisableReason,
+  type PrivateClaimGateStatus,
+} from './privateClaimGate';
+export {
+  FIXTURE_CLAIM_BASE_TIME_MS,
+  PRIVATE_CLAIM_STATEMENT_ID,
+  PrivateClaimError,
+  assertNoPrivateDisclosure,
+  createFixturePrivateClaimTransport,
+  createPrivateClaimFixture,
+  formatTtlRemaining,
+  isClaimExpired,
+  type PrivateClaimErrorCode,
+  type PrivateClaimPreview,
+  type PrivateClaimShareReceipt,
+  type PrivateClaimTransport,
+  type PrivateClaimViewState,
+  type PublicSignalField,
+} from './privateClaimModel';
