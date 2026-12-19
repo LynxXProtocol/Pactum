@@ -29,12 +29,12 @@
   cached/revalidated times, safe `notice`, and per-action decisions.
 - `frontend/src/features/pacts/PactRoutePage.tsx` and `pacts.css` — accessible cached/offline
   banners, revalidation states and narrow-screen layout.
-- `frontend/src/App.tsx` — attestation is gated as `report-settlement`; dispute and resolve are
-  gated as `sign` via `revalidatePactBeforeAction` before `submitAttest`, `submitDispute`, and
-  `submitResolve`.
-- `frontend/src/lib/sorobanTxHelpers.ts`, `frontend-wizard-remote/src/lib/soroban.ts`, and
-  `frontend-wizard-remote/src/CreateCommitmentWizard.tsx` — reject transaction signing and
-  submission while the device reports offline.
+- `frontend/src/lib/sorobanTxHelpers.ts` — `submitAttest` revalidates live data as
+  `report-settlement`; `submitDispute` and `submitResolve` revalidate as `sign` before
+  `submitGenericSorobanTx`. Existing error handling shows the denial message. The generic
+  submission path also rejects signing and submission while the device reports offline.
+- `frontend-wizard-remote/src/lib/soroban.ts` — `submitCreateCommitment` rejects signing and
+  submission while the device reports offline with an explicit error.
 
 ## Compatibility and interface assumptions
 
@@ -53,7 +53,8 @@
   corrupted data are treated as no cache; they never block the live view.
 - **Existing callers:** `buildPactViewModel` keeps the previous inputs and defaults to live,
   online data, so existing tests and callers remain compatible. The new `offline` state is
-  additive.
+  additive. The action gate lives in the transaction helpers, so existing UI callers keep
+  their current signatures and still fail closed.
 
 ## Tests
 
