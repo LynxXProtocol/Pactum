@@ -31,7 +31,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   web3auth: 'Signing with your social-login Stellar key...',
 };
 
-export async function submitGenericSorobanTx({
+async function submitGenericSorobanTxUnlocked({
   methodName,
   args,
   signerAddress,
@@ -126,7 +126,24 @@ export async function submitGenericSorobanTx({
   const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await pool.sendTransaction(signedTx);
   if (sendResult.status === 'ERROR' || sendResult.errorResult) {
-    throw new Error(`RPC submission error: ${sendResult.errorResult || sendResult.status}`);
+    // Keep the SDK's structured XDR result code intact. Stringifying an XDR
+    // TransactionResult produces "[object Object]" and loses txBadSeq/txTooLate.
+    const structuredResult = sendResult.errorResult as any;
+    let resultCode = '';
+    try {
+      const result = structuredResult?.result?.();
+      resultCode = String(result?.switch?.() ?? result?.name ?? '');
+    } catch {
+      // Fall back to the SDK status below for non-XDR/provider errors.
+    }
+    const retryableSorobanCode = /txBadSeq|txTooLate|tx_bad_seq|tx_too_late/i.test(resultCode)
+      ? resultCode
+      : undefined;
+    const error = new Error(
+      `RPC submission error: ${retryableSorobanCode ?? sendResult.status}`,
+    ) as Error & { retryableSorobanCode?: string };
+    error.retryableSorobanCode = retryableSorobanCode;
+    throw error;
   }
 
   const txHash = sendResult.hash;
@@ -274,4 +291,67 @@ export async function submitInitRegistry(
     walletProvider: provider,
     onStatusUpdate,
   });
+}
+
+
+/**
+ * Serialize wallet submissions per source account in this browser context.
+ *
+ * The account sequence is fetched and the transaction is built only after the
+ * previous submission for that signer has completed. This prevents parallel
+ * UI actions from preparing transactions against the same sequence number.
+ * The lock intentionally covers signing, submission and confirmation: releasing
+ * it earlier would allow a second action to reuse a sequence that is still in
+ * flight. Each queued action therefore performs a fresh account read and a new
+ * Soroban simulation when it reaches the head of the queue.
+ */
+const accountSubmissionTails = new Map<string, Promise<void>>();
+
+export async function submitGenericSorobanTx(
+  params: Parameters<typeof submitGenericSorobanTxUnlocked>[0],
+) {
+  const key = params.signerAddress.trim();
+  if (!key) throw new Error('A source account is required to submit a Soroban transaction.');
+
+  const previous = accountSubmissionTails.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => current);
+  accountSubmissionTails.set(key, tail);
+
+  await previous;
+  try {
+    // A stale sequence or an expired Soroban simulation is recoverable only
+    // by rebuilding from a newly fetched account and simulating again. Never
+    // resubmit the old signed envelope. The second pass invokes onExplain and
+    // the wallet signer again, so the user approves the refreshed transaction.
+    const retryable = (error: unknown) => {
+      if (!(error instanceof Error)) return false;
+      const structuredCode = (error as Error & { retryableSorobanCode?: string }).retryableSorobanCode;
+      if (structuredCode) return /txBadSeq|txTooLate|tx_bad_seq|tx_too_late/i.test(structuredCode);
+
+      // Preparation failures are raised before the wallet prompt. Do not use
+      // message matching on submission/signing errors: a wallet rejection must
+      // never trigger another signing prompt.
+      return error instanceof SorobanSimulationError &&
+        /expired simulation|simulation expired|stale footprint/i.test(error.message);
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await submitGenericSorobanTxUnlocked(params);
+      } catch (error) {
+        if (attempt >= 1 || !retryable(error)) throw error;
+        params.onStatusUpdate?.(
+          'The account sequence or simulation became stale. Refreshing account state and requesting a new approval...',
+        );
+      }
+    }
+  } finally {
+    release();
+    if (accountSubmissionTails.get(key) === tail) {
+      accountSubmissionTails.delete(key);
+    }
+  }
 }
