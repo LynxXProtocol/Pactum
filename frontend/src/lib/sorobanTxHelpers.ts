@@ -20,6 +20,26 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
+import { fetchCommitmentById } from './api';
+import {
+  revalidatePactBeforeAction,
+  type PactLiveAction,
+} from '../features/pacts/liveRevalidation';
+
+/**
+ * Fail closed before signing or reporting settlement when the live pact record cannot be
+ * verified. Cached or offline data never authorizes these actions.
+ */
+async function assertLivePactRevalidation(action: PactLiveAction, id: number): Promise<void> {
+  const decision = await revalidatePactBeforeAction({
+    action,
+    pactId: String(id),
+    fetcher: (pactId) => fetchCommitmentById(pactId),
+  });
+  if (!decision.allowed) {
+    throw new Error(decision.message);
+  }
+}
 
 const BASE_FEE = '100000';
 
@@ -63,6 +83,12 @@ export async function submitGenericSorobanTx({
    */
   readiness?: WalletReadinessCheckInput;
 }) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(
+      'You are offline. Live data is required before signing or submitting a transaction.',
+    );
+  }
+
   onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
 
@@ -113,6 +139,14 @@ export async function submitGenericSorobanTx({
     signerAddress,
   });
   onExplain?.(explanation);
+
+  if (readiness) {
+    assertPaymentReadiness(readiness, {
+      signerAddress,
+      fee: preparedTx.fee,
+      networkPassphrase,
+    });
+  }
 
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
@@ -209,6 +243,7 @@ export async function submitAttest(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
+  await assertLivePactRevalidation('report-settlement', id);
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
@@ -229,6 +264,7 @@ export async function submitDispute(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
+  await assertLivePactRevalidation('sign', id);
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvString(reason),
@@ -249,6 +285,7 @@ export async function submitResolve(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
+  await assertLivePactRevalidation('sign', id);
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
