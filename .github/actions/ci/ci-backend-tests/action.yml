@@ -35,13 +35,16 @@ runs:
       TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
       DOCKER_HOST: unix:///var/run/docker.sock
   - name: Install backend dependencies
-    run: npm ci -w backend -w packages/domain --include-workspace-root=false
+    run: npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
     shell: bash
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
       TESTCONTAINERS_RYUK_DISABLED: 'true'
       TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
       DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Build settlement dependency
+    run: npm run build -w packages/settlement
+    shell: bash
   - name: Run backend linter
     working-directory: backend
     run: npm run --if-present lint

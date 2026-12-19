@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Keypair } from '@stellar/stellar-sdk';
 import {
   CorrectionConflictError,
   CorrectionForbiddenError,
@@ -16,6 +15,7 @@ const LATE = '2026-01-11T00:00:00.000Z';
 
 describe('Paid-history settlement projection (#506) and auditable corrections (#510)', () => {
   test('projects categories separately, applies each final outcome once, and excludes nonqualifying records', async () => {
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const store = new InMemoryPaidHistoryProjectorStore();
     const subject = Keypair.random().publicKey();
     const cp1 = Keypair.random().publicKey();
@@ -144,6 +144,7 @@ describe('Paid-history settlement projection (#506) and auditable corrections (#
   });
 
   test('appends versioned corrections with provenance and rebuilds facts while retaining original settlement refs', async () => {
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const projectorStore = new InMemoryPaidHistoryProjectorStore();
     const correctionStore = new InMemoryPaidHistoryCorrectionStore();
     const reviewer = Keypair.random().publicKey();

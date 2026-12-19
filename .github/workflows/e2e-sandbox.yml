@@ -72,7 +72,10 @@ jobs:
       # so one scoped install resolves the same locked graph for all three.
       # playwright.config.ts's webServer builds+previews the remotes too.
       - name: Install frontend host and remote dependencies
-        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
+        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote -w packages/domain --include-workspace-root=false --include=optional
+
+      - name: Build shared domain dependency
+        run: npm run build -w packages/domain
 
       - name: Install Playwright browsers
         working-directory: frontend

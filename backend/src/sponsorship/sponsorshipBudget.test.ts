@@ -1,4 +1,5 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
 import {
   SPONSORSHIP_EXHAUSTED_CODE,
   SponsorshipBudget,
@@ -10,22 +11,19 @@ import {
 describe('sponsorshipBudget', () => {
   it('is not enforced by default (legacy behavior preserved)', () => {
     const config = loadSponsorshipBudgetConfig({});
-    expect(config.enforced).toBe(false);
-    expect(config.enabled).toBe(true);
+    assert.equal(config.enforced, false);
+    assert.equal(config.enabled, true);
   });
 
   it('fails closed when enforcement is enabled but caps are misconfigured', () => {
-    expect(() => loadSponsorshipBudgetConfig({ SPONSORSHIP_BUDGET_ENFORCED: 'true' })).toThrow(
-      SponsorshipConfigurationError,
-    );
-    expect(() =>
+    assert.throws(() => loadSponsorshipBudgetConfig({ SPONSORSHIP_BUDGET_ENFORCED: 'true' }), SponsorshipConfigurationError);
+    assert.throws(() =>
       loadSponsorshipBudgetConfig({
         SPONSORSHIP_BUDGET_ENFORCED: 'true',
         SPONSORSHIP_MAX_TX_PER_DAY: '10',
         SPONSORSHIP_MAX_TX_PER_MONTH: 'nope',
         SPONSORSHIP_MAX_STROOPS_PER_MONTH: '1000',
-      }),
-    ).toThrow(/SPONSORSHIP_MAX_TX_PER_MONTH/);
+      }), /SPONSORSHIP_MAX_TX_PER_MONTH/);
   });
 
   it('reserves within caps and reports snapshot', () => {
@@ -39,9 +37,9 @@ describe('sponsorshipBudget', () => {
       now: () => now,
     });
 
-    expect(budget.reserve(100)).toEqual({ sponsored: true, selfPayAvailable: true });
+    assert.deepEqual(budget.reserve(100), { sponsored: true, selfPayAvailable: true });
     budget.recordActualStroops(120);
-    expect(budget.snapshot().stroopsUsedThisMonth).toBe(120);
+    assert.equal(budget.snapshot().stroopsUsedThisMonth, 120);
   });
 
   it('returns a typed exhaustion error when the daily tx cap is reached', () => {
@@ -60,12 +58,12 @@ describe('sponsorshipBudget', () => {
       throw new Error('expected exhaustion');
     } catch (e) {
       const err = e as SponsorshipExhaustedError;
-      expect(err.status).toBe(402);
-      expect(err.code).toBe(SPONSORSHIP_EXHAUSTED_CODE);
-      expect(err.body.error.sponsorship.reason).toBe('daily_tx_cap_reached');
-      expect(err.body.error.sponsorship.selfPayAvailable).toBe(true);
-      expect(err.body.error.sponsorship.resetsAt).toBe('2026-12-17T00:00:00.000Z');
-      expect(err.body.error.message).toMatch(/pilot sponsorship limit/);
+      assert.equal(err.status, 402);
+      assert.equal(err.code, SPONSORSHIP_EXHAUSTED_CODE);
+      assert.equal(err.body.error.sponsorship.reason, 'daily_tx_cap_reached');
+      assert.equal(err.body.error.sponsorship.selfPayAvailable, true);
+      assert.equal(err.body.error.sponsorship.resetsAt, '2026-12-17T00:00:00.000Z');
+      assert.match(err.body.error.message, /pilot sponsorship limit/);
     }
   });
 
@@ -80,13 +78,13 @@ describe('sponsorshipBudget', () => {
     });
 
     budget.reserve(400);
-    expect(() => budget.reserve(200)).toThrow(SponsorshipExhaustedError);
+    assert.throws(() => budget.reserve(200), SponsorshipExhaustedError);
     try {
       budget.reserve(200);
     } catch (e) {
       const err = e as SponsorshipExhaustedError;
-      expect(err.body.error.sponsorship.reason).toBe('monthly_stroops_cap_reached');
-      expect(err.body.error.sponsorship.cap?.metric).toBe('maxSponsoredStroopsPerMonth');
+      assert.equal(err.body.error.sponsorship.reason, 'monthly_stroops_cap_reached');
+      assert.equal(err.body.error.sponsorship.cap?.metric, 'maxSponsoredStroopsPerMonth');
     }
   });
 
@@ -104,8 +102,8 @@ describe('sponsorshipBudget', () => {
       throw new Error('expected exhaustion');
     } catch (e) {
       const err = e as SponsorshipExhaustedError;
-      expect(err.body.error.sponsorship.reason).toBe('disabled');
-      expect(err.body.error.message).toMatch(/not enabled/);
+      assert.equal(err.body.error.sponsorship.reason, 'disabled');
+      assert.match(err.body.error.message, /not enabled/);
     }
   });
 
@@ -120,9 +118,9 @@ describe('sponsorshipBudget', () => {
       now: () => now,
     });
     budget.reserve(1);
-    expect(() => budget.reserve(1)).toThrow(SponsorshipExhaustedError);
+    assert.throws(() => budget.reserve(1), SponsorshipExhaustedError);
     now = new Date('2026-12-17T00:00:01Z');
-    expect(budget.reserve(1).sponsored).toBe(true);
+    assert.equal(budget.reserve(1).sponsored, true);
   });
 
   it('does not block when enforcement is not enabled (legacy mode)', () => {
@@ -134,6 +132,6 @@ describe('sponsorshipBudget', () => {
       maxSponsoredStroopsPerMonth: 0,
       now: () => new Date('2026-12-16T12:00:00Z'),
     });
-    expect(budget.reserve(999999).sponsored).toBe(true);
+    assert.equal(budget.reserve(999999).sponsored, true);
   });
 });

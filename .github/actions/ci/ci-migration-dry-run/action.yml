@@ -27,7 +27,7 @@ runs:
       TIMESCALEDB_USER: postgres
       TIMESCALEDB_PASSWORD: postgres
   - name: Install backend dependencies
-    run: npm ci -w backend -w packages/domain --include-workspace-root=false
+    run: npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
     shell: bash
     env:
       TIMESCALEDB_HOST: localhost
@@ -35,6 +35,9 @@ runs:
       TIMESCALEDB_DATABASE: pactum_migration_test
       TIMESCALEDB_USER: postgres
       TIMESCALEDB_PASSWORD: postgres
+  - name: Build settlement dependency
+    run: npm run build -w packages/settlement
+    shell: bash
   - name: Build backend
     working-directory: backend
     run: npm run build

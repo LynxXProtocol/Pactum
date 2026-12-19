@@ -30,7 +30,7 @@ export interface ApiErrorEnvelope {
   error: ApiErrorBody;
 }
 
-const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = {
+const SETTLEMENT_SAFE_MESSAGES: Readonly<Partial<Record<SettlementErrorCode, string>>> = {
   PACT_NOT_FOUND: 'The requested payment pact was not found.',
   POLICY_NOT_FOUND: 'The accepted settlement policy for this pact could not be found.',
   POLICY_MISMATCH: 'The pact policy version does not match the accepted policy.',
@@ -60,7 +60,7 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = 
   ESCALATION_NOT_AVAILABLE: 'Escalation is not currently available for this pact.',
 };
 
-const APP_SAFE_MESSAGES: Readonly<Record<ApplicationErrorCode, string>> = {
+const APP_SAFE_MESSAGES: Readonly<Partial<Record<ApplicationErrorCode, string>>> = {
   ...SETTLEMENT_SAFE_MESSAGES,
   UNAUTHORIZED: 'Authentication is required to perform this action.',
   FORBIDDEN: 'You do not have permission to perform this action.',
@@ -122,7 +122,7 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = options.code;
     this.status = options.status ?? APP_STATUS_BY_CODE[options.code] ?? 500;
-    this.safeMessage = options.safeMessage ?? APP_SAFE_MESSAGES[options.code];
+    this.safeMessage = options.safeMessage ?? APP_SAFE_MESSAGES[options.code] ?? 'Payment pact operation rejected.';
     this.details = sanitizeErrorDetails(options.details);
     if (options.cause !== undefined) {
       (this as { cause?: unknown }).cause = options.cause;
@@ -204,5 +204,8 @@ export function toAppError(err: unknown): AppError {
 }
 
 export function getSafeMessageForCode(code: ApplicationErrorCode): string {
-  return APP_SAFE_MESSAGES[code];
+  return APP_SAFE_MESSAGES[code] ?? 'Payment pact operation rejected.';
 }
+
+export { SupportError, isSupportError } from './supportErrors';
+export type { SupportErrorCode, SupportErrorDetails } from './supportErrors';

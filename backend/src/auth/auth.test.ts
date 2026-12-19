@@ -235,10 +235,10 @@ describe('Contract-account (C-account) session verification (#491)', () => {
   });
 
   test('verifies C-account challenge with bound domain/network/nonce and creates session', async () => {
-    let observedInput: Parameters<ContractAuthVerifier['verifyContractAuth']>[0] | null = null;
+    const observed: { input?: Parameters<ContractAuthVerifier['verifyContractAuth']>[0] } = {};
     const verifier: ContractAuthVerifier = {
       async verifyContractAuth(input) {
-        observedInput = input;
+        observed.input = input;
         return {
           verified: true,
           standard: input.standard,
@@ -278,9 +278,9 @@ describe('Contract-account (C-account) session verification (#491)', () => {
     });
 
     assert.equal(session.subject.primaryAddress, CONTRACT_ACCOUNT);
-    assert.ok(observedInput);
-    assert.equal(observedInput!.nonce, challenge.nonce);
-    assert.equal(observedInput!.challengeDigest, challenge.challengeDigest);
+    assert.ok(observed.input);
+    assert.equal(observed.input.nonce, challenge.nonce);
+    assert.equal(observed.input.challengeDigest, challenge.challengeDigest);
 
     const authenticated = await auth.authenticateToken(session.token);
     assert.equal(authenticated.primaryAddress, CONTRACT_ACCOUNT);
