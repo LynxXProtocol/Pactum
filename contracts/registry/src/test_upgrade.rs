@@ -378,14 +378,17 @@ fn test_upgrade_rejects_unsupported_provider_implementation() {
     f.client
         .pin_provider_implementation(&dummy_wasm_hash(&f.env));
 
-    // An upgrade to code that does not match the pinned provider is rejected.
+    // An upgrade to code that does not match the pinned provider is rejected
+    // and quarantined without changing the schema.
+    f.client
+        .upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2);
+    assert_eq!(f.client.schema_version(), SCHEMA_VERSION_V1);
     let err = f
         .client
         .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
         .unwrap_err()
         .unwrap();
-    assert_eq!(err, Error::UnsupportedProviderUpgrade.into());
-    assert_eq!(f.client.schema_version(), SCHEMA_VERSION_V1);
+    assert_eq!(err, Error::ProviderQuarantined.into());
 }
 
 #[test]
@@ -394,22 +397,48 @@ fn test_rejected_provider_upgrade_quarantines_new_deployment() {
     f.client
         .pin_provider_implementation(&dummy_wasm_hash(&f.env));
 
-    let err = f
-        .client
-        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
-        .unwrap_err()
-        .unwrap();
-    assert_eq!(err, Error::UnsupportedProviderUpgrade.into());
+    // The rejected upgrade returns normally so the quarantine write and
+    // rejection events are not rolled back by a failing Soroban invocation.
+    f.client
+        .upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2);
+    assert_eq!(f.client.schema_version(), SCHEMA_VERSION_V1);
 
-    // Soroban rolls back storage changes when a call panics, so the quarantine
-    // marker written before the rejection is not persisted across invocations.
-    // Further attempts keep failing closed as unsupported provider upgrades.
+    // The incompatible deployment stays quarantined in later transactions.
     let err = f
         .client
         .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
         .unwrap_err()
         .unwrap();
-    assert_eq!(err, Error::UnsupportedProviderUpgrade.into());
+    assert_eq!(err, Error::ProviderQuarantined.into());
+    assert_eq!(f.client.schema_version(), SCHEMA_VERSION_V1);
+}
+
+#[test]
+fn test_verify_provider_upgrade_quarantines_on_code_drift() {
+    let f = setup();
+    let hash = dummy_wasm_hash(&f.env);
+    f.client.pin_provider_implementation(&hash);
+
+    // A matching candidate and authority is compatible and does not quarantine.
+    f.client.verify_provider_upgrade(&hash, &f.timelock);
+
+    // A drifted candidate quarantines the provider and returns normally so
+    // the quarantine persists across later transactions.
+    f.client
+        .verify_provider_upgrade(&other_wasm_hash(&f.env), &f.timelock);
+
+    let err = f
+        .client
+        .try_verify_provider_upgrade(&hash, &f.timelock)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderQuarantined.into());
+    let err = f
+        .client
+        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
+        .unwrap_err()
+        .unwrap();
+    assert_eq!(err, Error::ProviderQuarantined.into());
 }
 
 #[test]
@@ -433,10 +462,8 @@ fn test_quarantine_preserves_existing_pact_exit_procedures() {
 
     f.client
         .pin_provider_implementation(&dummy_wasm_hash(&f.env));
-    let _ = f
-        .client
-        .try_upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2)
-        .unwrap_err();
+    f.client
+        .upgrade(&other_wasm_hash(&f.env), &SCHEMA_VERSION_V2);
 
     // Existing accepted pacts remain readable and can still be exited.
     let commitment = f.client.get_commitment(&id);

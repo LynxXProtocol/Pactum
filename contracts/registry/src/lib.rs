@@ -171,7 +171,7 @@ impl RegistryContract {
     ) -> u64 {
         pausable::require_intake_not_paused(&env);
 
-        commitments::create(
+        let id = commitments::create(
             &env,
             issuer,
             counterparty,
@@ -183,7 +183,11 @@ impl RegistryContract {
             schema_id,
             attestors,
             vote_threshold,
-        )
+        );
+
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
+
+        id
     }
 
     pub fn create_milestone_commitment(
@@ -201,7 +205,7 @@ impl RegistryContract {
     ) -> u64 {
         pausable::require_intake_not_paused(&env);
 
-        commitments::create(
+        let id = commitments::create(
             &env,
             issuer,
             counterparty,
@@ -213,7 +217,11 @@ impl RegistryContract {
             schema_id,
             attestors,
             vote_threshold,
-        )
+        );
+
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
+
+        id
     }
 
     pub fn get_commitment(env: Env, id: u64) -> Commitment {
@@ -236,6 +244,7 @@ impl RegistryContract {
     pub fn attest(env: Env, caller: Address, id: u64, outcome: CommitmentStatus) {
         pausable::require_not_paused(&env);
         attestation::attest(&env, caller, id, outcome);
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Attested, 0, 0);
     }
 
     pub fn attest_milestone(
@@ -247,6 +256,13 @@ impl RegistryContract {
     ) {
         pausable::require_not_paused(&env);
         attestation::attest_milestone(&env, caller, id, milestone_index, outcome);
+        events::emit_settlement_lifecycle(
+            &env,
+            id,
+            events::LifecycleKind::MilestoneAttested,
+            u64::from(milestone_index),
+            0,
+        );
     }
 
     pub fn get_milestone(env: Env, id: u64, milestone_index: u32) -> Option<CommitmentStatus> {
@@ -260,11 +276,13 @@ impl RegistryContract {
     pub fn dispute(env: Env, caller: Address, id: u64) {
         pausable::require_not_paused(&env);
         disputes::dispute(&env, caller, id);
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Disputed, 0, 0);
     }
 
     pub fn resolve_dispute(env: Env, caller: Address, id: u64, final_outcome: CommitmentStatus) {
         pausable::require_exit_not_paused(&env);
         disputes::resolve_dispute(&env, caller, id, final_outcome);
+        events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Resolved, 0, 0);
     }
 
     pub fn cast_dispute_vote(env: Env, attestor: Address, id: u64, outcome: CommitmentStatus) {
@@ -465,6 +483,12 @@ impl RegistryContract {
     ///   version currently in force.
     /// * Panics with `Error::UnsupportedSchemaVersion` if `new_schema_version` is
     ///   above what this executable understands.
+    /// * Panics with `Error::ProviderQuarantined` if the provider is already quarantined.
+    ///
+    /// When the hash does not match the pinned provider, the call returns
+    /// normally after persisting the quarantine marker and rejection events, so
+    /// the quarantine survives into later transactions. No Wasm swap or schema
+    /// change occurs on that path.
     pub fn upgrade(env: Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
         upgrade::upgrade(&env, new_wasm_hash, new_schema_version);
     }
@@ -485,7 +509,8 @@ impl RegistryContract {
     }
 
     /// Verifies a provider upgrade proposal against the pinned identity and
-    /// upgrade authority.
+    /// upgrade authority. An incompatible candidate is quarantined, and the
+    /// call returns normally so the quarantine persists.
     pub fn verify_provider_upgrade(
         env: Env,
         candidate_hash: BytesN<32>,
@@ -724,7 +749,11 @@ impl RegistryContract {
         params: Vec<commitments::CommitmentParams>,
     ) -> Vec<u64> {
         pausable::require_intake_not_paused(&env);
-        commitments::create_batch(&env, params)
+        let ids = commitments::create_batch(&env, params);
+        for id in ids.iter() {
+            events::emit_settlement_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
+        }
+        ids
     }
 
     /// Configures the authorized non-custodial `pact_bridge` contract permitted to

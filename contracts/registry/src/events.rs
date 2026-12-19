@@ -44,7 +44,7 @@ pub struct SettlementEvent {
     pub timestamp: u64,
 }
 
-/// Coarse commitment lifecycle stages used by the legacy settlement emitter.
+/// Coarse commitment lifecycle stages reported by the settlement lifecycle emitter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LifecycleKind {
     Created,
@@ -159,7 +159,11 @@ pub fn emit_settlement_event(env: &Env, event: &SettlementEvent) {
         .publish(topics, encode_settlement_event(env, event));
 }
 
-/// Legacy compatibility emitter for commitment lifecycle events.
+/// Publishes a versioned settlement lifecycle event for a commitment transition.
+///
+/// The versioned topic (`stlmtv1`) and payload carry only the pact binding,
+/// operation identity, lifecycle kind, and amount. No plaintext terms or
+/// private evidence are included.
 pub fn emit_settlement_lifecycle(
     env: &Env,
     pact_id: u64,
@@ -168,8 +172,8 @@ pub fn emit_settlement_lifecycle(
     amount: i128,
 ) {
     env.events().publish(
-        (symbol_short!("lifecyc"), pact_id),
-        (kind as u32, operation_id, amount),
+        (symbol_short!("stlmtv1"), pact_id, operation_id),
+        (SETTLEMENT_EVENT_VERSION, kind as u32, amount),
     );
 }
 

@@ -417,7 +417,7 @@ fn test_events_emitted() {
     );
 
     let create_events = env.events().all();
-    assert_eq!(create_events.len(), 1);
+    assert_eq!(create_events.len(), 2);
     let created_event = create_events.get(0).unwrap();
     let expected_created_topics: Vec<Val> = (
         symbol_short!("created"),
@@ -432,11 +432,23 @@ fn test_events_emitted() {
         <(u64, Option<u32>)>::from_val(&env, &created_event.2),
         (1u64, None)
     );
+    let create_lifecycle = create_events.get(1).unwrap();
+    let expected_create_lifecycle_topics: Vec<Val> =
+        (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
+    assert_eq!(create_lifecycle.1, expected_create_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &create_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::Created as u32,
+            0
+        )
+    );
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
     let attest_events = env.events().all();
-    assert_eq!(attest_events.len(), 1);
+    assert_eq!(attest_events.len(), 2);
     let attested_event = attest_events.get(0).unwrap();
     let expected_attested_topics: Vec<Val> = (symbol_short!("attested"), 1u64).into_val(&env);
     assert_eq!(attested_event.0, client.address);
@@ -444,6 +456,18 @@ fn test_events_emitted() {
     assert_eq!(
         CommitmentStatus::from_val(&env, &attested_event.2),
         CommitmentStatus::Fulfilled
+    );
+    let attest_lifecycle = attest_events.get(1).unwrap();
+    let expected_attest_lifecycle_topics: Vec<Val> =
+        (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
+    assert_eq!(attest_lifecycle.1, expected_attest_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &attest_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::Attested as u32,
+            0
+        )
     );
 }
 
@@ -1073,22 +1097,55 @@ fn test_dispute_events_emitted() {
     client.dispute(&counterparty, &id);
 
     let all_events = env.events().all();
-    let disputed_event = all_events.get(all_events.len() - 1).unwrap();
     let expected_disputed_topics: Vec<Val> = (symbol_short!("disputed"), 1u64).into_val(&env);
+    let disputed_event = all_events
+        .iter()
+        .find(|(_, topics, _)| *topics == expected_disputed_topics)
+        .expect("disputed event not emitted");
     assert_eq!(disputed_event.0, client.address);
     assert_eq!(disputed_event.1, expected_disputed_topics);
     assert_eq!(<()>::from_val(&env, &disputed_event.2), ());
+    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), 1u64, 0u64).into_val(&env);
+    let disputed_lifecycle = all_events
+        .iter()
+        .find(|(_, topics, _)| *topics == expected_lifecycle_topics)
+        .expect("disputed lifecycle event not emitted");
+    assert_eq!(disputed_lifecycle.1, expected_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &disputed_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::Disputed as u32,
+            0
+        )
+    );
 
     client.resolve_dispute(&resolver, &id, &CommitmentStatus::Late);
 
     let all_events_after = env.events().all();
-    let resolved_event = all_events_after.get(all_events_after.len() - 1).unwrap();
     let expected_resolved_topics: Vec<Val> = (symbol_short!("resolved"), 1u64).into_val(&env);
+    let resolved_event = all_events_after
+        .iter()
+        .find(|(_, topics, _)| *topics == expected_resolved_topics)
+        .expect("resolved event not emitted");
     assert_eq!(resolved_event.0, client.address);
     assert_eq!(resolved_event.1, expected_resolved_topics);
     assert_eq!(
         CommitmentStatus::from_val(&env, &resolved_event.2),
         CommitmentStatus::Late
+    );
+    let resolved_lifecycle = all_events_after
+        .iter()
+        .find(|(_, topics, _)| *topics == expected_lifecycle_topics)
+        .expect("resolved lifecycle event not emitted");
+    assert_eq!(resolved_lifecycle.1, expected_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &resolved_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::Resolved as u32,
+            0
+        )
     );
 }
 
@@ -2420,7 +2477,7 @@ fn test_milestone_attested_events_emitted() {
     client.attest_milestone(&issuer, &id, &0, &CommitmentStatus::Late);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 1);
+    assert_eq!(events.len(), 2);
     let milestone_event = events.get(0).unwrap();
     let expected_topics: Vec<Val> = (symbol_short!("milestone"), id).into_val(&env);
     assert_eq!(milestone_event.0, client.address);
@@ -2429,11 +2486,22 @@ fn test_milestone_attested_events_emitted() {
         <(u32, CommitmentStatus)>::from_val(&env, &milestone_event.2),
         (0u32, CommitmentStatus::Late)
     );
+    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), id, 0u64).into_val(&env);
+    let milestone_lifecycle = events.get(1).unwrap();
+    assert_eq!(milestone_lifecycle.1, expected_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &milestone_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::MilestoneAttested as u32,
+            0
+        )
+    );
 
     client.attest_milestone(&issuer, &id, &1, &CommitmentStatus::Fulfilled);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
     assert_eq!(
         <(u32, CommitmentStatus)>::from_val(&env, &events.get(0).unwrap().2),
         (1u32, CommitmentStatus::Fulfilled)
@@ -2445,6 +2513,18 @@ fn test_milestone_attested_events_emitted() {
     assert_eq!(
         CommitmentStatus::from_val(&env, &attested_event.2),
         CommitmentStatus::Late
+    );
+    let final_lifecycle = events.get(2).unwrap();
+    let expected_final_lifecycle_topics: Vec<Val> =
+        (symbol_short!("stlmtv1"), id, 1u64).into_val(&env);
+    assert_eq!(final_lifecycle.1, expected_final_lifecycle_topics);
+    assert_eq!(
+        <(u32, u32, i128)>::from_val(&env, &final_lifecycle.2),
+        (
+            crate::events::SETTLEMENT_EVENT_VERSION,
+            crate::events::LifecycleKind::MilestoneAttested as u32,
+            0
+        )
     );
 }
 
@@ -2470,7 +2550,17 @@ fn test_single_milestone_commitment_emits_no_milestone_event() {
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
-    assert_eq!(env.events().all().len(), 1);
+    use soroban_sdk::{symbol_short, IntoVal, Val, Vec};
+    let events = env.events().all();
+    assert_eq!(events.len(), 2);
+    let expected_milestone_topics: Vec<Val> = (symbol_short!("milestone"), id).into_val(&env);
+    assert!(!events
+        .iter()
+        .any(|(_, topics, _)| topics == expected_milestone_topics));
+    let expected_attested_topics: Vec<Val> = (symbol_short!("attested"), id).into_val(&env);
+    assert_eq!(events.get(0).unwrap().1, expected_attested_topics);
+    let expected_lifecycle_topics: Vec<Val> = (symbol_short!("stlmtv1"), id, 0u64).into_val(&env);
+    assert_eq!(events.get(1).unwrap().1, expected_lifecycle_topics);
 }
 
 #[test]

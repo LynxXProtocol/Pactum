@@ -171,11 +171,19 @@ pub fn set_upgrade_admin(env: &Env, new_admin: Address) {
 /// * Why: this is the only entrypoint that can change what every other entrypoint
 ///   does, so it is gated on the one authority that cannot act without a 7-day delay.
 ///
+/// # Behavior on provider mismatch
+/// When `new_wasm_hash` does not match the pinned provider, the provider is
+/// quarantined, rejection events are emitted, and the call returns normally
+/// without swapping the executable or changing the schema. Returning normally
+/// is required: a panicking Soroban invocation would roll the quarantine marker
+/// and events back. Later attempts panic with [`Error::ProviderQuarantined`].
+///
 /// # Panics
 /// * [`Error::UpgradeAdminNotSet`] if governance has not been installed.
 /// * [`Error::SchemaDowngrade`] if `new_schema_version` is below the current version.
 /// * [`Error::UnsupportedSchemaVersion`] if `new_schema_version` exceeds
 ///   [`MAX_SUPPORTED_SCHEMA_VERSION`].
+/// * [`Error::ProviderQuarantined`] if the provider is already quarantined.
 pub fn upgrade(env: &Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
     require_upgrade_admin(env);
 
@@ -201,7 +209,8 @@ pub fn upgrade(env: &Env, new_wasm_hash: BytesN<32>, new_schema_version: u32) {
                 .set(&UpgradeKey::ProviderQuarantined, &true);
             extend_instance_ttl(env);
             events::provider_upgrade_rejected(env, &new_wasm_hash, current, new_schema_version);
-            panic_with_error!(env, Error::UnsupportedProviderUpgrade);
+            events::provider_quarantined(env, &new_wasm_hash);
+            return;
         }
     }
 
@@ -275,6 +284,16 @@ pub fn verify_provider_implementation(env: &Env, observed_hash: BytesN<32>) {
 
 /// Verifies a provider upgrade proposal against the pinned identity and
 /// upgrade authority. Incompatible upgrades are quarantined.
+///
+/// On a mismatch the call quarantines the provider, emits the rejection events,
+/// and returns normally. The rejection returns normally because a panicking
+/// invocation would roll the quarantine marker and events back. Later attempts
+/// panic with [`Error::ProviderQuarantined`].
+///
+/// # Panics
+/// * [`Error::ProviderImplementationNotPinned`] if no identity is pinned.
+/// * [`Error::ProviderQuarantined`] if the provider is already quarantined.
+/// * [`Error::UpgradeAdminNotSet`] if no upgrade admin is installed.
 pub fn verify_provider_upgrade(
     env: &Env,
     candidate_hash: BytesN<32>,
@@ -294,13 +313,9 @@ pub fn verify_provider_upgrade(
             .instance()
             .set(&UpgradeKey::ProviderQuarantined, &true);
         extend_instance_ttl(env);
-        events::provider_upgrade_rejected(
-            env,
-            &candidate_hash,
-            schema_version(env),
-            schema_version(env),
-        );
-        panic_with_error!(env, Error::UnsupportedProviderUpgrade);
+        let current = schema_version(env);
+        events::provider_upgrade_rejected(env, &candidate_hash, current, current);
+        events::provider_quarantined(env, &candidate_hash);
     }
 }
 

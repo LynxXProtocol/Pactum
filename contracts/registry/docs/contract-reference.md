@@ -246,7 +246,8 @@ Replaces the contract's executable and moves the storage schema forward, atomica
   - `new_wasm_hash: BytesN<32>`: Hash of an already-uploaded Wasm blob, pinned by the timelock at proposal time.
   - `new_schema_version: u32`: Schema version to move to in the same transaction. Pass the current version for a code-only release.
 - **Authorization**: Requires authorization from the upgrade admin (the Timelock).
-- **Panics**: `Error::UpgradeAdminNotSet` if governance is not installed, `Error::SchemaDowngrade` if the version is below the one in force, `Error::UnsupportedSchemaVersion` if it exceeds what the executable understands.
+- **Provider mismatch**: If the hash does not match the pinned provider, the call quarantines the provider, emits the rejection events, and returns normally without swapping Wasm or changing the schema. Returning normally lets the quarantine marker and events persist in Soroban storage; later attempts panic with `Error::ProviderQuarantined`.
+- **Panics**: `Error::UpgradeAdminNotSet` if governance is not installed, `Error::SchemaDowngrade` if the version is below the one in force, `Error::UnsupportedSchemaVersion` if it exceeds what the executable understands, `Error::ProviderQuarantined` if the provider is already quarantined.
 
 ### `get_reputation_v2`
 
