@@ -140,14 +140,6 @@ export async function submitGenericSorobanTx({
   });
   onExplain?.(explanation);
 
-  if (readiness) {
-    assertPaymentReadiness(readiness, {
-      signerAddress,
-      fee: preparedTx.fee,
-      networkPassphrase,
-    });
-  }
-
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
     address: signerAddress,
