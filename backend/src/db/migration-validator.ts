@@ -39,16 +39,10 @@ export function validateMigrationPrefixList(files: string[]): MigrationValidatio
     }
   }
 
-  // Historical migration filenames are already recorded by full filename and
-  // checksum in deployed databases, so they must not be renamed. Only these
-  // exact grandfathered collisions are allowed; any new file sharing a prefix
-  // with them still fails validation.
+  // Existing applied migrations are keyed by their full filename and checksum.
+  // Do not rename historic files; only these known collisions are grandfathered.
   const legacyGroups: Readonly<Record<string, readonly string[]>> = {
-    '012': [
-      '012_auth_and_pacts.sql',
-      '012_profile_data_controls.sql',
-      '012_transaction_intents.sql',
-    ],
+    '012': ['012_auth_and_pacts.sql', '012_profile_data_controls.sql', '012_transaction_intents.sql'],
     '013': ['013_evidence.sql', '013_paid_history_facts_and_corrections.sql'],
   };
   for (const [prefix, colliding] of duplicates.entries()) {

@@ -13,7 +13,7 @@ use soroban_sdk::{
     contract, contractimpl, panic_with_error, vec, xdr::ToXdr, Address, Bytes, BytesN, Env,
     IntoVal, Map, Symbol, TryFromVal, Val,
 };
-use types::{BindingStatus, DataKey, EscrowBinding, ProviderSpec};
+use types::{BindingStatus, DataKey, EscrowBinding, ProviderIdentity, ProviderSpec};
 
 fn enter_reentrancy(env: &Env) {
     if env.storage().instance().has(&DataKey::ReentrancyLock) {
@@ -179,7 +179,7 @@ impl PactBridgeContract {
     ///   immutable registered provider.
     /// - Neither `pact_id`, `escrow_address`, nor the canonical binding tuple has
     ///   already been bound.
-    pub fn bind_escrow(
+    pub fn bind_escrow_v2(
         env: Env,
         pact_id: u64,
         network: Symbol,
@@ -189,10 +189,11 @@ impl PactBridgeContract {
         asset: Address,
         amount: i128,
         terms_digest: BytesN<32>,
-        provider: Address,
-        provider_version: u32,
-        provider_code_hash: BytesN<32>,
+        identity: ProviderIdentity,
     ) -> EscrowBinding {
+        let provider = identity.provider;
+        let provider_version = identity.version;
+        let provider_code_hash = identity.code_hash;
         enter_reentrancy(&env);
 
         if buyer == seller {

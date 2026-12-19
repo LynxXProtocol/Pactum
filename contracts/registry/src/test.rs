@@ -417,7 +417,7 @@ fn test_events_emitted() {
     );
 
     let create_events = env.events().all();
-    assert_eq!(create_events.len(), 1);
+    assert_eq!(create_events.len(), 2);
     let created_event = create_events.get(0).unwrap();
     let expected_created_topics: Vec<Val> = (
         symbol_short!("created"),
@@ -436,7 +436,7 @@ fn test_events_emitted() {
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
     let attest_events = env.events().all();
-    assert_eq!(attest_events.len(), 1);
+    assert_eq!(attest_events.len(), 2);
     let attested_event = attest_events.get(0).unwrap();
     let expected_attested_topics: Vec<Val> = (symbol_short!("attested"), 1u64).into_val(&env);
     assert_eq!(attested_event.0, client.address);
@@ -1073,8 +1073,13 @@ fn test_dispute_events_emitted() {
     client.dispute(&counterparty, &id);
 
     let all_events = env.events().all();
-    let disputed_event = all_events.get(all_events.len() - 1).unwrap();
     let expected_disputed_topics: Vec<Val> = (symbol_short!("disputed"), 1u64).into_val(&env);
+    let disputed_event = all_events
+        .iter()
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_disputed_topics
+        })
+        .unwrap();
     assert_eq!(disputed_event.0, client.address);
     assert_eq!(disputed_event.1, expected_disputed_topics);
     assert_eq!(<()>::from_val(&env, &disputed_event.2), ());
@@ -1082,8 +1087,13 @@ fn test_dispute_events_emitted() {
     client.resolve_dispute(&resolver, &id, &CommitmentStatus::Late);
 
     let all_events_after = env.events().all();
-    let resolved_event = all_events_after.get(all_events_after.len() - 1).unwrap();
     let expected_resolved_topics: Vec<Val> = (symbol_short!("resolved"), 1u64).into_val(&env);
+    let resolved_event = all_events_after
+        .iter()
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_resolved_topics
+        })
+        .unwrap();
     assert_eq!(resolved_event.0, client.address);
     assert_eq!(resolved_event.1, expected_resolved_topics);
     assert_eq!(
@@ -2420,7 +2430,7 @@ fn test_milestone_attested_events_emitted() {
     client.attest_milestone(&issuer, &id, &0, &CommitmentStatus::Late);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 1);
+    assert_eq!(events.len(), 2);
     let milestone_event = events.get(0).unwrap();
     let expected_topics: Vec<Val> = (symbol_short!("milestone"), id).into_val(&env);
     assert_eq!(milestone_event.0, client.address);
@@ -2433,7 +2443,7 @@ fn test_milestone_attested_events_emitted() {
     client.attest_milestone(&issuer, &id, &1, &CommitmentStatus::Fulfilled);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
     assert_eq!(
         <(u32, CommitmentStatus)>::from_val(&env, &events.get(0).unwrap().2),
         (1u32, CommitmentStatus::Fulfilled)
@@ -2451,6 +2461,7 @@ fn test_milestone_attested_events_emitted() {
 #[test]
 fn test_single_milestone_commitment_emits_no_milestone_event() {
     use soroban_sdk::testutils::Events;
+    use soroban_sdk::IntoVal;
 
     let (env, client, issuer, counterparty, resolver) = setup_test();
 
@@ -2470,7 +2481,13 @@ fn test_single_milestone_commitment_emits_no_milestone_event() {
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
-    assert_eq!(env.events().all().len(), 1);
+    let events = env.events().all();
+    assert_eq!(events.len(), 2);
+    let milestone_topics: Vec<soroban_sdk::Val> =
+        (soroban_sdk::symbol_short!("milestone"), id).into_val(&env);
+    assert!(!events
+        .iter()
+        .any(|(_, topics, _)| topics == milestone_topics));
 }
 
 #[test]
@@ -3085,7 +3102,7 @@ fn test_settlement_event_preserves_binding_identity_and_amount() {
 #[test]
 fn test_settlement_event_payload_contains_only_expected_fields() {
     use crate::events::encode_settlement_event;
-    use soroban_sdk::{FromVal, IntoVal, Val, Vec};
+    use soroban_sdk::{FromVal, IntoVal, TryFromVal, Val, Vec};
 
     let env = Env::default();
     let event = settlement_fixture(&env);
@@ -3117,11 +3134,12 @@ fn test_settlement_event_payload_contains_only_expected_fields() {
     // Round-tripping the tuple back to a Val must equal the encoded payload,
     // proving no extra fields are present.
     let rebuilt: Val = tuple.into_val(&env);
-    assert_eq!(rebuilt, encoded);
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(rebuilt.to_xdr(&env), encoded.to_xdr(&env));
 
-    // The payload must not be a Vec (which could carry arbitrary extra data).
-    let as_vec: Result<Vec<Val>, _> = Vec::<Val>::try_from_val(&env, &encoded);
-    assert!(as_vec.is_err());
+    // Soroban tuples are encoded as vectors. Require the exact fixed arity.
+    let as_vec = Vec::<Val>::try_from_val(&env, &encoded).unwrap();
+    assert_eq!(as_vec.len(), 9);
 }
 
 #[test]
@@ -3163,12 +3181,11 @@ fn test_decode_settlement_event_rejects_malformed_payload() {
 fn test_settlement_event_emitted_with_topics_and_payload() {
     use crate::events::{emit_settlement_event, SETTLEMENT_EVENT_VERSION};
     use soroban_sdk::testutils::Events;
-    use soroban_sdk::{symbol_short, FromVal, IntoVal, Val, Vec};
+    use soroban_sdk::{symbol_short, IntoVal, Val, Vec};
 
     let env = Env::default();
     env.mock_all_auths();
     let contract_id = env.register(RegistryContract, ());
-    let client = RegistryContractClient::new(&env, &contract_id);
 
     let event = settlement_fixture(&env);
     env.as_contract(&contract_id, || {
@@ -3191,10 +3208,7 @@ fn test_settlement_event_emitted_with_topics_and_payload() {
 
     let decoded = crate::events::decode_settlement_event(&env, &emitted.2).unwrap();
     assert_eq!(decoded, event);
-    assert_eq!(
-        crate::events::SettlementEventKind::from_val(&env, &emitted.2),
-        event.kind
-    );
+    assert_eq!(decoded.kind, event.kind);
 }
 
 #[test]
@@ -3208,7 +3222,8 @@ fn test_settlement_event_duplicate_submission_is_idempotent() {
     // downstream projectors can deduplicate on (pact_id, operation_id).
     let first = encode_settlement_event(&env, &event);
     let second = encode_settlement_event(&env, &event);
-    assert_eq!(first, second);
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(first.to_xdr(&env), second.to_xdr(&env));
     assert_eq!(
         decode_settlement_event(&env, &first).unwrap(),
         decode_settlement_event(&env, &second).unwrap()

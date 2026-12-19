@@ -16,6 +16,7 @@ const makeAddress = (name: string) => `G${name.toUpperCase().padEnd(56, 'A')}`;
 
 describe('Paid-history settlement projection (#506) and auditable corrections (#510)', () => {
   test('projects categories separately, applies each final outcome once, and excludes nonqualifying records', async () => {
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const store = new InMemoryPaidHistoryProjectorStore();
     const subject = makeAddress('subject');
     const cp1 = makeAddress('cp1');
@@ -144,6 +145,7 @@ describe('Paid-history settlement projection (#506) and auditable corrections (#
   });
 
   test('appends versioned corrections with provenance and rebuilds facts while retaining original settlement refs', async () => {
+    const { Keypair } = await import('@stellar/stellar-sdk');
     const projectorStore = new InMemoryPaidHistoryProjectorStore();
     const correctionStore = new InMemoryPaidHistoryCorrectionStore();
     const reviewer = makeAddress('reviewer');

@@ -275,7 +275,7 @@ pub fn pin_provider_implementation(env: &Env, provider: Address, implementation_
         .set(&UpgradeKey::ProviderUpgradePower(provider.clone()), &admin);
     extend_instance_ttl(env);
 
-    events::provider_implementation_pinned(env, &provider, &implementation_hash, &admin);
+    events::provider_implementation_pinned(env, &provider, &implementation_hash);
 }
 
 /// Verifies that `provider`'s observed implementation hash matches its pinned
@@ -289,7 +289,12 @@ pub fn verify_provider_implementation(env: &Env, provider: Address, observed_has
         .unwrap_or_else(|| panic_with_error!(env, Error::ProviderImplementationNotPinned));
 
     if pinned != observed_hash {
-        events::provider_implementation_rejected(env, &provider, &observed_hash, &pinned);
+        events::provider_upgrade_rejected(
+            env,
+            &provider,
+            &observed_hash,
+            soroban_sdk::symbol_short!("drift"),
+        );
         panic_with_error!(env, Error::ProviderImplementationMismatch);
     }
 }
@@ -319,46 +324,34 @@ pub fn verify_provider_upgrade(
     }
 
     let current = schema_version(env);
-    let incompatible = new_schema_version < current
+    // A rejected invocation rolls back storage writes. Quarantine must be a
+    // separate authorized invocation to persist.
+    if new_schema_version < current
         || new_schema_version > MAX_SUPPORTED_SCHEMA_VERSION
-        || new_wasm_hash == pinned;
-
-    if incompatible {
-        // Quarantine the new deployment so it cannot be accepted, while leaving
-        // existing exit procedures for already-accepted pacts intact.
-        env.storage()
-            .instance()
-            .set(&UpgradeKey::ProviderQuarantined(provider.clone()), &true);
-        extend_instance_ttl(env);
-        events::provider_upgrade_rejected(
-            env,
-            &provider,
-            &new_wasm_hash,
-            current,
-            new_schema_version,
-        );
+        || new_wasm_hash != pinned
+    {
         panic_with_error!(env, Error::UnsupportedProviderUpgrade);
     }
 
-    // Upgrade power must still match the pinned authority.
     let pinned_power = provider_upgrade_power(env, &provider)
         .unwrap_or_else(|| panic_with_error!(env, Error::ProviderImplementationNotPinned));
     let current_admin =
         upgrade_admin(env).unwrap_or_else(|| panic_with_error!(env, Error::UpgradeAdminNotSet));
     if pinned_power != current_admin {
-        env.storage()
-            .instance()
-            .set(&UpgradeKey::ProviderQuarantined(provider.clone()), &true);
-        extend_instance_ttl(env);
-        events::provider_upgrade_rejected(
-            env,
-            &provider,
-            &new_wasm_hash,
-            current,
-            new_schema_version,
-        );
         panic_with_error!(env, Error::UnsupportedProviderUpgrade);
     }
+}
+
+/// Persist quarantine in a successful, authorized invocation.
+pub fn quarantine_provider(env: &Env, provider: Address) {
+    require_upgrade_admin(env);
+    let pinned = provider_implementation(env, &provider)
+        .unwrap_or_else(|| panic_with_error!(env, Error::ProviderImplementationNotPinned));
+    env.storage()
+        .instance()
+        .set(&UpgradeKey::ProviderQuarantined(provider.clone()), &true);
+    extend_instance_ttl(env);
+    events::provider_quarantined(env, &provider, &pinned);
 }
 
 /// Returns `true` when no upgrade admin is configured, meaning the executable

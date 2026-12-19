@@ -1,0 +1,47 @@
+name: Format & Clippy
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+    with:
+      components: rustfmt, clippy
+      targets: wasm32v1-none
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Cache Cargo registry and build target
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.cargo/registry
+        ~/.cargo/git
+        contracts/target
+      key: ${{ runner.os }}-cargo-lint-${{ hashFiles('contracts/Cargo.lock') }}
+      restore-keys: |
+        ${{ runner.os }}-cargo-lint-
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Check formatting
+    working-directory: contracts
+    run: cargo fmt --all -- --check
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Run Clippy
+    working-directory: contracts
+    run: cargo clippy --workspace --all-targets --locked -- -D warnings
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Set up Node.js for ID validation (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Verify contract error code uniqueness (Issue
+    run: node scripts/ci/check-numeric-ids.mjs --contracts-only
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always

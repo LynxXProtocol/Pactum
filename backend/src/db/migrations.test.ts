@@ -110,6 +110,6 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
     const result = validateMigrationPrefixList(validList);
     assert.equal(result.valid, true);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.duplicates.size, 0);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
   });
 });

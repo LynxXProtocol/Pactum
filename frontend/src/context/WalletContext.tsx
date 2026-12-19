@@ -13,7 +13,6 @@ import {
   isFreighterConnected,
   WalletConnectionError,
   type WalletErrorCode,
-  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
 import {
@@ -25,6 +24,8 @@ import {
   revokeDevice as revokeDeviceService,
   subscribeAuthorityChanges,
 } from '../lib/walletAuthority';
+import { WalletReadinessError, preflightPaymentReadiness, type PaymentReadinessParams } from '../lib/walletReadiness';
+import type { ReadinessIssue, ReadinessResult } from '@pactum/wallet';
 import type {
   AccountAuthority,
   AuthorityChangeEvent,
@@ -43,8 +44,13 @@ export interface WalletContextType {
   isConnecting: boolean;
   error: string | null;
   errorCode: WalletErrorCode | null;
-  /** Signing methods supported by the connected provider, or null when disconnected. */
-  capabilities: WalletCapabilities | null;
+  checkReadiness: (input: Omit<PaymentReadinessParams, 'sourceAddress'>) => Promise<ReadinessResult>;
+  authToken: string | null;
+  linkedAddresses: string[];
+  isAuthenticated: boolean;
+  setAuthSession: (token: string, linkedAddresses?: string[]) => void;
+  clearAuthSession: () => void;
+  getAuthHeaders: () => Record<string, string>;
   /** True when the session came from Web2 social login (Web3Auth). */
   isSocialLogin: boolean;
   /** True when the connected address is a Soroban contract account (C...). */
@@ -192,6 +198,46 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
   const [authorityChanges, setAuthorityChanges] = useState<AuthorityChangeEvent[]>([]);
   const [authorityError, setAuthorityError] = useState<string | null>(null);
+
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [linkedAddresses, setLinkedAddresses] = useState<string[]>([]);
+
+  const setAuthSession = useCallback(
+    (token: string, nextLinkedAddresses: string[] = []) => {
+      setAuthToken(token);
+      setLinkedAddresses(nextLinkedAddresses);
+      if (address) {
+        persistAuthSession({ address, token, linkedAddresses: nextLinkedAddresses });
+      }
+    },
+    [address],
+  );
+
+  const clearAuthSession = useCallback(() => {
+    setAuthToken(null);
+    setLinkedAddresses([]);
+    clearPersistedAuthSession();
+  }, []);
+
+  const getAuthHeaders = useCallback((): Record<string, string> => {
+    return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  }, [authToken]);
+
+  useEffect(() => {
+    if (!address) {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+      return;
+    }
+    const existing = loadAuthSession(address);
+    if (existing) {
+      setAuthToken(existing.token);
+      setLinkedAddresses(existing.linkedAddresses);
+    } else {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+    }
+  }, [address]);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -416,7 +462,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
-  }, [provider]);
+  }, [provider, clearAuthSession]);
 
   useEffect(() => {
     // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
@@ -439,7 +485,13 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         isConnecting,
         error,
         errorCode,
-        capabilities: provider ? getWalletCapabilities(provider) : null,
+        checkReadiness,
+        authToken,
+        linkedAddresses,
+        isAuthenticated: Boolean(address && authToken),
+        setAuthSession,
+        clearAuthSession,
+        getAuthHeaders,
         isSocialLogin: provider === 'web3auth',
         isContractAccount: Boolean(address && /^C[A-Z2-7]{55}$/i.test(address)),
         authStandard: address

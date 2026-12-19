@@ -1,0 +1,29 @@
+name: Contract Tests
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+    with:
+      targets: wasm32-unknown-unknown
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Cache Cargo registry and build target
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.cargo/registry
+        ~/.cargo/git
+        contracts/target
+      key: ${{ runner.os }}-cargo-test-${{ hashFiles('contracts/Cargo.lock') }}
+      restore-keys: |
+        ${{ runner.os }}-cargo-test-
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Run Soroban contract test suite
+    working-directory: contracts
+    run: make test-upgrade
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always

@@ -145,6 +145,12 @@ function getGuidanceMessage(
 function getStatusLabel(commitment: CommitmentWithAssessment): string {
   const { status, escalationEligibility } = commitment;
 
+  if (escalationEligibility === 'not_due') {
+    return 'On track';
+  }
+  if (escalationEligibility === 'invalid_due_time') {
+    return 'Invalid timeline';
+  }
   if (escalationEligibility === 'eligible') {
     return 'Stuck — Escalation available';
   }
@@ -313,7 +319,7 @@ export const StuckPaymentGuidance: React.FC<StuckPaymentGuidanceProps> = ({
               }}
             />
             {statusLabel}
-            {commitment.overdueSeconds && commitment.overdueSeconds > 0 && (
+            {(commitment.overdueSeconds ?? 0) > 0 && (
               <>
                 <span
                   style={{
@@ -325,8 +331,8 @@ export const StuckPaymentGuidance: React.FC<StuckPaymentGuidanceProps> = ({
                   }}
                 />
                 <span>
-                  {Math.floor(commitment.overdueSeconds / 86400)} day
-                  {Math.floor(commitment.overdueSeconds / 86400) !== 1 ? 's' : ''} overdue
+                  {Math.floor((commitment.overdueSeconds ?? 0) / 86400)} day
+                  {Math.floor((commitment.overdueSeconds ?? 0) / 86400) !== 1 ? 's' : ''} overdue
                 </span>
               </>
             )}

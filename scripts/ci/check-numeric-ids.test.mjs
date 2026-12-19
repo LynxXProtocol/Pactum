@@ -30,26 +30,7 @@ describe('Numeric ID Collision Guard Tooling (Pactum #232)', () => {
       result.totalMigrations >= 11,
       `Expected >=11 migrations, found ${result.totalMigrations}`,
     );
-    assert.ok(result.maxPrefix >= 11, `Expected max prefix >= 11, found ${result.maxPrefix}`);
-  });
-
-  it('should allow only the known historical migration filenames for an existing prefix', () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pactum-legacy-mig-'));
-    try {
-      for (const name of [
-        '012_auth_and_pacts.sql',
-        '012_profile_data_controls.sql',
-        '012_transaction_intents.sql',
-      ]) {
-        fs.writeFileSync(path.join(dir, name), '-- existing');
-      }
-      assert.equal(validateMigrationPrefixes(dir).valid, true);
-
-      fs.writeFileSync(path.join(dir, '012_new_feature.sql'), '-- new');
-      assert.equal(validateMigrationPrefixes(dir).valid, false);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
+    assert.ok(result.maxPrefix >= 11);
   });
 
   it('should detect duplicate discriminant values in a contract error enum', () => {
@@ -87,6 +68,20 @@ pub enum TestError {
       );
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('allows only the known historical names for an existing prefix', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pactum-legacy-mig-'));
+    try {
+      for (const name of ['012_auth_and_pacts.sql', '012_profile_data_controls.sql', '012_transaction_intents.sql']) {
+        fs.writeFileSync(path.join(dir, name), '-- existing');
+      }
+      assert.equal(validateMigrationPrefixes(dir).valid, true);
+      fs.writeFileSync(path.join(dir, '012_new.sql'), '-- new');
+      assert.equal(validateMigrationPrefixes(dir).valid, false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 
