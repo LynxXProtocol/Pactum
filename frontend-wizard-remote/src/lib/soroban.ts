@@ -334,6 +334,12 @@ export async function submitCreateCommitment({
   onStatusUpdate,
   walletProvider = 'freighter',
 }: CreateCommitmentParams): Promise<CreateCommitmentResult> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(
+      'You are offline. Live data is required before signing or submitting a transaction.',
+    );
+  }
+
   // 1. Parameter Validation
   if (!issuerAddress || !issuerAddress.startsWith('G')) {
     throw new Error('Connected wallet issuer address must be a valid Stellar public key (G...)');
