@@ -984,6 +984,20 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/disputes/cases': {
+        get: {
+          summary: 'List Eligible Resolver Dispute Cases',
+          description:
+            'Returns active disputes assigned to the authenticated resolver. Conflict-of-interest cases are excluded and access is audited without exposing private pact terms.',
+          tags: ['Payment Pacts'],
+          responses: {
+            '200': { description: 'Eligible resolver cases' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '500': { description: 'Resolver case query failed' },
+          },
+        },
+      },
       '/pacts/profile/{address}/export': {
         get: {
           summary: 'Export Owned Pact Metadata & Profile Settings',
