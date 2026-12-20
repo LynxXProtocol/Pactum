@@ -24,3 +24,6 @@ export * from './submission';
 export * from './capabilities';
 export * from './readiness';
 export * from './signing';
+
+/** PACT-060 persistent transaction attempt lifecycle and resume. */
+export * from './attempts';
