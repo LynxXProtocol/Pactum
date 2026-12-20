@@ -101,7 +101,13 @@ export class ServiceAccessGuard {
     nowSec?: number;
     singleUse?: boolean;
   }): void {
-    const { principal, requiredScope, resourceAccountId, nowSec = Math.floor(Date.now() / 1000), singleUse = false } = params;
+    const {
+      principal,
+      requiredScope,
+      resourceAccountId,
+      nowSec = Math.floor(Date.now() / 1000),
+      singleUse = false,
+    } = params;
 
     if (!principal || !principal.subject || !principal.accountId || !principal.jti) {
       throw new AccessControlError('UNAUTHENTICATED', 'Missing or malformed service credential.');
@@ -113,10 +119,16 @@ export class ServiceAccessGuard {
       throw new AccessControlError('INVALID_TIMESTAMP', 'Service credential issued in the future.');
     }
     if (!principal.scopes.includes(requiredScope)) {
-      throw new AccessControlError('INSUFFICIENT_SCOPE', `Missing required scope '${requiredScope}'.`);
+      throw new AccessControlError(
+        'INSUFFICIENT_SCOPE',
+        `Missing required scope '${requiredScope}'.`,
+      );
     }
     if (principal.accountId !== resourceAccountId) {
-      throw new AccessControlError('ACCOUNT_MISMATCH', 'Principal is not authorized for target account resource.');
+      throw new AccessControlError(
+        'ACCOUNT_MISMATCH',
+        'Principal is not authorized for target account resource.',
+      );
     }
 
     if (singleUse) {
@@ -169,4 +181,3 @@ export function verifyArtifactProvenance(
   const expected = Buffer.from(expectedSha256Hex, 'hex');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
-

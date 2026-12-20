@@ -75,10 +75,7 @@ export const DEFAULT_READINESS_TIMEOUT_MS = 2000;
  */
 function withTimeout(probe: () => Promise<void>, timeoutMs: number): Promise<void> {
   return new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error('readiness probe timed out')),
-      timeoutMs,
-    );
+    const timer = setTimeout(() => reject(new Error('readiness probe timed out')), timeoutMs);
     probe().then(
       () => {
         clearTimeout(timer);
@@ -112,7 +109,9 @@ export async function checkReadiness(options: ReadinessOptions): Promise<Readine
 
   const [postgres, redis] = await Promise.all([
     runProbe(options.postgres, timeoutMs),
-    options.redis ? runProbe(options.redis, timeoutMs) : Promise.resolve<DependencyStatus>('skipped'),
+    options.redis
+      ? runProbe(options.redis, timeoutMs)
+      : Promise.resolve<DependencyStatus>('skipped'),
   ]);
 
   const ready = postgres === 'ok' && redis !== 'down';

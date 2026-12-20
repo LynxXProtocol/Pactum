@@ -86,18 +86,25 @@ function previousHashFromHeader(headerXdr: unknown): string | null {
     header?: unknown;
     previousLedgerHash?: unknown;
   };
-  const header = typeof entry.header === 'function'
-    ? entry.header()
-    : entry.header && typeof entry.header === 'object' ? entry.header : entry;
+  const header =
+    typeof entry.header === 'function'
+      ? entry.header()
+      : entry.header && typeof entry.header === 'object'
+        ? entry.header
+        : entry;
   if (!header || typeof header !== 'object') return null;
   const previousLedgerHash = (header as { previousLedgerHash?: unknown }).previousLedgerHash;
-  const value = typeof previousLedgerHash === 'function'
-    ? previousLedgerHash.call(header)
-    : previousLedgerHash;
+  const value =
+    typeof previousLedgerHash === 'function' ? previousLedgerHash.call(header) : previousLedgerHash;
   if (!value) return null;
   if (Buffer.isBuffer(value)) return value.toString('hex');
   if (value instanceof Uint8Array) return Buffer.from(value).toString('hex');
-  if (value && typeof value === 'object' && 'toBytes' in value && typeof value.toBytes === 'function') {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'toBytes' in value &&
+    typeof value.toBytes === 'function'
+  ) {
     const bytes = value.toBytes();
     if (bytes instanceof Uint8Array) return Buffer.from(bytes).toString('hex');
   }

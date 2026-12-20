@@ -14,13 +14,7 @@
 export type TransactionStatus = 'pending' | 'submitted' | 'confirmed' | 'failed';
 
 export type FailureCategory =
-  | 'validation'
-  | 'network'
-  | 'provider'
-  | 'conflict'
-  | 'permission'
-  | 'state'
-  | 'unknown';
+  'validation' | 'network' | 'provider' | 'conflict' | 'permission' | 'state' | 'unknown';
 
 export type PublicSupportStatus = 'pending' | 'succeeded' | 'failed' | 'needs_retry';
 
@@ -117,10 +111,7 @@ export interface SupportDiagnostics extends SupportRecord {}
 
 /** Public audit event. Contains correlation metadata only, never private payloads. */
 export interface SupportAuditEvent {
-  type:
-    | 'support.reference_created'
-    | 'support.duplicate_replay'
-    | 'support.transaction_updated';
+  type: 'support.reference_created' | 'support.duplicate_replay' | 'support.transaction_updated';
   supportId: string;
   correlationId: string;
   transactionStatus: TransactionStatus;

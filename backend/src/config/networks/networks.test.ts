@@ -80,7 +80,10 @@ describe('validated environment manifests (PACT-018)', () => {
       },
     });
     assert.equal(manifest.mode, 'local');
-    assert.deepEqual(manifest.assets.map((asset) => asset.raw), ['native']);
+    assert.deepEqual(
+      manifest.assets.map((asset) => asset.raw),
+      ['native'],
+    );
     assert.deepEqual(manifest.providers, ['soroban-rpc']);
   });
 
@@ -109,10 +112,7 @@ describe('validated environment manifests (PACT-018)', () => {
     const missingFields = error.issues
       .filter((issue) => issue.code === 'missing_variable')
       .map((issue) => issue.field);
-    assert.deepEqual(missingFields.sort(), [
-      'SOROBAN_CONTRACT_ID',
-      'SOROBAN_NETWORK_PASSPHRASE',
-    ]);
+    assert.deepEqual(missingFields.sort(), ['SOROBAN_CONTRACT_ID', 'SOROBAN_NETWORK_PASSPHRASE']);
   });
 
   it('fails closed when no network settings are provided at all', () => {

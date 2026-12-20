@@ -56,7 +56,9 @@ function resolveSessionSecret(explicit?: string): string {
     return candidate;
   }
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('AUTH_SESSION_SECRET must be configured with at least 16 characters in production');
+    throw new Error(
+      'AUTH_SESSION_SECRET must be configured with at least 16 characters in production',
+    );
   }
   return DEV_FALLBACK_SECRET;
 }
@@ -101,7 +103,10 @@ export class AuthService {
     networkPassphrase?: string;
   }): Promise<AuthChallenge> {
     if (!isValidAnyStellarAddress(input.address)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar account or contract address');
+      throw new AuthValidationError(
+        'INVALID_ADDRESS',
+        'Invalid Stellar account or contract address',
+      );
     }
 
     const address = normalizeStellarAddress(input.address);
@@ -182,7 +187,10 @@ export class AuthService {
     authStandard?: ContractAuthStandard;
   }): Promise<{ token: string; subject: AuthenticatedSubject }> {
     if (!input.challengeId || !input.signature || !isValidAnyStellarAddress(input.address)) {
-      throw new AuthValidationError('INVALID_CREDENTIALS', 'challengeId, address, and signature are required');
+      throw new AuthValidationError(
+        'INVALID_CREDENTIALS',
+        'challengeId, address, and signature are required',
+      );
     }
 
     const address = normalizeStellarAddress(input.address);
@@ -231,7 +239,10 @@ export class AuthService {
     const nowSeconds = Math.floor(this.now() / 1000);
     const parsed = verifySessionToken(token, this.sessionSecret, nowSeconds);
     if (!parsed) {
-      throw new AuthUnauthorizedError('INVALID_SESSION', 'Session token is missing, invalid, or expired');
+      throw new AuthUnauthorizedError(
+        'INVALID_SESSION',
+        'Session token is missing, invalid, or expired',
+      );
     }
 
     if (await this.store.isSessionRevoked(parsed.sessionId)) {
@@ -258,7 +269,10 @@ export class AuthService {
     },
   ): Promise<{ link: AccountLinkRecord; linkedAddresses: string[] }> {
     if (!isValidAnyStellarAddress(input.targetAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account or contract address');
+      throw new AuthValidationError(
+        'INVALID_ADDRESS',
+        'Invalid target Stellar account or contract address',
+      );
     }
 
     const targetAddress = normalizeStellarAddress(input.targetAddress);
@@ -282,7 +296,10 @@ export class AuthService {
     }
 
     // Ensure the challenge was specifically bound to this primary account when context is set.
-    if (challenge.context && normalizeStellarAddress(challenge.context) !== subject.primaryAddress) {
+    if (
+      challenge.context &&
+      normalizeStellarAddress(challenge.context) !== subject.primaryAddress
+    ) {
       throw new AuthForbiddenError(
         'LINK_CONTEXT_MISMATCH',
         'Account-link challenge is bound to a different primary account',
@@ -309,7 +326,10 @@ export class AuthService {
     targetAddress: string,
   ): Promise<{ unlinked: boolean; linkedAddresses: string[] }> {
     if (!isValidAnyStellarAddress(targetAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid target Stellar account or contract address');
+      throw new AuthValidationError(
+        'INVALID_ADDRESS',
+        'Invalid target Stellar account or contract address',
+      );
     }
     const normalized = normalizeStellarAddress(targetAddress);
     const unlinked = await this.store.unlinkAddress(
@@ -339,7 +359,10 @@ export class AuthService {
     },
   ): Promise<{ newAddress: string; verifiedBy: 'linked_account' | 'signed_challenge' }> {
     if (!isValidAnyStellarAddress(input.newAddress)) {
-      throw new AuthValidationError('INVALID_ADDRESS', 'Invalid Stellar account or contract address for role assignment');
+      throw new AuthValidationError(
+        'INVALID_ADDRESS',
+        'Invalid Stellar account or contract address for role assignment',
+      );
     }
 
     const newAddress = normalizeStellarAddress(input.newAddress);
@@ -347,9 +370,9 @@ export class AuthService {
 
     const currentHolder =
       input.targetRole === 'seller'
-        ? participants.seller ?? participants.issuer
+        ? (participants.seller ?? participants.issuer)
         : input.targetRole === 'buyer'
-          ? participants.buyer ?? participants.counterparty
+          ? (participants.buyer ?? participants.counterparty)
           : participants.resolver;
 
     if (currentHolder) {

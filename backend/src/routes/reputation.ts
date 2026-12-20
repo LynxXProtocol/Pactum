@@ -102,9 +102,9 @@ export function createReputationRouter(
   options: ReputationRouterOptions = {},
 ): Router {
   const router = Router();
-  const authService = options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
-  const projectorStore =
-    options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
+  const authService =
+    options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
+  const projectorStore = options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
   const correctionService =
     options.correctionService ??
     new PaidHistoryCorrectionService({
@@ -239,7 +239,8 @@ export function createReputationRouter(
       if (!isReviewer && !isSubject) {
         res.status(403).json({
           error: 'FORBIDDEN',
-          message: 'Only the subject or an authorized reviewer may inspect paid-history corrections',
+          message:
+            'Only the subject or an authorized reviewer may inspect paid-history corrections',
         });
         return;
       }

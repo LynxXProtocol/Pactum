@@ -53,17 +53,13 @@ export function getCorrelationId(): string | undefined {
  * Runs `fn` inside a correlation context. Accepts either a full context object
  * or a correlationId string.
  */
-export function runWithCorrelation<T>(
-  contextOrId: CorrelationContext | string,
-  fn: () => T,
-): T {
+export function runWithCorrelation<T>(contextOrId: CorrelationContext | string, fn: () => T): T {
   const context: CorrelationContext =
     typeof contextOrId === 'string'
       ? { correlationId: parseCorrelationId(contextOrId) ?? generateCorrelationId() }
       : {
           ...contextOrId,
-          correlationId:
-            parseCorrelationId(contextOrId.correlationId) ?? generateCorrelationId(),
+          correlationId: parseCorrelationId(contextOrId.correlationId) ?? generateCorrelationId(),
         };
 
   return correlationStorage.run(context, fn);
@@ -73,16 +69,11 @@ export function runWithCorrelation<T>(
  * Merges `patch` into the active correlation context (or creates a new one if
  * none is active) for the duration of `fn`.
  */
-export function withCorrelationContext<T>(
-  patch: Partial<CorrelationContext>,
-  fn: () => T,
-): T {
+export function withCorrelationContext<T>(patch: Partial<CorrelationContext>, fn: () => T): T {
   const current = correlationStorage.getStore();
   const next: CorrelationContext = {
     correlationId:
-      parseCorrelationId(patch.correlationId) ??
-      current?.correlationId ??
-      generateCorrelationId(),
+      parseCorrelationId(patch.correlationId) ?? current?.correlationId ?? generateCorrelationId(),
     requestId: patch.requestId ?? current?.requestId,
     jobId: patch.jobId ?? current?.jobId,
     txAttemptId: patch.txAttemptId ?? current?.txAttemptId,

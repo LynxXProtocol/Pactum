@@ -50,8 +50,7 @@ export const PACT_INBOX_WORK_STATUSES = [
 
 export function isPactInboxWorkStatus(value: unknown): value is PactInboxWorkStatus {
   return (
-    typeof value === 'string' &&
-    (PACT_INBOX_WORK_STATUSES as readonly string[]).includes(value)
+    typeof value === 'string' && (PACT_INBOX_WORK_STATUSES as readonly string[]).includes(value)
   );
 }
 
@@ -150,10 +149,7 @@ export function createIndexerPactInboxAsOfProvider(
         throw new Error('Invalid indexer checkpoint');
       }
       const ledger = await indexerStore.getLedger(checkpoint.sequence);
-      if (
-        ledger &&
-        (ledger.sequence !== checkpoint.sequence || ledger.hash !== checkpoint.hash)
-      ) {
+      if (ledger && (ledger.sequence !== checkpoint.sequence || ledger.hash !== checkpoint.hash)) {
         throw new Error('Invalid indexer ledger snapshot');
       }
       return {
@@ -288,9 +284,7 @@ async function resolveAsOfAndFreshness(
   const { ledgerSequence, ledgerHash, ledgerClosedAt } = snapshot;
   const validSequence =
     ledgerSequence === null ||
-    (typeof ledgerSequence === 'number' &&
-      Number.isInteger(ledgerSequence) &&
-      ledgerSequence > 0);
+    (typeof ledgerSequence === 'number' && Number.isInteger(ledgerSequence) && ledgerSequence > 0);
   const validHash =
     ledgerHash === null || (typeof ledgerHash === 'string' && ledgerHash.length > 0);
   const validClosedAt = ledgerClosedAt === null || isValidIsoTimestamp(ledgerClosedAt);
@@ -420,9 +414,7 @@ export async function queryPactInbox(input: QueryPactInboxInput): Promise<PactIn
   } else {
     const records = await store.listPactsForAddresses(
       addresses,
-      legacyUnpaged
-        ? { role: query.role, after }
-        : { role: query.role, after, limit: limit + 1 },
+      legacyUnpaged ? { role: query.role, after } : { role: query.role, after, limit: limit + 1 },
     );
     hasMore = !legacyUnpaged && records.length > limit;
     const pageRecords = hasMore ? records.slice(0, limit) : records;

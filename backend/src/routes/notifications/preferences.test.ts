@@ -17,25 +17,20 @@ class MemoryRepo implements NotificationPreferencesRepository {
     return this.value;
   }
 
-  async save(
-    userAddress: string,
-    input: NotificationPreferencesInput,
-    hash: string | null,
-  ) {
+  async save(userAddress: string, input: NotificationPreferencesInput, hash: string | null) {
     if (input.emailReminders === true) this.hash = hash;
     if (input.emailReminders === false) this.hash = null;
 
     const saved: NotificationPreferences = {
       address: userAddress,
-      emailReminders:
-        input.emailReminders ?? this.value?.emailReminders ?? false,
+      emailReminders: input.emailReminders ?? this.value?.emailReminders ?? false,
       timezone: input.timezone ?? this.value?.timezone ?? 'UTC',
       unsubscribedAt:
         input.emailReminders === true
           ? null
           : input.emailReminders === false
             ? new Date().toISOString()
-            : this.value?.unsubscribedAt ?? null,
+            : (this.value?.unsubscribedAt ?? null),
       updatedAt: new Date().toISOString(),
       mandatoryInAppSettlementNotifications: true,
     };

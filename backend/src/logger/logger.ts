@@ -90,9 +90,7 @@ class StructuredLogger {
       base.txAttemptId = corr.txAttemptId;
     }
 
-    const sanitizedContext = context
-      ? (redactSensitiveData(context) as LogContext)
-      : {};
+    const sanitizedContext = context ? (redactSensitiveData(context) as LogContext) : {};
 
     return {
       ...base,

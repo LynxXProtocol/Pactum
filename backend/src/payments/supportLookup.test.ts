@@ -15,18 +15,14 @@ import { CORRELATION_ID_HEADER, correlationIdMiddleware } from '../middleware/co
 import { isSupportError, SupportError } from './errors';
 import { SupportLookupService } from './supportLookup';
 import { createSupportRouter } from './supportRoutes';
-import type {
-  CreateSupportReferenceInput,
-  SupportAuditEvent,
-} from './types';
+import type { CreateSupportReferenceInput, SupportAuditEvent } from './types';
 
 const FIXTURE_BUYER = 'GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG';
 const FIXTURE_SELLER = 'GCIJTYRKCNRIP3ZIBLIBWIUS4BF3KP6YNEAO72KQY7TKEFQHCEQG7RKQ';
 const FIXTURE_PACT_ID = 'pact-fixture-0001';
 const FIXTURE_ACTION = 'submit_delivery';
 const FIXTURE_INTENT_KEY = 'delivery-attempt-1';
-const FIXTURE_FINGERPRINT =
-  'e1ddaeb5dd72dbbfd7af094745f58b7679ebc6fe87ff4bfdfd3b5cae2c81341c';
+const FIXTURE_FINGERPRINT = 'e1ddaeb5dd72dbbfd7af094745f58b7679ebc6fe87ff4bfdfd3b5cae2c81341c';
 const FIXTURE_CORRELATION_ID = 'corr-fixture-0001';
 const OPERATOR_TOKEN = 'fixture-operator-token-not-a-real-secret';
 const FIXED_TIME = '2026-12-17T00:00:00.000Z';
@@ -130,10 +126,7 @@ before(async () => {
     res.status(200).json({ ok: true, status: 'Pending' });
   });
   app.use('/api/v1/support', createSupportRouter(service, { token: OPERATOR_TOKEN }));
-  app.use(
-    '/api/v1/support-unconfigured',
-    createSupportRouter(service, { token: '' }),
-  );
+  app.use('/api/v1/support-unconfigured', createSupportRouter(service, { token: '' }));
 
   await new Promise<void>((resolve) => {
     server = app.listen(0, '127.0.0.1', () => resolve());
@@ -216,11 +209,7 @@ describe('SupportLookupService', () => {
       'INVALID_INTENT',
       400,
     );
-    expectSupportError(
-      () => local.createReference(input({ actor: '' })),
-      'INVALID_INTENT',
-      400,
-    );
+    expectSupportError(() => local.createReference(input({ actor: '' })), 'INVALID_INTENT', 400);
 
     const created = local.createReference(input());
     expectSupportError(
@@ -340,8 +329,12 @@ describe('SupportLookupService', () => {
 
   it('keeps public support IDs random and unrelated to private pact data', () => {
     const local = new SupportLookupService();
-    const first = local.createReference(input({ pactId: 'pact-private-alpha', intentKey: 'alpha-1' }));
-    const second = local.createReference(input({ pactId: 'pact-private-beta', intentKey: 'beta-1' }));
+    const first = local.createReference(
+      input({ pactId: 'pact-private-alpha', intentKey: 'alpha-1' }),
+    );
+    const second = local.createReference(
+      input({ pactId: 'pact-private-beta', intentKey: 'beta-1' }),
+    );
 
     for (const created of [first, second]) {
       assert.match(created.supportId, /^sup_[a-f0-9]{32}$/);
@@ -395,7 +388,11 @@ describe('support HTTP routes', () => {
       FIXTURE_CORRELATION_ID,
       'tx-http-0001',
     ]) {
-      assert.equal(serialized.includes(privateValue), false, `public lookup leaked ${privateValue}`);
+      assert.equal(
+        serialized.includes(privateValue),
+        false,
+        `public lookup leaked ${privateValue}`,
+      );
     }
   });
 
@@ -477,9 +474,12 @@ describe('support HTTP routes', () => {
 
   it('fails closed when operator auth is not configured', async () => {
     const created = service.createReference(input({ intentKey: 'http-unconfigured-1' }));
-    const response = await request(`/api/v1/support-unconfigured/${created.supportId}/diagnostics`, {
-      headers: { Authorization: `Bearer ${OPERATOR_TOKEN}` },
-    });
+    const response = await request(
+      `/api/v1/support-unconfigured/${created.supportId}/diagnostics`,
+      {
+        headers: { Authorization: `Bearer ${OPERATOR_TOKEN}` },
+      },
+    );
     assert.equal(response.status, 503);
     const body = JSON.parse(response.body) as Record<string, unknown>;
     assert.equal(body.code, 'OPERATOR_AUTH_NOT_CONFIGURED');

@@ -13,11 +13,7 @@ import { describe, test } from 'node:test';
 import express from 'express';
 import { Keypair } from '@stellar/stellar-sdk';
 import type { Pool } from 'pg';
-import {
-  AuthService,
-  InMemoryAuthStore,
-  signSessionToken,
-} from '../../auth';
+import { AuthService, InMemoryAuthStore, signSessionToken } from '../../auth';
 import {
   PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
   createIndexerPactInboxAsOfProvider,
@@ -216,7 +212,12 @@ describe('PACT-077 paginated pact inbox', () => {
       });
       assert.equal(invalid.status, 401);
 
-      const seller = await sendJson(server, 'GET', '/pacts?limit=10', authHeaders(auth.tokenFor(SELLER)));
+      const seller = await sendJson(
+        server,
+        'GET',
+        '/pacts?limit=10',
+        authHeaders(auth.tokenFor(SELLER)),
+      );
       assert.equal(seller.status, 200);
       assert.deepEqual(
         seller.json.items.map((item: any) => item.id),
@@ -516,7 +517,10 @@ describe('PACT-077 paginated pact inbox', () => {
       const headers = authHeaders(auth.tokenFor(SELLER));
       const page1 = await sendJson(server, 'GET', '/pacts?limit=2', headers);
       assert.equal(page1.status, 200);
-      assert.deepEqual(page1.json.items.map((item: any) => item.id), expectedIds.slice(0, 2));
+      assert.deepEqual(
+        page1.json.items.map((item: any) => item.id),
+        expectedIds.slice(0, 2),
+      );
       assert.equal(page1.json.has_more, true);
       assert.equal(page1.json.limit, 2);
       assert.ok(typeof page1.json.next_cursor === 'string');
@@ -537,7 +541,10 @@ describe('PACT-077 paginated pact inbox', () => {
         sendJson(server, 'GET', `/pacts?limit=2&cursor=${page1.json.next_cursor}`, headers),
       ]);
       assert.deepEqual(page2a.json, page2b.json);
-      assert.deepEqual(page2a.json.items.map((item: any) => item.id), expectedIds.slice(2, 4));
+      assert.deepEqual(
+        page2a.json.items.map((item: any) => item.id),
+        expectedIds.slice(2, 4),
+      );
       assert.equal(page2a.json.has_more, true);
 
       // Inserting a newer pact between pages must not duplicate or skip the
@@ -565,7 +572,10 @@ describe('PACT-077 paginated pact inbox', () => {
         `/pacts?limit=2&cursor=${page2a.json.next_cursor}`,
         headers,
       );
-      assert.deepEqual(page3.json.items.map((item: any) => item.id), [expectedIds[4]]);
+      assert.deepEqual(
+        page3.json.items.map((item: any) => item.id),
+        [expectedIds[4]],
+      );
       assert.equal(page3.json.has_more, false);
       assert.equal(page3.json.next_cursor, null);
 
@@ -620,7 +630,8 @@ describe('PACT-077 paginated pact inbox', () => {
       workStatus: 'no_delivery',
     });
     assert.equal(
-      (await defaultPactInboxProjectionProvider.project({ ...base, status: 'draft' })).paymentStatus,
+      (await defaultPactInboxProjectionProvider.project({ ...base, status: 'draft' }))
+        .paymentStatus,
       'draft',
     );
   });
@@ -897,16 +908,8 @@ describe('PACT-077 paginated pact inbox', () => {
       first.sql,
       /\(updated_at, id COLLATE "C"\) < \(\$2::timestamptz, \$3::text COLLATE "C"\)/,
     );
-    assert.match(
-      first.sql,
-      /ORDER BY updated_at DESC, id COLLATE "C" DESC LIMIT \$4/,
-    );
-    assert.deepEqual(first.params, [
-      [SELLER],
-      '2026-01-03T00:00:00.000Z',
-      'pact-fixture-0002',
-      2,
-    ]);
+    assert.match(first.sql, /ORDER BY updated_at DESC, id COLLATE "C" DESC LIMIT \$4/);
+    assert.deepEqual(first.params, [[SELLER], '2026-01-03T00:00:00.000Z', 'pact-fixture-0002', 2]);
 
     await store.listPactsForAddresses([SELLER]);
     const second = statements[1]!;
@@ -982,12 +985,7 @@ describe('PACT-077 paginated pact inbox', () => {
       const emptyStore = new InMemoryPactStore();
       const empty = await startInboxServer(emptyStore, auth);
       try {
-        const emptyLegacy = await sendJson(
-          empty.server,
-          'GET',
-          '/api/pacts',
-          headers,
-        );
+        const emptyLegacy = await sendJson(empty.server, 'GET', '/api/pacts', headers);
         assert.equal(emptyLegacy.status, 200);
         assert.deepEqual(emptyLegacy.json.items, []);
         assert.equal(emptyLegacy.json.limit, 0);

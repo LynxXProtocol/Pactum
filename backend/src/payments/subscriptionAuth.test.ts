@@ -14,10 +14,7 @@ describe('subscription token verification (PACT-085)', () => {
   const validClaims = { sub: ALICE, pacts: ['1', '2'], exp: NOW_MS / 1000 + 300 };
 
   it('accepts a correctly signed token and de-duplicates pact scope', () => {
-    const token = signSubscriptionToken(
-      { ...validClaims, pacts: ['1', '2', '1'] },
-      SECRET,
-    );
+    const token = signSubscriptionToken({ ...validClaims, pacts: ['1', '2', '1'] }, SECRET);
     const result = verifySubscriptionToken(token, SECRET, NOW_MS);
     assert.equal(result.ok, true);
     if (result.ok) {

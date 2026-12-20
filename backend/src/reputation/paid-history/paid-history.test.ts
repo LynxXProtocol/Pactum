@@ -111,7 +111,12 @@ describe('PACT-005 paid-history policy', () => {
     const base = evaluatePaidHistory(SUBJECT, ELIGIBLE_PAID_FIXTURE.records);
     const withQuality = ELIGIBLE_PAID_FIXTURE.records.map((record, index) => {
       if (index !== 0) return record;
-      return { ...record, rating: 1, qualityClaim: 'poor', review: 'subjective text' } as PaidPactRecord;
+      return {
+        ...record,
+        rating: 1,
+        qualityClaim: 'poor',
+        review: 'subjective text',
+      } as PaidPactRecord;
     });
     const result = evaluatePaidHistory(SUBJECT, withQuality);
     assert.deepEqual(result, base);
@@ -156,7 +161,13 @@ describe('PACT-005 paid-history policy', () => {
 
   test('late completions count toward eligibility but stay in their own category', () => {
     const records = [
-      paidRecord({ pactId: 'pact-late-b', counterparty: COUNTERPARTY_B, category: 'late', finalizedAt: LATE, evidence: { kind: 'settlement_receipt', verified: true, reference: 'tx-late-b' } }),
+      paidRecord({
+        pactId: 'pact-late-b',
+        counterparty: COUNTERPARTY_B,
+        category: 'late',
+        finalizedAt: LATE,
+        evidence: { kind: 'settlement_receipt', verified: true, reference: 'tx-late-b' },
+      }),
       paidRecord({ pactId: 'pact-paid-c', counterparty: COUNTERPARTY_C }),
       paidRecord({ pactId: 'pact-paid-d', counterparty: `G${'D'.repeat(55)}` }),
     ];
@@ -171,8 +182,14 @@ describe('PACT-005 paid-history policy', () => {
   });
 
   test('rejects unverified evidence, wrong evidence kinds, subject mismatches, and bad terms', () => {
-    const unverified = paidRecord({ pactId: 'pact-unverified', evidence: { kind: 'settlement_receipt', verified: false } });
-    const wrongKind = paidRecord({ pactId: 'pact-wrong-kind', evidence: { kind: 'refund_receipt', verified: true } });
+    const unverified = paidRecord({
+      pactId: 'pact-unverified',
+      evidence: { kind: 'settlement_receipt', verified: false },
+    });
+    const wrongKind = paidRecord({
+      pactId: 'pact-wrong-kind',
+      evidence: { kind: 'refund_receipt', verified: true },
+    });
     const otherSubject = paidRecord({ pactId: 'pact-other', subject: COUNTERPARTY_C });
     const paidAfterDue = paidRecord({ pactId: 'pact-paid-late-date', finalizedAt: LATE });
     const partialRefund = paidRecord({

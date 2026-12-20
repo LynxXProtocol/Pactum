@@ -272,11 +272,7 @@ export class SubscriptionHub {
     const sinceRaw = message.since;
     let since: number | undefined;
     if (sinceRaw !== undefined) {
-      if (
-        typeof sinceRaw !== 'number' ||
-        !Number.isSafeInteger(sinceRaw) ||
-        sinceRaw < 0
-      ) {
+      if (typeof sinceRaw !== 'number' || !Number.isSafeInteger(sinceRaw) || sinceRaw < 0) {
         sendFrame(client, { type: 'error', code: 'INVALID_MESSAGE' });
         return false;
       }
@@ -307,7 +303,10 @@ export class SubscriptionHub {
       }
     }
 
-    const cursor = Math.max(rollover.latestSequence, replay.length > 0 ? replay[replay.length - 1].sequence : 0);
+    const cursor = Math.max(
+      rollover.latestSequence,
+      replay.length > 0 ? replay[replay.length - 1].sequence : 0,
+    );
     client.cursor = cursor;
 
     const isReconnect = resume && (wasSubscribed || message.resume === true);
@@ -340,7 +339,10 @@ export class SubscriptionHub {
     return true;
   }
 
-  private rolloverSince(pacts: string[], since?: number): {
+  private rolloverSince(
+    pacts: string[],
+    since?: number,
+  ): {
     cursorExpired: boolean;
     latestSequence: number;
   } {

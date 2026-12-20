@@ -22,11 +22,7 @@ declare global {
  * Sets `X-Correlation-Id` on the response and binds the correlation context
  * into AsyncLocalStorage for the remainder of the request lifecycle.
  */
-export function correlationIdMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export function correlationIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   const incomingCorrelation = req.header(CORRELATION_ID_HEADER);
   const incomingRequestId = req.header(REQUEST_ID_HEADER);
 

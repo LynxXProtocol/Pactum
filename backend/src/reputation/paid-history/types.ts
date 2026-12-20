@@ -31,13 +31,7 @@ export const MAX_COUNTED_PACTS_PER_COUNTERPARTY = 2;
  * - `legacy`: legacy contract attestation, kept separate and never a paid receipt.
  */
 export type PaidPactCategory =
-  | 'paid'
-  | 'late'
-  | 'split_resolved'
-  | 'refunded'
-  | 'disputed'
-  | 'cancelled'
-  | 'legacy';
+  'paid' | 'late' | 'split_resolved' | 'refunded' | 'disputed' | 'cancelled' | 'legacy';
 
 /** Evidence kinds accepted for each category. */
 export type PaidPactEvidenceKind =
@@ -96,12 +90,9 @@ export type PaidHistoryRejectionReason =
   | 'duplicate_conflict';
 
 export type PaidHistoryEligibilityReason =
-  | 'insufficient_qualifying_history'
-  | 'insufficient_distinct_counterparties';
+  'insufficient_qualifying_history' | 'insufficient_distinct_counterparties';
 
-export type PaidHistoryReasonCode =
-  | PaidHistoryRejectionReason
-  | PaidHistoryEligibilityReason;
+export type PaidHistoryReasonCode = PaidHistoryRejectionReason | PaidHistoryEligibilityReason;
 
 export interface PaidHistoryCategoryCounts {
   paid: number;

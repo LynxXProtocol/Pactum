@@ -1,5 +1,11 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { formatOnChainId, isDomainError, parseOnChainId, PACT_PAYMENT_LIFECYCLE_VERSION, type OnChainId } from '@pactum/domain';
+import {
+  formatOnChainId,
+  isDomainError,
+  parseOnChainId,
+  PACT_PAYMENT_LIFECYCLE_VERSION,
+  type OnChainId,
+} from '@pactum/domain';
 import { commitmentSchema } from '../schemas/commitment';
 import { z, ZodError } from 'zod';
 import { strictLimiter } from '../middleware/rateLimiter';
@@ -20,10 +26,15 @@ import {
 // The backend never decrypts this data — it is a dumb blob store.
 const encryptedPayloadSchema = z.object({
   commitmentId: z.string().min(1, 'commitmentId is required'),
-  issuer: z.string().regex(/^[GC][A-Z2-7]{55}$/, 'issuer must be a valid Stellar account or contract address'),
+  issuer: z
+    .string()
+    .regex(/^[GC][A-Z2-7]{55}$/, 'issuer must be a valid Stellar account or contract address'),
   counterparty: z
     .string()
-    .regex(/^[GC][A-Z2-7]{55}$/, 'counterparty must be a valid Stellar account or contract address'),
+    .regex(
+      /^[GC][A-Z2-7]{55}$/,
+      'counterparty must be a valid Stellar account or contract address',
+    ),
   // base64url(IV[12] || AES-GCM ciphertext || auth-tag[16])
   ciphertext: z
     .string()
@@ -89,9 +100,7 @@ export function toApiCommitment(row: CommitmentOutcomeRow) {
         : 'Pending';
 
   const id: OnChainId =
-    typeof row.id === 'number'
-      ? formatOnChainId(row.id)
-      : formatOnChainId(String(row.id));
+    typeof row.id === 'number' ? formatOnChainId(row.id) : formatOnChainId(String(row.id));
 
   return {
     id,
@@ -174,70 +183,70 @@ export function createCommitmentsRouter(authService: AuthService = defaultAuthSe
   const router = Router();
   const authenticate = requireAuth(authService);
 
-router.post(
-  '/',
-  strictLimiter,
-  authenticate,
-  validateCommitment,
-  async (req: Request, res: Response): Promise<void> => {
-    const { issuer, counterparty, due_at } = req.body;
+  router.post(
+    '/',
+    strictLimiter,
+    authenticate,
+    validateCommitment,
+    async (req: Request, res: Response): Promise<void> => {
+      const { issuer, counterparty, due_at } = req.body;
 
-    if (!subjectControlsAddress(req.auth, issuer)) {
-      res.status(403).json({
-        error: 'FORBIDDEN',
-        message: 'Authenticated wallet does not control the commitment issuer address.',
+      if (!subjectControlsAddress(req.auth, issuer)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Authenticated wallet does not control the commitment issuer address.',
+        });
+        return;
+      }
+
+      // Use a timestamp-based ID to avoid collisions with the on-chain Soroban counter (1, 2, 3...)
+      // and serialize it as a canonical decimal string at the API boundary.
+      const optimisticId = formatOnChainId(Date.now());
+
+      try {
+        await pool.query(
+          `INSERT INTO commitment_outcomes
+       (commitment_id, party_a, party_b, amount, status, outcome, due_date, time)
+       VALUES ($1, $2, $3, 0, 'pending', 'pending', to_timestamp($4), NOW())`,
+          [optimisticId, issuer, counterparty, due_at],
+        );
+
+        logger.info('Created optimistic commitment', {
+          issuer,
+          counterparty,
+          commitmentId: optimisticId,
+        });
+
+        res.status(201).json({
+          id: optimisticId,
+          status: 'Pending',
+        });
+      } catch (error) {
+        logger.error('Failed to insert optimistic commitment', error);
+        res.status(500).json({ error: 'Internal Server Error' });
+      }
+    },
+  );
+
+  // GET /commitments/:id - Fetch a single commitment by its on-chain id.
+  // Mounted after /export above so that path segment is never captured here.
+  router.get('/:id', async (req: Request, res: Response): Promise<void> => {
+    let id: OnChainId;
+    try {
+      const rawId = Array.isArray(req.params.id) ? (req.params.id[0] ?? '') : (req.params.id ?? '');
+      id = parseOnChainId(rawId).toString(10);
+    } catch (err) {
+      res.status(400).json({
+        error: 'Bad Request',
+        code: isDomainError(err) ? err.code : 'INVALID_ON_CHAIN_ID',
+        message: 'id must be a canonical unsigned u64 decimal string',
       });
       return;
     }
 
-    // Use a timestamp-based ID to avoid collisions with the on-chain Soroban counter (1, 2, 3...)
-    // and serialize it as a canonical decimal string at the API boundary.
-    const optimisticId = formatOnChainId(Date.now());
-
     try {
-      await pool.query(
-        `INSERT INTO commitment_outcomes
-       (commitment_id, party_a, party_b, amount, status, outcome, due_date, time)
-       VALUES ($1, $2, $3, 0, 'pending', 'pending', to_timestamp($4), NOW())`,
-        [optimisticId, issuer, counterparty, due_at],
-      );
-
-      logger.info('Created optimistic commitment', {
-        issuer,
-        counterparty,
-        commitmentId: optimisticId,
-      });
-
-      res.status(201).json({
-        id: optimisticId,
-        status: 'Pending',
-      });
-    } catch (error) {
-      logger.error('Failed to insert optimistic commitment', error);
-      res.status(500).json({ error: 'Internal Server Error' });
-    }
-  },
-);
-
-// GET /commitments/:id - Fetch a single commitment by its on-chain id.
-// Mounted after /export above so that path segment is never captured here.
-router.get('/:id', async (req: Request, res: Response): Promise<void> => {
-  let id: OnChainId;
-  try {
-    const rawId = Array.isArray(req.params.id) ? req.params.id[0] ?? '' : req.params.id ?? '';
-    id = parseOnChainId(rawId).toString(10);
-  } catch (err) {
-    res.status(400).json({
-      error: 'Bad Request',
-      code: isDomainError(err) ? err.code : 'INVALID_ON_CHAIN_ID',
-      message: 'id must be a canonical unsigned u64 decimal string',
-    });
-    return;
-  }
-
-  try {
-    const result = await pool.query(
-      `SELECT
+      const result = await pool.query(
+        `SELECT
          time,
          commitment_id as id,
          party_a as "partyA",
@@ -254,91 +263,91 @@ router.get('/:id', async (req: Request, res: Response): Promise<void> => {
        WHERE commitment_id = $1
        ORDER BY time DESC
        LIMIT 1`,
-      [id],
-    );
+        [id],
+      );
 
-    if (result.rows.length === 0) {
-      res.status(404).json({ error: 'Not Found', message: `No commitment with id ${id}` });
-      return;
+      if (result.rows.length === 0) {
+        res.status(404).json({ error: 'Not Found', message: `No commitment with id ${id}` });
+        return;
+      }
+
+      const row = result.rows[0];
+      assertPactAccess(req.auth, {
+        issuer: row.partyA,
+        counterparty: row.partyB,
+      });
+
+      // Apply the same commitment_outcomes -> Commitment shape transform GET / uses (see
+      // toApiCommitment's doc comment) -- without it, `issuer`/`counterparty`/`due_at` come back
+      // undefined and the frontend's lookup page throws rendering it.
+      res.status(200).json(toApiCommitment(row));
+    } catch (error) {
+      if (handleAuthError(res, error)) return;
+      logger.error('Failed to fetch commitment by id', error, { id });
+      res.status(500).json({ error: 'Internal Server Error' });
     }
+  });
 
-    const row = result.rows[0];
-    assertPactAccess(req.auth, {
-      issuer: row.partyA,
-      counterparty: row.partyB,
-    });
-
-    // Apply the same commitment_outcomes -> Commitment shape transform GET / uses (see
-    // toApiCommitment's doc comment) -- without it, `issuer`/`counterparty`/`due_at` come back
-    // undefined and the frontend's lookup page throws rendering it.
-    res.status(200).json(toApiCommitment(row));
-  } catch (error) {
-    if (handleAuthError(res, error)) return;
-    logger.error('Failed to fetch commitment by id', error, { id });
-    res.status(500).json({ error: 'Internal Server Error' });
-  }
-});
-
-// GET /commitments - High-Performance Keyset Cursor Pagination & Dynamic Filtering (Pactum #124)
-router.get('/', authenticate, async (req: Request, res: Response) => {
-  const parseResult = commitmentQuerySchema.safeParse(req.query);
-  if (!parseResult.success) {
-    res.status(400).json({
-      error: 'Bad Request',
-      details: parseResult.error.issues,
-    });
-    return;
-  }
-
-  const { cursor, limit, issuer, counterparty, status, template } = parseResult.data;
-  let decodedCursor: KeysetCursor | null = null;
-
-  if (cursor) {
-    decodedCursor = decodeCursor(cursor);
-    if (!decodedCursor) {
+  // GET /commitments - High-Performance Keyset Cursor Pagination & Dynamic Filtering (Pactum #124)
+  router.get('/', authenticate, async (req: Request, res: Response) => {
+    const parseResult = commitmentQuerySchema.safeParse(req.query);
+    if (!parseResult.success) {
       res.status(400).json({
         error: 'Bad Request',
-        message: 'Invalid pagination cursor provided.',
+        details: parseResult.error.issues,
       });
       return;
     }
-  }
 
-  const actorAddresses = getSubjectAddresses(req.auth!);
-  const conditions: string[] = ['1=1'];
-  const params: unknown[] = [];
+    const { cursor, limit, issuer, counterparty, status, template } = parseResult.data;
+    let decodedCursor: KeysetCursor | null = null;
 
-  params.push(actorAddresses);
-  conditions.push(`(party_a = ANY($${params.length}) OR party_b = ANY($${params.length}))`);
+    if (cursor) {
+      decodedCursor = decodeCursor(cursor);
+      if (!decodedCursor) {
+        res.status(400).json({
+          error: 'Bad Request',
+          message: 'Invalid pagination cursor provided.',
+        });
+        return;
+      }
+    }
 
-  if (issuer) {
-    params.push(issuer);
-    conditions.push(`party_a = $${params.length}`);
-  }
+    const actorAddresses = getSubjectAddresses(req.auth!);
+    const conditions: string[] = ['1=1'];
+    const params: unknown[] = [];
 
-  if (counterparty) {
-    params.push(counterparty);
-    conditions.push(`party_b = $${params.length}`);
-  }
+    params.push(actorAddresses);
+    conditions.push(`(party_a = ANY($${params.length}) OR party_b = ANY($${params.length}))`);
 
-  if (status) {
-    params.push(status);
-    conditions.push(`status = $${params.length}`);
-  }
+    if (issuer) {
+      params.push(issuer);
+      conditions.push(`party_a = $${params.length}`);
+    }
 
-  if (template) {
-    params.push(template);
-    conditions.push(`template = $${params.length}`);
-  }
+    if (counterparty) {
+      params.push(counterparty);
+      conditions.push(`party_b = $${params.length}`);
+    }
 
-  if (decodedCursor) {
-    params.push(decodedCursor.time);
-    params.push(decodedCursor.id);
-    conditions.push(`(time, commitment_id) < ($${params.length - 1}, $${params.length})`);
-  }
+    if (status) {
+      params.push(status);
+      conditions.push(`status = $${params.length}`);
+    }
 
-  params.push(limit + 1);
-  const sql = `
+    if (template) {
+      params.push(template);
+      conditions.push(`template = $${params.length}`);
+    }
+
+    if (decodedCursor) {
+      params.push(decodedCursor.time);
+      params.push(decodedCursor.id);
+      conditions.push(`(time, commitment_id) < ($${params.length - 1}, $${params.length})`);
+    }
+
+    params.push(limit + 1);
+    const sql = `
     SELECT
       time,
       commitment_id as id,
@@ -358,145 +367,146 @@ router.get('/', authenticate, async (req: Request, res: Response) => {
     LIMIT $${params.length}
   `;
 
-  try {
-    const result = await pool.query(sql, params);
-    const rows = result.rows || [];
-    const hasMore = rows.length > limit;
-    const items = hasMore ? rows.slice(0, limit) : rows;
+    try {
+      const result = await pool.query(sql, params);
+      const rows = result.rows || [];
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
 
-    let nextCursor: string | null = null;
-    if (hasMore && items.length > 0) {
-      const lastItem = items[items.length - 1];
-      nextCursor = encodeCursor({
-        time: new Date(lastItem.time).toISOString(),
-        id: String(lastItem.id),
+      let nextCursor: string | null = null;
+      if (hasMore && items.length > 0) {
+        const lastItem = items[items.length - 1];
+        nextCursor = encodeCursor({
+          time: new Date(lastItem.time).toISOString(),
+          id: String(lastItem.id),
+        });
+      }
+
+      res.status(200).json({
+        items: items.map(toApiCommitment),
+        next_cursor: nextCursor,
+        limit,
+        has_more: hasMore,
+        filter: {
+          ...(issuer ? { issuer } : {}),
+          ...(counterparty ? { counterparty } : {}),
+          ...(status ? { status } : {}),
+          ...(template ? { template } : {}),
+        },
+      });
+    } catch (error) {
+      logger.error('Database query failed for /commitments', error, {
+        filter: { issuer, counterparty, status, template },
+      });
+
+      res.status(503).json({
+        error: 'Service Unavailable',
+        message: 'Database query failed for commitments.',
       });
     }
+  });
 
-    res.status(200).json({
-      items: items.map(toApiCommitment),
-      next_cursor: nextCursor,
-      limit,
-      has_more: hasMore,
-      filter: {
-        ...(issuer ? { issuer } : {}),
-        ...(counterparty ? { counterparty } : {}),
-        ...(status ? { status } : {}),
-        ...(template ? { template } : {}),
-      },
-    });
-  } catch (error) {
-    logger.error('Database query failed for /commitments', error, {
-      filter: { issuer, counterparty, status, template },
-    });
+  // ── POST /commitments/encrypted ─────────────────────────────────────────────
+  // Stores the AES-GCM encrypted terms blob for a commitment.
+  // The backend never receives nor stores plaintext — only the opaque ciphertext.
+  router.post(
+    '/encrypted',
+    strictLimiter,
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parseResult = encryptedPayloadSchema.safeParse(req.body);
+      if (!parseResult.success) {
+        res.status(400).json({
+          error: 'Bad Request',
+          details: parseResult.error.issues,
+        });
+        return;
+      }
 
-    res.status(503).json({
-      error: 'Service Unavailable',
-      message: 'Database query failed for commitments.',
-    });
-  }
-});
+      const { commitmentId, issuer, counterparty, ciphertext }: EncryptedPayloadInput =
+        parseResult.data;
 
-// ── POST /commitments/encrypted ─────────────────────────────────────────────
-// Stores the AES-GCM encrypted terms blob for a commitment.
-// The backend never receives nor stores plaintext — only the opaque ciphertext.
-router.post(
-  '/encrypted',
-  strictLimiter,
-  authenticate,
-  async (req: Request, res: Response): Promise<void> => {
-  const parseResult = encryptedPayloadSchema.safeParse(req.body);
-  if (!parseResult.success) {
-    res.status(400).json({
-      error: 'Bad Request',
-      details: parseResult.error.issues,
-    });
-    return;
-  }
+      if (!subjectControlsAddress(req.auth, issuer)) {
+        res.status(403).json({
+          error: 'FORBIDDEN',
+          message: 'Authenticated wallet does not control the encrypted payload issuer address.',
+        });
+        return;
+      }
 
-  const { commitmentId, issuer, counterparty, ciphertext }: EncryptedPayloadInput =
-    parseResult.data;
+      // Sanity: issuer and counterparty must differ
+      if (issuer.trim().toUpperCase() === counterparty.trim().toUpperCase()) {
+        res.status(400).json({
+          error: 'Bad Request',
+          message: 'issuer and counterparty addresses must be different.',
+        });
+        return;
+      }
 
-  if (!subjectControlsAddress(req.auth, issuer)) {
-    res.status(403).json({
-      error: 'FORBIDDEN',
-      message: 'Authenticated wallet does not control the encrypted payload issuer address.',
-    });
-    return;
-  }
-
-  // Sanity: issuer and counterparty must differ
-  if (issuer.trim().toUpperCase() === counterparty.trim().toUpperCase()) {
-    res.status(400).json({
-      error: 'Bad Request',
-      message: 'issuer and counterparty addresses must be different.',
-    });
-    return;
-  }
-
-  try {
-    await pool.query(
-      `INSERT INTO encrypted_payloads (commitment_id, issuer, counterparty, ciphertext)
+      try {
+        await pool.query(
+          `INSERT INTO encrypted_payloads (commitment_id, issuer, counterparty, ciphertext)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (commitment_id)
          DO UPDATE SET ciphertext = EXCLUDED.ciphertext,
                        issuer = EXCLUDED.issuer,
                        counterparty = EXCLUDED.counterparty`,
-      [commitmentId, issuer, counterparty, ciphertext],
-    );
+          [commitmentId, issuer, counterparty, ciphertext],
+        );
 
-    logger.info('Encrypted payload stored for commitment', { commitmentId, issuer });
+        logger.info('Encrypted payload stored for commitment', { commitmentId, issuer });
 
-    res.status(201).json({ message: 'Encrypted terms stored successfully.' });
-  } catch (error) {
-    logger.error('Failed to store encrypted payload', error, { commitmentId });
-    res.status(503).json({
-      error: 'Service Unavailable',
-      message: 'Failed to store encrypted commitment payload.',
-    });
-  }
-});
+        res.status(201).json({ message: 'Encrypted terms stored successfully.' });
+      } catch (error) {
+        logger.error('Failed to store encrypted payload', error, { commitmentId });
+        res.status(503).json({
+          error: 'Service Unavailable',
+          message: 'Failed to store encrypted commitment payload.',
+        });
+      }
+    },
+  );
 
-// ── GET /commitments/:id/encrypted ───────────────────────────────────────────
-// Returns the ciphertext blob for the given commitment ID.
-// Decryption happens entirely in the browser — the server returns only ciphertext.
-router.get('/:id/encrypted', authenticate, async (req: Request, res: Response): Promise<void> => {
-  const id = String(req.params.id ?? '');
+  // ── GET /commitments/:id/encrypted ───────────────────────────────────────────
+  // Returns the ciphertext blob for the given commitment ID.
+  // Decryption happens entirely in the browser — the server returns only ciphertext.
+  router.get('/:id/encrypted', authenticate, async (req: Request, res: Response): Promise<void> => {
+    const id = String(req.params.id ?? '');
 
-  if (!id || id.trim().length === 0) {
-    res.status(400).json({ error: 'Bad Request', message: 'Commitment ID is required.' });
-    return;
-  }
-
-  try {
-    const result = await pool.query(
-      `SELECT ciphertext, issuer, counterparty, created_at
-       FROM encrypted_payloads
-       WHERE commitment_id = $1
-       LIMIT 1`,
-      [id.trim()],
-    );
-
-    if (result.rows.length === 0) {
-      res.status(404).json({
-        error: 'Not Found',
-        message: 'No encrypted payload found for this commitment.',
-      });
+    if (!id || id.trim().length === 0) {
+      res.status(400).json({ error: 'Bad Request', message: 'Commitment ID is required.' });
       return;
     }
 
-    const { ciphertext, issuer, counterparty, created_at } = result.rows[0];
-    assertPactAccess(req.auth, { issuer, counterparty });
-    res.status(200).json({ ciphertext, issuer, counterparty, createdAt: created_at });
-  } catch (error) {
-    if (handleAuthError(res, error)) return;
-    logger.error('Failed to fetch encrypted payload', error, { commitmentId: id });
-    res.status(503).json({
-      error: 'Service Unavailable',
-      message: 'Failed to fetch encrypted commitment payload.',
-    });
-  }
-});
+    try {
+      const result = await pool.query(
+        `SELECT ciphertext, issuer, counterparty, created_at
+       FROM encrypted_payloads
+       WHERE commitment_id = $1
+       LIMIT 1`,
+        [id.trim()],
+      );
+
+      if (result.rows.length === 0) {
+        res.status(404).json({
+          error: 'Not Found',
+          message: 'No encrypted payload found for this commitment.',
+        });
+        return;
+      }
+
+      const { ciphertext, issuer, counterparty, created_at } = result.rows[0];
+      assertPactAccess(req.auth, { issuer, counterparty });
+      res.status(200).json({ ciphertext, issuer, counterparty, createdAt: created_at });
+    } catch (error) {
+      if (handleAuthError(res, error)) return;
+      logger.error('Failed to fetch encrypted payload', error, { commitmentId: id });
+      res.status(503).json({
+        error: 'Service Unavailable',
+        message: 'Failed to fetch encrypted commitment payload.',
+      });
+    }
+  });
 
   return router;
 }

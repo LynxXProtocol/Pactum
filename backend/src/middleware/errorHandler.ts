@@ -12,12 +12,7 @@ import { toAppError } from '../payments/errors';
  * ensures `X-Correlation-Id` is always returned, and logs full diagnostics
  * internally without exposing secrets or stack traces to callers.
  */
-export function errorHandler(
-  err: unknown,
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export function errorHandler(err: unknown, req: Request, res: Response, next: NextFunction): void {
   if (res.headersSent) {
     next(err);
     return;

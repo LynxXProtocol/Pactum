@@ -32,11 +32,7 @@ import { createHash } from 'node:crypto';
 
 import { evaluatePaidHistory } from './policy';
 import { computePaidHistoryUncertainty } from './uncertainty';
-import {
-  type PaidHistorySummary,
-  type PaidHistoryUncertainty,
-  type PaidPactRecord,
-} from './types';
+import { type PaidHistorySummary, type PaidHistoryUncertainty, type PaidPactRecord } from './types';
 
 /** Version of the projection envelope (summary + uncertainty + digest). */
 export const PAID_HISTORY_PROJECTION_VERSION = 'pact-119.v1' as const;
@@ -97,9 +93,7 @@ export interface PaidHistoryProjectionStore {
   get(subject: string): Promise<StoredPaidHistoryProjection | null>;
 }
 
-export type PaidHistoryProjectionErrorCode =
-  | 'repository_unavailable'
-  | 'store_unavailable';
+export type PaidHistoryProjectionErrorCode = 'repository_unavailable' | 'store_unavailable';
 
 /**
  * Typed, retry-aware failure for the projection pipeline.

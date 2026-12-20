@@ -70,9 +70,7 @@ function handleProfileError(
   });
 }
 
-export function createProfileAccessRouter(
-  options: ProfileAccessRouterOptions = {},
-): Router {
+export function createProfileAccessRouter(options: ProfileAccessRouterOptions = {}): Router {
   const router = Router();
   const repo = options.repository ?? new PostgresProfileAccessRepository(pool);
   const service = options.service ?? new ProfileAccessService(repo);

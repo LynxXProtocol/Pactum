@@ -19,9 +19,7 @@ const submitDeliverySchema = z.object({
 });
 
 const approveDeliverySchema = z.object({
-  contentDigest: z
-    .string()
-    .regex(/^[0-9a-f]{64}$/i, 'contentDigest must be a 64-char hex sha256'),
+  contentDigest: z.string().regex(/^[0-9a-f]{64}$/i, 'contentDigest must be a 64-char hex sha256'),
 });
 
 const openEscalationSchema = z.object({
@@ -39,36 +37,33 @@ export function createPaymentsRouter(service: PaymentPactService): Router {
    * POST /api/v1/pacts/:pactId/deliveries
    * Seller submits a new immutable delivery revision (idempotent via Idempotency-Key).
    */
-  router.post(
-    '/:pactId/deliveries',
-    (req: Request, res: Response, next: NextFunction): void => {
-      try {
-        const parsed = submitDeliverySchema.parse(req.body);
-        const pactId = paramString(req.params.pactId);
-        const actor = req.header('X-Actor-Address');
-        const idempotencyKey = req.header('Idempotency-Key') ?? parsed.idempotencyKey;
+  router.post('/:pactId/deliveries', (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const parsed = submitDeliverySchema.parse(req.body);
+      const pactId = paramString(req.params.pactId);
+      const actor = req.header('X-Actor-Address');
+      const idempotencyKey = req.header('Idempotency-Key') ?? parsed.idempotencyKey;
 
-        const result = service.submitDelivery({
-          pactId,
-          actor,
-          expectedRevision: parsed.expectedRevision,
-          content: parsed.content,
-          evidence: parsed.evidence,
-          idempotencyKey,
-          declaredContentDigest: parsed.declaredContentDigest,
-          declaredEvidenceDigest: parsed.declaredEvidenceDigest,
-        });
+      const result = service.submitDelivery({
+        pactId,
+        actor,
+        expectedRevision: parsed.expectedRevision,
+        content: parsed.content,
+        evidence: parsed.evidence,
+        idempotencyKey,
+        declaredContentDigest: parsed.declaredContentDigest,
+        declaredEvidenceDigest: parsed.declaredEvidenceDigest,
+      });
 
-        res.status(result.duplicate ? 200 : 201).json({
-          correlationId: req.correlationId ?? getCorrelationId(),
-          duplicate: result.duplicate,
-          revision: result.revision,
-        });
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
+      res.status(result.duplicate ? 200 : 201).json({
+        correlationId: req.correlationId ?? getCorrelationId(),
+        duplicate: result.duplicate,
+        revision: result.revision,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   /**
    * POST /api/v1/pacts/:pactId/deliveries/:revision/approve
@@ -114,49 +109,43 @@ export function createPaymentsRouter(service: PaymentPactService): Router {
    * GET /api/v1/pacts/:pactId/escalation
    * Deterministic deadline-escalation eligibility assessment.
    */
-  router.get(
-    '/:pactId/escalation',
-    (req: Request, res: Response, next: NextFunction): void => {
-      try {
-        const pactId = paramString(req.params.pactId);
-        const assessment = service.assessEscalation(pactId);
-        res.status(200).json({
-          correlationId: req.correlationId ?? getCorrelationId(),
-          assessment,
-        });
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
+  router.get('/:pactId/escalation', (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const pactId = paramString(req.params.pactId);
+      const assessment = service.assessEscalation(pactId);
+      res.status(200).json({
+        correlationId: req.correlationId ?? getCorrelationId(),
+        assessment,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   /**
    * POST /api/v1/pacts/:pactId/escalation
    * Buyer opens a deadline escalation (refund or dispute) once eligible.
    */
-  router.post(
-    '/:pactId/escalation',
-    (req: Request, res: Response, next: NextFunction): void => {
-      try {
-        const parsed = openEscalationSchema.parse(req.body ?? {});
-        const pactId = paramString(req.params.pactId);
-        const actor = req.header('X-Actor-Address');
-        const result = service.openEscalation({
-          pactId,
-          actor,
-          remedy: parsed.remedy,
-        });
+  router.post('/:pactId/escalation', (req: Request, res: Response, next: NextFunction): void => {
+    try {
+      const parsed = openEscalationSchema.parse(req.body ?? {});
+      const pactId = paramString(req.params.pactId);
+      const actor = req.header('X-Actor-Address');
+      const result = service.openEscalation({
+        pactId,
+        actor,
+        remedy: parsed.remedy,
+      });
 
-        res.status(result.duplicate ? 200 : 201).json({
-          correlationId: req.correlationId ?? getCorrelationId(),
-          duplicate: result.duplicate,
-          escalation: result.escalation,
-        });
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
+      res.status(result.duplicate ? 200 : 201).json({
+        correlationId: req.correlationId ?? getCorrelationId(),
+        duplicate: result.duplicate,
+        escalation: result.escalation,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   /**
    * POST /api/v1/pacts/:pactId/escalation/withdraw

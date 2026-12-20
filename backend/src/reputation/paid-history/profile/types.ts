@@ -98,11 +98,7 @@ export interface AccountLinkChallenge {
 export interface ProfileAuditEvent {
   readonly timestamp: number;
   readonly type:
-    | 'profile.created'
-    | 'profile.updated'
-    | 'link.initiated'
-    | 'link.completed'
-    | 'link.revoked';
+    'profile.created' | 'profile.updated' | 'link.initiated' | 'link.completed' | 'link.revoked';
   readonly profileId: string;
   readonly actorWallet: string;
   readonly targetWallet?: string;

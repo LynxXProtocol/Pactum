@@ -1,5 +1,12 @@
-import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
-import { PaidHistoryCorrectionService, PostgresPaidHistoryCorrectionStore, PostgresPaidHistoryProjectorStore } from './reputation/paid-history';
+import {
+  createPublicReceiptsRouter,
+  PostgresReceiptLinkStore,
+} from './routes/pacts/publicReceipts';
+import {
+  PaidHistoryCorrectionService,
+  PostgresPaidHistoryCorrectionStore,
+  PostgresPaidHistoryProjectorStore,
+} from './reputation/paid-history';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -12,6 +19,7 @@ import {
   PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
   createIndexerPactInboxAsOfProvider,
   createPactsRouter,
+  createDisputeCasesRouter,
   PostgresPactStore,
 } from './routes/pacts';
 import { PostgresIndexerStore } from './indexer/store';
@@ -27,11 +35,7 @@ import { RelayerService } from './relayer/relayerService';
 import pool from './db/timescale';
 import { PostgresReputationRepository } from './reputation/repository';
 import { createRedisClientFromEnv, ReputationCache } from './cache/reputationCache';
-import {
-  checkReadiness,
-  toReadinessResponse,
-  ReadinessOptions,
-} from './health/readiness';
+import { checkReadiness, toReadinessResponse, ReadinessOptions } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { errorHandler } from './middleware/errorHandler';
 import { redactReceiptPath } from './middleware/receiptPath';
@@ -194,7 +198,9 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
+    httpRequestDuration
+      .labels(req.method, redactReceiptPath(req.path), res.statusCode.toString())
+      .observe(duration);
   });
   next();
 });
@@ -217,7 +223,14 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const publicReceiptsRouter = createPublicReceiptsRouter(sharedAuthService, new PostgresReceiptLinkStore(pool), new PaidHistoryCorrectionService({ projectorStore: new PostgresPaidHistoryProjectorStore(pool), correctionStore: new PostgresPaidHistoryCorrectionStore(pool) }));
+const publicReceiptsRouter = createPublicReceiptsRouter(
+  sharedAuthService,
+  new PostgresReceiptLinkStore(pool),
+  new PaidHistoryCorrectionService({
+    projectorStore: new PostgresPaidHistoryProjectorStore(pool),
+    correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
+  }),
+);
 app.use('/pacts/public-receipts', publicReceiptsRouter);
 app.use('/api/pacts/public-receipts', publicReceiptsRouter);
 
@@ -230,6 +243,11 @@ const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
 });
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
+
+// Mount dispute cases router (PACT-087)
+const disputeCasesRouter = createDisputeCasesRouter(sharedAuthService);
+app.use('/pacts/dispute-cases', disputeCasesRouter);
+app.use('/api/pacts/dispute-cases', disputeCasesRouter);
 const notificationPreferencesRouter = createNotificationPreferencesRouter(sharedAuthService);
 app.use('/notifications', notificationPreferencesRouter);
 app.use('/api/notifications', notificationPreferencesRouter);

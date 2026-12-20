@@ -10,12 +10,7 @@ import {
 } from './types';
 
 export type SettlementOutcomeType =
-  | 'paid'
-  | 'refunded'
-  | 'split_resolved'
-  | 'disputed'
-  | 'cancelled'
-  | 'legacy';
+  'paid' | 'refunded' | 'split_resolved' | 'disputed' | 'cancelled' | 'legacy';
 
 export interface SettlementOutcomeInput {
   pactId: string;

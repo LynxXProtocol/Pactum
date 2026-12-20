@@ -37,8 +37,7 @@ export type SubscriptionAuthFailureCode =
   | 'INVALID_SCOPE';
 
 export type SubscriptionAuthResult =
-  | { ok: true; claims: SubscriptionClaims }
-  | { ok: false; code: SubscriptionAuthFailureCode };
+  { ok: true; claims: SubscriptionClaims } | { ok: false; code: SubscriptionAuthFailureCode };
 
 function base64UrlEncode(value: Buffer | string): string {
   return Buffer.from(value).toString('base64url');
@@ -69,10 +68,7 @@ export function getSubscriptionSecretFromEnv(): string | null {
 }
 
 /** Mints an HS256 subscription token. Used by the token endpoint and tests. */
-export function signSubscriptionToken(
-  claims: SubscriptionClaims,
-  secret?: string,
-): string {
+export function signSubscriptionToken(claims: SubscriptionClaims, secret?: string): string {
   const key = readSecret(secret);
   if (!key) {
     throw new Error(`${SUBSCRIPTION_TOKEN_ENV} is not configured`);

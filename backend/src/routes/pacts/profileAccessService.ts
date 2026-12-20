@@ -119,11 +119,7 @@ export interface AppDataDeletionResult {
   notice: string;
 }
 
-export type ProfileAccessErrorCode =
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'BAD_REQUEST'
-  | 'CONFLICT';
+export type ProfileAccessErrorCode = 'UNAUTHORIZED' | 'FORBIDDEN' | 'BAD_REQUEST' | 'CONFLICT';
 
 export class ProfileAccessError extends Error {
   readonly code: ProfileAccessErrorCode;
@@ -427,10 +423,7 @@ export class ProfileAccessService {
       );
     }
 
-    const { record, idempotentReplay } = await this.repo.deleteAppHostedDataAtomic(
-      owner,
-      key,
-    );
+    const { record, idempotentReplay } = await this.repo.deleteAppHostedDataAtomic(owner, key);
 
     return {
       address: owner,
@@ -548,8 +541,7 @@ export class PostgresProfileAccessRepository implements ProfileAccessRepository 
       patch.displayName !== undefined ? patch.displayName : current.displayName;
     const nextVisibility = patch.visibility ?? current.visibility;
     const nextAllowPublic = patch.allowPublicProfile ?? current.allowPublicProfile;
-    const nextAllowReputation =
-      patch.allowReputationIndexing ?? current.allowReputationIndexing;
+    const nextAllowReputation = patch.allowReputationIndexing ?? current.allowReputationIndexing;
 
     const updateRes = await this.db.query(
       `UPDATE user_profile_settings
@@ -639,10 +631,7 @@ export class PostgresProfileAccessRepository implements ProfileAccessRepository 
     }));
   }
 
-  async isVerifiedCounterparty(
-    ownerAddress: string,
-    viewerAddress: string,
-  ): Promise<boolean> {
+  async isVerifiedCounterparty(ownerAddress: string, viewerAddress: string): Promise<boolean> {
     const res = await this.db.query(
       `SELECT 1 FROM pact_app_metadata
        WHERE owner_address = $1 AND counterparty_address = $2

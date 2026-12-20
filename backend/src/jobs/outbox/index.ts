@@ -202,7 +202,10 @@ export class TransactionalJobOutbox {
 
       this.jobs.set(job.id, job);
       this.dedupIndex.set(key, job.id);
-      this.recordAudit(job, actor, 'enqueued', { jobType: job.jobType, settlementId: job.settlementId });
+      this.recordAudit(job, actor, 'enqueued', {
+        jobType: job.jobType,
+        settlementId: job.settlementId,
+      });
       enqueued.push({ ...job });
     }
 
@@ -223,9 +226,7 @@ export class TransactionalJobOutbox {
       if (claimed.length >= limit) break;
       const isPendingDue = job.status === 'pending' && job.nextAttemptAtMs <= nowMs;
       const isExpiredLease =
-        job.status === 'leased' &&
-        job.leaseExpiresAtMs !== null &&
-        job.leaseExpiresAtMs <= nowMs;
+        job.status === 'leased' && job.leaseExpiresAtMs !== null && job.leaseExpiresAtMs <= nowMs;
 
       if (!isPendingDue && !isExpiredLease) continue;
 
@@ -237,7 +238,10 @@ export class TransactionalJobOutbox {
       job.attempts += 1;
       job.updatedAtMs = nowMs;
 
-      this.recordAudit(job, workerId, 'leased', { attempt: job.attempts, leaseExpiresAtMs: job.leaseExpiresAtMs });
+      this.recordAudit(job, workerId, 'leased', {
+        attempt: job.attempts,
+        leaseExpiresAtMs: job.leaseExpiresAtMs,
+      });
       claimed.push({ ...job });
     }
 
@@ -294,7 +298,10 @@ export class TransactionalJobOutbox {
 
     if (job.attempts >= job.maxAttempts) {
       job.status = 'dead_letter';
-      this.recordAudit(job, workerId, 'dead_lettered', { attempts: job.attempts, error: safeError });
+      this.recordAudit(job, workerId, 'dead_lettered', {
+        attempts: job.attempts,
+        error: safeError,
+      });
     } else {
       const backoffMs = computeOutboxBackoffMs(job.attempts, baseDelayMs);
       job.status = 'pending';
@@ -312,9 +319,14 @@ export class TransactionalJobOutbox {
   /**
    * Inspects dead-lettered jobs for a tenant (redacting private payload fields).
    */
-  inspectDeadLetter(principal: OutboxPrincipal, tenantId: string): Array<Omit<OutboxJobRecord, 'payload'> & { payloadRedacted: Record<string, unknown> }> {
+  inspectDeadLetter(
+    principal: OutboxPrincipal,
+    tenantId: string,
+  ): Array<Omit<OutboxJobRecord, 'payload'> & { payloadRedacted: Record<string, unknown> }> {
     this.assertAuthorized(principal, tenantId);
-    const items: Array<Omit<OutboxJobRecord, 'payload'> & { payloadRedacted: Record<string, unknown> }> = [];
+    const items: Array<
+      Omit<OutboxJobRecord, 'payload'> & { payloadRedacted: Record<string, unknown> }
+    > = [];
     for (const job of this.jobs.values()) {
       if (job.tenantId === tenantId && job.status === 'dead_letter') {
         const { payload, ...meta } = job;
@@ -337,7 +349,10 @@ export class TransactionalJobOutbox {
     this.assertAuthorized(principal, job.tenantId);
 
     if (job.status !== 'dead_letter') {
-      throw new OutboxStateError('INVALID_STATE', `Job '${jobId}' is in status '${job.status}', not 'dead_letter'.`);
+      throw new OutboxStateError(
+        'INVALID_STATE',
+        `Job '${jobId}' is in status '${job.status}', not 'dead_letter'.`,
+      );
     }
 
     const nowMs = this.now();
@@ -360,4 +375,3 @@ export class TransactionalJobOutbox {
     return this.auditLog.filter((e) => e.tenantId === tenantId);
   }
 }
-

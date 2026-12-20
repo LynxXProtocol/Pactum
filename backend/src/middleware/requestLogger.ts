@@ -33,9 +33,15 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
         logData,
       );
     } else if (statusCode >= 400) {
-      logger.warn(`HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`, logData);
+      logger.warn(
+        `HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`,
+        logData,
+      );
     } else {
-      logger.info(`HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`, logData);
+      logger.info(
+        `HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`,
+        logData,
+      );
     }
   });
 

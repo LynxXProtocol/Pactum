@@ -45,9 +45,7 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
 
   it('should preserve the applied migration filenames and keep the inbox migration separate', () => {
     const migrationsDir = path.join(__dirname, 'migrations');
-    const files = new Set(
-      fs.readdirSync(migrationsDir).filter((f: string) => f.endsWith('.sql')),
-    );
+    const files = new Set(fs.readdirSync(migrationsDir).filter((f: string) => f.endsWith('.sql')));
 
     for (const preservedName of [
       '012_auth_and_pacts.sql',

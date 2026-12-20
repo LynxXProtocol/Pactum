@@ -337,12 +337,24 @@ test('scopes getEvents to the deployed contract when configured', async () => {
 
 test('reads previous hash from a direct XDR ledger header', async () => {
   const source = new SorobanLedgerSource({
-    async getLatestLedger() { return { sequence: 2 }; },
-    async getLedgers() {
-      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
-        headerXdr: { previousLedgerHash: () => Buffer.from('ledger-1') } }] };
+    async getLatestLedger() {
+      return { sequence: 2 };
     },
-    async getEvents() { return { events: [] }; },
+    async getLedgers() {
+      return {
+        ledgers: [
+          {
+            sequence: 2,
+            hash: 'ledger-2',
+            ledgerCloseTime: '1786838402',
+            headerXdr: { previousLedgerHash: () => Buffer.from('ledger-1') },
+          },
+        ],
+      };
+    },
+    async getEvents() {
+      return { events: [] };
+    },
   });
   const ledger = await source.getLedger(2);
   assert.equal(ledger?.previousHash, Buffer.from('ledger-1').toString('hex'));
@@ -351,12 +363,24 @@ test('reads previous hash from a direct XDR ledger header', async () => {
 test('reads the parent hash from SDK 17 ledger header objects', async () => {
   const hash = Buffer.alloc(32, 0x2a);
   const source = new SorobanLedgerSource({
-    async getLatestLedger() { return { sequence: 2 }; },
-    async getLedgers() {
-      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
-        headerXdr: { header: { previousLedgerHash: { toBytes: () => hash } } } }] };
+    async getLatestLedger() {
+      return { sequence: 2 };
     },
-    async getEvents() { return { events: [] }; },
+    async getLedgers() {
+      return {
+        ledgers: [
+          {
+            sequence: 2,
+            hash: 'ledger-2',
+            ledgerCloseTime: '1786838402',
+            headerXdr: { header: { previousLedgerHash: { toBytes: () => hash } } },
+          },
+        ],
+      };
+    },
+    async getEvents() {
+      return { events: [] };
+    },
   });
   assert.equal((await source.getLedger(2))?.previousHash, hash.toString('hex'));
 });

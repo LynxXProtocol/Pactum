@@ -15,12 +15,16 @@ describe('Durable Transactional Job Outbox (#500 / PACT-076)', () => {
     // Partial failure: domain write fails -> zero outbox jobs persisted
     await assert.rejects(
       () =>
-        outbox.commitWithOutbox(
-          async () => {
-            throw new Error('DB constraint failure');
+        outbox.commitWithOutbox(async () => {
+          throw new Error('DB constraint failure');
+        }, [
+          {
+            tenantId: 't1',
+            jobType: 'notify.settled',
+            dedupKey: 'set_1',
+            payload: { pactId: 'p1' },
           },
-          [{ tenantId: 't1', jobType: 'notify.settled', dedupKey: 'set_1', payload: { pactId: 'p1' } }],
-        ),
+        ]),
       /DB constraint failure/,
     );
     assert.equal(outbox.claimDueJobs('w1').length, 0);
@@ -68,7 +72,11 @@ describe('Durable Transactional Job Outbox (#500 / PACT-076)', () => {
           jobType: 'reconcile.notify',
           dedupKey: 'rec_42',
           settlementId: 'set_42',
-          payload: { pactId: 'p42', signingSecret: 'whsec_topsecret123', privateEvidence: 'secret-doc' },
+          payload: {
+            pactId: 'p42',
+            signingSecret: 'whsec_topsecret123',
+            privateEvidence: 'secret-doc',
+          },
           maxAttempts: 2,
         },
       ],
@@ -89,17 +97,30 @@ describe('Durable Transactional Job Outbox (#500 / PACT-076)', () => {
     );
 
     // Worker 2 fails on attempt 2 (maxAttempts=2) -> transitions to dead_letter
-    const dlqJob = outbox.failJob(jobId, lease2.leaseToken!, 'worker_2', 'Timeout with whsec_topsecret123');
+    const dlqJob = outbox.failJob(
+      jobId,
+      lease2.leaseToken!,
+      'worker_2',
+      'Timeout with whsec_topsecret123',
+    );
     assert.equal(dlqJob.status, 'dead_letter');
     assert.equal(computeOutboxBackoffMs(3, 1000, 60000), 4000);
 
     // Cross-tenant inspection & replay denied
     assert.throws(
-      () => outbox.inspectDeadLetter({ actorId: 'u_b', tenantId: 'tenant_b', role: 'tenant_admin' }, 'tenant_a'),
+      () =>
+        outbox.inspectDeadLetter(
+          { actorId: 'u_b', tenantId: 'tenant_b', role: 'tenant_admin' },
+          'tenant_a',
+        ),
       OutboxAuthError,
     );
     assert.throws(
-      () => outbox.replayDeadLetter({ actorId: 'u_b', tenantId: 'tenant_b', role: 'tenant_admin' }, jobId),
+      () =>
+        outbox.replayDeadLetter(
+          { actorId: 'u_b', tenantId: 'tenant_b', role: 'tenant_admin' },
+          jobId,
+        ),
       OutboxAuthError,
     );
 
@@ -126,4 +147,3 @@ describe('Durable Transactional Job Outbox (#500 / PACT-076)', () => {
     assert.equal(completed.status, 'completed');
   });
 });
-

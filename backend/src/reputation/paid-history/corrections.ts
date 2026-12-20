@@ -239,9 +239,7 @@ export class InMemoryPaidHistoryCorrectionStore implements PaidHistoryCorrection
     const norm = normalizeParty(subject);
     const found = this.corrections.find(
       (c) =>
-        c.subject === norm &&
-        c.pactId === pactId.trim() &&
-        c.idempotencyKey === idempotencyKey,
+        c.subject === norm && c.pactId === pactId.trim() && c.idempotencyKey === idempotencyKey,
     );
     return found ? structuredClone(found) : null;
   }
@@ -250,13 +248,7 @@ export class InMemoryPaidHistoryCorrectionStore implements PaidHistoryCorrection
     const norm = normalizeParty(subject);
     return this.corrections
       .filter((c) => c.subject === norm && (pactId === undefined || c.pactId === pactId.trim()))
-      .sort((a, b) =>
-        a.pactId < b.pactId
-          ? -1
-          : a.pactId > b.pactId
-            ? 1
-            : a.version - b.version,
-      )
+      .sort((a, b) => (a.pactId < b.pactId ? -1 : a.pactId > b.pactId ? 1 : a.version - b.version))
       .map((c) => structuredClone(c));
   }
 }
@@ -272,8 +264,7 @@ export class PostgresPaidHistoryCorrectionStore implements PaidHistoryCorrection
       version: Number(row.version),
       action: row.action as CorrectionAction,
       reason: row.reason,
-      provenance:
-        typeof row.provenance === 'string' ? JSON.parse(row.provenance) : row.provenance,
+      provenance: typeof row.provenance === 'string' ? JSON.parse(row.provenance) : row.provenance,
       originalSettlementRef:
         typeof row.original_settlement_ref === 'string'
           ? JSON.parse(row.original_settlement_ref)
@@ -411,7 +402,10 @@ export class PaidHistoryCorrectionService {
     }
 
     if (!Number.isInteger(input.expectedVersion) || input.expectedVersion < 0) {
-      throw new CorrectionValidationError('INVALID_VERSION', 'expectedVersion must be a non-negative integer');
+      throw new CorrectionValidationError(
+        'INVALID_VERSION',
+        'expectedVersion must be a non-negative integer',
+      );
     }
 
     const subject = normalizeParty(input.subject);
@@ -568,7 +562,9 @@ export class PaidHistoryCorrectionService {
  * Redacts private settlement references for non-reviewer audit views while
  * retaining a deterministic hash so provenance remains verifiable.
  */
-export function redactCorrectionForSubject(correction: PaidHistoryCorrection): PaidHistoryCorrection {
+export function redactCorrectionForSubject(
+  correction: PaidHistoryCorrection,
+): PaidHistoryCorrection {
   const { evidenceReference, ...safeRef } = correction.originalSettlementRef;
   return {
     ...correction,

@@ -19,9 +19,6 @@ export {
   type ProjectPaidHistoryOptions,
   type StoredPaidHistoryProjection,
 } from './projection';
-export {
-  InMemoryPaidHistoryProjectionStore,
-  InMemoryPaidPactRecordRepository,
-} from './memory';
+export { InMemoryPaidHistoryProjectionStore, InMemoryPaidPactRecordRepository } from './memory';
 export * from './projector';
 export * from './corrections';
