@@ -71,3 +71,36 @@ export type { HttpSellerProfileTransportOptions, SellerProfileTransport } from '
 export * from './sellerProfileFixtures';
 export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
+
+export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export {
+  DEFAULT_INBOX_PAGE_SIZE,
+  MAX_INBOX_PAGE_SIZE,
+  createDeterministicInboxDataSource,
+  createHttpInboxDataSource,
+  decodeInboxCursor,
+  deriveFreshnessMeta,
+  deriveNextAction,
+  encodeInboxCursor,
+  formatInboxAmount,
+  formatInboxStatusLabel,
+  getRoleEmptyMessage,
+  normalizeInboxPageSize,
+  sanitizeInboxItem,
+  truncateAddress,
+  type FreshnessMeta,
+} from './inboxLogic';
+export {
+  InboxApiError,
+  type InboxActionUrgency,
+  type InboxAgreementItem,
+  type InboxDataSource,
+  type InboxErrorCode,
+  type InboxFreshnessState,
+  type InboxNextAction,
+  type InboxPactStatus,
+  type InboxPageRequest,
+  type InboxPageResponse,
+  type InboxRole,
+  type InboxStatusFilter,
+} from './inboxTypes';

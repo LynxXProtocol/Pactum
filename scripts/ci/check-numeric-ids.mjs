@@ -172,7 +172,8 @@ export function validateContractErrors(contractsDir = path.join(REPO_ROOT, 'cont
 }
 
 /**
- * Validates that database migrations have unique, strictly sequential numeric prefixes.
+ * Validates that database migrations have unique numeric prefixes, allowing
+ * only the exact grandfathered historical filename groups already on main.
  *
  * @param {string} migrationsDir - Directory containing migration .sql files
  * @returns {{ valid: boolean, errors: string[], totalMigrations: number, maxPrefix: number }}
