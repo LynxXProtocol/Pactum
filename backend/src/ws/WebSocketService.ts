@@ -4,16 +4,6 @@ import { randomUUID } from 'node:crypto';
 import { createRedisClientFromEnv } from '../cache/reputationCache';
 import { getCorrelationId } from '../logger/correlation';
 import { logger } from '../logger/logger';
-import {
-  extractTokenFromUrl,
-  getSubscriptionSecretFromEnv,
-  verifySubscriptionToken,
-} from '../payments/subscriptionAuth';
-import {
-  SubscriptionHub,
-  type SubscriberSocket,
-  type SubscriptionHubOptions,
-} from '../payments/subscriptionHub';
 import { SubscriptionHub, type SubscriptionHubOptions, type SubscriberSocket } from '../payments/subscriptionHub';
 import { getSubscriptionSecretFromEnv, extractTokenFromUrl, verifySubscriptionToken } from '../payments/subscriptionAuth';
 
@@ -53,7 +43,7 @@ function safeSend(ws: WebSocket, frame: Record<string, unknown>): void {
 }
 
 /**
- * Authenticated status subscriptions over `GET /ws?token=***`
+ * Authenticated status subscriptions over `GET /ws?token=<jwt>`.
  *
  * Compatibility note (PACT-085): the legacy unauthenticated firehose is
  * intentionally removed. A connection without a valid scoped token receives
@@ -209,12 +199,7 @@ export class WebSocketService {
     if (correlationId) {
       try {
         const parsed = JSON.parse(data);
-        if (
-          parsed &&
-          typeof parsed === 'object' &&
-          !Array.isArray(parsed) &&
-          !parsed.correlationId
-        ) {
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && !parsed.correlationId) {
           outbound = JSON.stringify({ ...parsed, correlationId });
         }
       } catch {
@@ -242,3 +227,4 @@ export class WebSocketService {
     this.wss.close();
   }
 }
+

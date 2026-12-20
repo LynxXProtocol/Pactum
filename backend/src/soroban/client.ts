@@ -95,10 +95,7 @@ const TOKEN_RESTRICTION_PATTERNS: Array<{ code: TokenRestrictionCode; pattern: R
   { code: 'TRUSTLINE_MISSING', pattern: /trustline|trust_line|no trust/i },
   { code: 'UNAUTHORIZED', pattern: /unauthori[sz]ed|not authorized|auth_required|authorization/i },
   { code: 'ISSUER_REJECTED', pattern: /issuer.*(reject|denied|refus)|asset.*not.*issued/i },
-  {
-    code: 'DESTINATION_INVALID',
-    pattern: /destination.*(invalid|missing|not.*exist)|invalid.*destination/i,
-  },
+  { code: 'DESTINATION_INVALID', pattern: /destination.*(invalid|missing|not.*exist)|invalid.*destination/i },
   { code: 'TRANSFER_FAILED', pattern: /transfer.*(fail|error)|insufficient.*balance|underfunded/i },
 ];
 
@@ -635,9 +632,7 @@ export class SorobanClient {
       commitment?.partyB,
     ].filter((v): v is string => typeof v === 'string' && v.length > 0);
     if (!candidates.includes(caller)) {
-      throw new Error(
-        `Caller ${caller} is not authorized to open a dispute on commitment ${commitmentId}.`,
-      );
+      throw new Error(`Caller ${caller} is not authorized to open a dispute on commitment ${commitmentId}.`);
     }
   }
 
