@@ -38,3 +38,12 @@ declare module 'host/queryClient' {
   import type { QueryClient } from '@tanstack/react-query';
   export const queryClient: QueryClient;
 }
+
+// PACT-123 / #455: the host exposes its seller profile presentation module so the
+// dashboard remote reuses the exact same contract parser, privacy guard and UI.
+// Kept narrow to the only prop this remote supplies (`address`).
+declare module 'host/SellerProfilePanel' {
+  export default function SellerProfilePanel(props: {
+    address: string | null;
+  }): import('react').ReactElement;
+}

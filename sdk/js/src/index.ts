@@ -64,3 +64,8 @@ export type {
   VerificationResult,
   BatchVerificationResult,
 } from './verifier/stateProofVerifier.js';
+
+export {
+  PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt,
+  type PaidHistoryProfileV1, type PublicCompletionReceiptV1, type PaidHistoryErrorCode,
+} from './paidHistory.js';

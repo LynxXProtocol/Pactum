@@ -191,6 +191,7 @@ function renderReadmeMarkdown(bundle: GeneratedPaymentExamplesBundle): string {
     '- [`examples.md`](./examples.md) — Human-readable request/response and error examples with `curl` commands.',
     '- [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.',
     '- [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.',
+    '- [`pact-inbox.md`](./pact-inbox.md) — Paginated authenticated pact inbox (`GET /pacts`, `GET /api/pacts`): filters, stable cursor pagination, projection boundary, and as-of freshness metadata (PACT-077).',
     '',
     '## Authentication & Roles',
     '',
