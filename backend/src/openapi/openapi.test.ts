@@ -39,6 +39,21 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/reputation/{address}']);
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
+    assert.ok(spec.paths['/pacts']);
+    assert.ok(spec.paths['/pacts/public-receipts']?.post?.security);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.get?.responses['200']);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.delete?.security);
+    const pactInboxGet = spec.paths['/pacts']?.get;
+    assert.ok(pactInboxGet);
+    assert.deepEqual(
+      pactInboxGet.parameters?.map((p) => p.name),
+      ['role', 'payment_status', 'work_status', 'cursor', 'limit'],
+    );
+    assert.ok(pactInboxGet.responses['200']);
+    assert.ok(pactInboxGet.responses['400']);
+    assert.ok(pactInboxGet.responses['401']);
+    assert.ok(pactInboxGet.responses['500']);
+    assert.ok(pactInboxGet.responses['503']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries/{revision}/approve']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation']);
@@ -46,7 +61,9 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
 
     // Check unified error & security scheme definitions
     assert.ok(spec.components.securitySchemes?.ActorAddress);
+    assert.ok(spec.components.securitySchemes?.BearerAuth);
     assert.ok(spec.components.schemas.ApiError);
+    assert.ok(spec.components.schemas.PactInboxItem);
 
     // Check Zod schema derivation
     assert.ok(spec.components.schemas.Commitment);

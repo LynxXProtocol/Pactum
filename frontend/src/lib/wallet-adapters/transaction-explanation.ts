@@ -230,12 +230,15 @@ const KNOWN_PACT_ACTIONS: Readonly<Record<string, string>> = Object.freeze({
   approve: 'Approve token allowance',
 });
 
-const DEFAULT_ALLOWED_PASSPHRASES: readonly string[] = Object.freeze([
-  PACTUM_NETWORK_PASSPHRASE,
-  Networks.TESTNET,
-  Networks.STANDALONE,
-  'Standalone Network ; February 2017',
-]);
+// Resolve after module initialization because wallet re-exports this module.
+function defaultAllowedPassphrases(): readonly string[] {
+  return Object.freeze([
+    PACTUM_NETWORK_PASSPHRASE,
+    Networks.TESTNET,
+    Networks.STANDALONE,
+    'Standalone Network ; February 2017',
+  ]);
+}
 
 const DEFAULT_KNOWN_ASSETS: Readonly<Record<string, KnownAssetInfo>> = Object.freeze({
   native: Object.freeze({ code: 'XLM', decimals: 7 }),
@@ -503,7 +506,7 @@ export function explainTransactionEnvelope(
 
   const networkPassphrase = options.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE;
   const allowedPassphrases =
-    options.allowedNetworkPassphrases ?? DEFAULT_ALLOWED_PASSPHRASES;
+    options.allowedNetworkPassphrases ?? defaultAllowedPassphrases();
   assertAllowedNetwork(networkPassphrase, allowedPassphrases);
 
   let rawEnvelope: xdr.TransactionEnvelope;
