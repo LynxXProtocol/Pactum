@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useId, useMemo, useState } from 'react';
 import {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -8,10 +8,11 @@ import {
   validateAllocationInput,
 } from './disputeJourney';
 import type {
-  MoneyStatus,
   MutualCancellationState,
   ResolvedAllocationView,
 } from './disputeTypes';
+import type { AccessibleErrorItem } from './agreementAccessibility';
+import { AccessibleErrorSummary, MoneyStateBadge } from './AgreementA11yPrimitives';
 
 export interface DisputeRefundJourneyPanelProps {
   commitmentId?: number;
@@ -30,16 +31,6 @@ export interface DisputeRefundJourneyPanelProps {
     allocation: { sellerAmount: bigint; buyerAmount: bigint; fixedFee: bigint },
   ) => Promise<void>;
 }
-
-const MONEY_STATUS_LABELS: Record<MoneyStatus, { label: string; badgeClass: string }> = {
-  awaiting_funding: { label: 'Awaiting Funding', badgeClass: 'badge pending' },
-  funded_in_escrow: { label: 'Funded in Escrow', badgeClass: 'badge pending' },
-  frozen_in_dispute: { label: 'Frozen in Dispute', badgeClass: 'badge disputed' },
-  released_to_seller: { label: 'Released to Seller', badgeClass: 'badge fulfilled' },
-  refunded_to_buyer: { label: 'Refunded to Buyer', badgeClass: 'badge breached' },
-  split_settled: { label: 'Split Settled', badgeClass: 'badge fulfilled' },
-  cancelled_refunded: { label: 'Cancelled & Refunded', badgeClass: 'badge late' },
-};
 
 export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps> = ({
   commitmentId = 1,
@@ -68,6 +59,12 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
     message: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const reasonId = useId();
+  const reasonErrorId = useId();
+  const sellerAllocId = useId();
+  const buyerAllocId = useId();
+  const allocErrorId = useId();
 
   const moneyStatus = useMemo(
     () =>
@@ -106,7 +103,32 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
     }
   }, [totalAmountStroops, sellerAllocInput, buyerAllocInput, fixedFeeStroops]);
 
-  const statusMeta = MONEY_STATUS_LABELS[moneyStatus];
+  const errorSummaryItems = useMemo<AccessibleErrorItem[]>(() => {
+    const items: AccessibleErrorItem[] = [];
+    if (reasonError) {
+      items.push({
+        id: 'dispute-reason-error',
+        fieldId: reasonId,
+        label: 'Dispute reason',
+        message: reasonError,
+      });
+    }
+    if (!allocationValidation.valid && allocationValidation.error) {
+      items.push({
+        id: 'allocation-error',
+        fieldId: sellerAllocId,
+        label: 'Payout allocation',
+        message: allocationValidation.error,
+      });
+    }
+    if (actionStatus && (actionStatus.type === 'error' || actionStatus.type === 'warning')) {
+      items.push({
+        id: 'action-error',
+        message: actionStatus.message,
+      });
+    }
+    return items;
+  }, [reasonError, reasonId, allocationValidation, sellerAllocId, actionStatus]);
 
   const handleProposeOrConfirmCancel = () => {
     if (role !== 'buyer' && role !== 'seller') {
@@ -143,9 +165,12 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
 
   const handleDisputeSubmit = async () => {
     if (!reason.trim()) {
-      setActionStatus({ type: 'warning', message: 'Provide a dispute reason before submitting.' });
+      const msg = 'Provide a dispute reason before submitting.';
+      setReasonError(msg);
+      setActionStatus({ type: 'warning', message: msg });
       return;
     }
+    setReasonError(null);
     if (!onRaiseDispute) return;
     setBusy(true);
     setActionStatus({ type: 'info', message: 'Submitting dispute transaction...' });
@@ -224,12 +249,16 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
             Pact #{commitmentId} · Role: <strong>{role}</strong>
           </div>
         </div>
-        <span className={statusMeta.badgeClass}>{statusMeta.label}</span>
+        <MoneyStateBadge status={moneyStatus} />
       </div>
 
       <div className="card-body">
+        <AccessibleErrorSummary items={errorSummaryItems} />
+
         {actionStatus && (
           <div
+            role={actionStatus.type === 'error' || actionStatus.type === 'warning' ? 'alert' : 'status'}
+            aria-live={actionStatus.type === 'error' || actionStatus.type === 'warning' ? 'assertive' : 'polite'}
             className={`inline-alert ${
               actionStatus.type === 'error' || actionStatus.type === 'warning' ? 'warning' : 'info'
             }`}
@@ -291,13 +320,27 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--border, rgba(255,255,255,0.12))', marginBottom: '16px' }}>
             <div style={{ fontWeight: 600, marginBottom: '8px' }}>Contest Outcome / Create Dispute</div>
             <div className="form-group">
+              <label htmlFor={reasonId} className="form-label">
+                Dispute reason
+              </label>
               <textarea
+                id={reasonId}
                 className="form-textarea"
                 rows={2}
                 placeholder="Describe the discrepancy and reference evidence digest..."
                 value={reason}
-                onChange={(e) => setReason(e.target.value)}
+                aria-invalid={reasonError ? 'true' : undefined}
+                aria-describedby={reasonError ? reasonErrorId : undefined}
+                onChange={(e) => {
+                  setReason(e.target.value);
+                  if (reasonError) setReasonError(null);
+                }}
               />
+              {reasonError && (
+                <div id={reasonErrorId} role="alert" style={{ color: '#b91c1c', fontSize: '12px', marginTop: '4px' }}>
+                  {reasonError}
+                </div>
+              )}
             </div>
             <button
               type="button"
@@ -325,26 +368,41 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
             <div>
               <div className="two-col" style={{ gap: '10px', marginBottom: '10px' }}>
                 <div className="form-group">
-                  <label className="form-label">Seller Payout (stroops)</label>
+                  <label htmlFor={sellerAllocId} className="form-label">
+                    Seller Payout (stroops)
+                  </label>
                   <input
+                    id={sellerAllocId}
                     type="text"
                     className="form-input"
                     value={sellerAllocInput}
+                    aria-invalid={!allocationValidation.valid ? 'true' : undefined}
+                    aria-describedby={!allocationValidation.valid ? allocErrorId : undefined}
                     onChange={(e) => setSellerAllocInput(e.target.value)}
                   />
                 </div>
                 <div className="form-group">
-                  <label className="form-label">Buyer Refund (stroops)</label>
+                  <label htmlFor={buyerAllocId} className="form-label">
+                    Buyer Refund (stroops)
+                  </label>
                   <input
+                    id={buyerAllocId}
                     type="text"
                     className="form-input"
                     value={buyerAllocInput}
+                    aria-invalid={!allocationValidation.valid ? 'true' : undefined}
+                    aria-describedby={!allocationValidation.valid ? allocErrorId : undefined}
                     onChange={(e) => setBuyerAllocInput(e.target.value)}
                   />
                 </div>
               </div>
               {!allocationValidation.valid && (
-                <div className="inline-alert warning" style={{ marginBottom: '10px' }}>
+                <div
+                  id={allocErrorId}
+                  role="alert"
+                  className="inline-alert warning"
+                  style={{ marginBottom: '10px' }}
+                >
                   {allocationValidation.error}
                 </div>
               )}

@@ -72,6 +72,24 @@ export * from './sellerProfileFixtures';
 export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
 
+export {
+  buildAgreementAnnouncement,
+  buildErrorSummary,
+  describeMoneyState,
+  describeWarningSeverity,
+  type AccessibleErrorItem,
+  type ErrorSummaryModel,
+  type MoneyStatePresentation,
+  type WarningSeverityPresentation,
+} from './agreementAccessibility';
+export {
+  AccessibleErrorSummary,
+  MoneyStateBadge,
+  useDialogFocusManagement,
+  type AccessibleErrorSummaryProps,
+  type MoneyStateBadgeProps,
+  type UseDialogFocusManagementOptions,
+} from './AgreementA11yPrimitives';
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
 export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
 export {
