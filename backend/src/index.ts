@@ -26,6 +26,16 @@ import { AttestorCache } from './attestor/cache';
 import { RelayerService } from './relayer/relayerService';
 import pool from './db/timescale';
 import { PostgresReputationRepository } from './reputation/repository';
+import {
+  CacheInvalidatingPaidHistoryProjectorStore,
+  PaidHistoryCache,
+  PaidHistoryCorrectionService,
+  PaidHistoryFreshnessResolver,
+  PaidHistoryReadModel,
+  PostgresIndexerWatermark,
+  PostgresPaidHistoryCorrectionStore,
+  PostgresPaidHistoryProjectorStore,
+} from './reputation/paid-history';
 import { createRedisClientFromEnv, ReputationCache } from './cache/reputationCache';
 import {
   checkReadiness,
@@ -246,6 +256,27 @@ const reputationCache = new ReputationCache(redis, new PostgresReputationReposit
   ttlSeconds: Number(process.env.REPUTATION_CACHE_TTL_SECONDS ?? 300),
 });
 
+// ── Paid-history read model: versioned cache + freshness (PACT-126 / #458) ──
+// The cache key embeds the policy version, every projected final fact deletes the
+// subject's entry, and reads carry an explicit fresh/stale envelope derived from
+// the deterministic indexer watermark.
+const paidHistoryCache = new PaidHistoryCache(redis, {
+  ttlSeconds: Number(process.env.PAID_HISTORY_CACHE_TTL_SECONDS ?? 60),
+});
+const paidHistoryProjectorStore = new CacheInvalidatingPaidHistoryProjectorStore(
+  new PostgresPaidHistoryProjectorStore(pool),
+  paidHistoryCache,
+);
+const paidHistoryCorrectionService = new PaidHistoryCorrectionService({
+  projectorStore: paidHistoryProjectorStore,
+  correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
+});
+const paidHistoryReadModel = new PaidHistoryReadModel(
+  paidHistoryCache,
+  paidHistoryCorrectionService,
+  new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
+);
+
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the
 // readiness probe Compose gates dependent services on: it fails closed (HTTP
@@ -305,6 +336,9 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
 // the live chain.  The router degrades gracefully when it is undefined.
 const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient, {
   authService: sharedAuthService,
+  projectorStore: paidHistoryProjectorStore,
+  correctionService: paidHistoryCorrectionService,
+  paidHistoryReadModel: paidHistoryReadModel,
 });
 app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.

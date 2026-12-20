@@ -15,12 +15,16 @@ import {
 } from '../auth';
 import {
   CorrectionError,
+  NullPaidHistoryCacheClient,
+  PaidHistoryCache,
   PaidHistoryCorrectionService,
+  PaidHistoryFreshnessResolver,
   PaidHistoryProjectorStore,
+  PaidHistoryReadModel,
+  PostgresIndexerWatermark,
   PostgresPaidHistoryCorrectionStore,
   PostgresPaidHistoryProjectorStore,
   redactCorrectionForSubject,
-  toPublicPaidHistory,
 } from '../reputation/paid-history';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
@@ -97,6 +101,7 @@ export interface ReputationRouterOptions {
   authService?: AuthService;
   projectorStore?: PaidHistoryProjectorStore;
   correctionService?: PaidHistoryCorrectionService;
+  paidHistoryReadModel?: PaidHistoryReadModel;
 }
 
 export function createReputationRouter(
@@ -114,6 +119,16 @@ export function createReputationRouter(
       projectorStore,
       correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
     });
+  // Cache-aside paid-history reads with versioned keys plus a freshness envelope;
+  // without Redis configured this is a rebuild-per-request read model whose only
+  // added behaviour is the explicit stale/fresh status (PACT-126 / #458).
+  const readModel =
+    options.paidHistoryReadModel ??
+    new PaidHistoryReadModel(
+      new PaidHistoryCache(new NullPaidHistoryCacheClient()),
+      correctionService,
+      new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
+    );
   const authenticate = requireAuth(authService);
 
   /**
@@ -278,8 +293,10 @@ export function createReputationRouter(
     }
 
     try {
-      const rebuilt = await correctionService.rebuildForSubject(address);
-      res.status(200).json(toPublicPaidHistory(rebuilt.summary));
+      const read = await readModel.read(address);
+      res.setHeader('X-Paid-History-Cache', read.cacheHit ? 'HIT' : 'MISS');
+      res.setHeader('X-Paid-History-Freshness', read.freshness.status);
+      res.status(200).json({ ...read.summary, freshness: read.freshness });
     } catch (error) {
       console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
       res.status(500).json({ error: 'Failed to evaluate paid history' });
@@ -351,10 +368,14 @@ export function createReputationRouter(
           idempotencyKey: parsed.data.idempotencyKey,
           correctedFields: parsed.data.correctedFields,
         });
-        const rebuilt = await correctionService.rebuildForSubject(address);
+        // Reconcile the cache immediately: the corrected summary replaces any
+        // cached pre-correction entry, and the idempotent replay of this request
+        // cannot republish superseded counts.
+        const read = await readModel.refresh(address);
         res.status(201).json({
           correction,
-          summary: toPublicPaidHistory(rebuilt.summary),
+          summary: read.summary,
+          freshness: read.freshness,
         });
       } catch (error) {
         if (handleAuthError(res, error)) return;

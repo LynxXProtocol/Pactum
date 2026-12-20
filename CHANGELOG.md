@@ -25,6 +25,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   closed rings, duplicate replays, conflicting replays, and self-dealing rings. Adds
   explicit success/`unchanged`/`updated` write outcomes and retryable typed failures
   under `backend/src/reputation/paid-history`; no new HTTP route, table, or migration.
+- PACT-126 reputation freshness and cache reconciliation (#458): paid-history reads
+  gained a Redis cache-aside read model with policy-versioned keys
+  (`paid_history:<policyVersion>:<subject>`) and content-verified entries, cache
+  invalidation after newly projected final settlement facts and in-place reconciliation
+  after appended corrections, and an explicit `freshness` envelope (`fresh`/`stale`
+  plus reason codes and the indexer watermark ledger) attached to paid-history API
+  responses when the indexer cannot establish freshness. The legacy trust-score cache
+  key is versioned (`trust_score:v1:<address>`) the same way. See
+  `docs/paid-history-reputation.md` §7.
 
 - Web3Auth social login for Web2 onboarding (#214): "Login with Google" (and
   other Web3Auth socials) provisions a non-custodial Stellar keypair beside
