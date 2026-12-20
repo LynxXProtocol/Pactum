@@ -38,7 +38,7 @@ reinterpreting old digests. Unknown versions fail closed.
 Rows written before this contract have no `terms_hash_version` column value.
 They are verified with the previous canonical JSON hash only for compatibility;
 all new versions, invitations and acceptances are written as `pact-terms.v1`.
-The additive migration is `backend/src/db/migrations/014_pact_terms_immutability.sql`.
+The additive migration is `backend/src/db/migrations/017_pact_terms_immutability.sql`.
 
 ## Version comparison
 

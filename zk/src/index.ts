@@ -86,3 +86,20 @@ export {
   type VerificationResult,
   type VerifyRequest,
 } from './verify.ts';
+
+export {
+  HOLDER_THRESHOLD_V2,
+  HOLDER_THRESHOLD_DEPTH,
+  HOLDER_THRESHOLD_SIGNALS,
+  deriveHolderContextV2,
+  holderCommitmentV2,
+  holderLeafV2,
+  holderCircuitInputV2,
+  proveHolderThresholdV2,
+  verifyHolderThresholdV2,
+  type HolderContextV2,
+  type HolderLeafV2,
+  type HolderWitnessV2,
+  type HolderVerifierPolicyV2,
+  type HolderVerificationV2,
+} from './holder-threshold-v2.ts';

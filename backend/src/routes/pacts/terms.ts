@@ -42,7 +42,7 @@ export const pactTermsSchema = z
     currency: z.string().min(1).max(16),
     dueAt: z.string().datetime(),
     metadata: z
-      .record(z.union([z.string(), z.number().finite(), z.boolean()]))
+      .record(z.string(), z.union([z.string(), z.number().finite(), z.boolean()]))
       .optional(),
   })
   .strict();

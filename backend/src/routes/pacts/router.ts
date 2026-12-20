@@ -8,18 +8,16 @@ import {
   handleAuthError,
   requireAuth,
 } from '../../auth';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  PactInboxAsOfProvider,
+  PactInboxProjectionProvider,
+  pactInboxQuerySchema,
+  queryPactInbox,
+} from './inbox';
 import { assertRoleChangeAllowed, PactStore } from './store';
 import { pactTermsSchema } from './terms';
-import { PactError, PactTerms } from './types';
-
-const pactTermsSchema = z.object({
-  title: z.string().min(1).max(200),
-  description: z.string().min(1).max(4000),
-  amountMinor: z.number().int().positive(),
-  currency: z.string().min(1).max(16),
-  dueAt: z.string().datetime(),
-  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-});
+import { PactError, PactTerms, PactValidationError } from './types';
 
 const createDraftSchema = z.object({
   terms: pactTermsSchema,
@@ -58,6 +56,9 @@ function handlePactError(res: Response, error: unknown): boolean {
     res.status(error.statusCode).json({
       error: error.code,
       message: error.message,
+      ...(error instanceof PactValidationError && error.details !== undefined
+        ? { details: error.details }
+        : {}),
     });
     return true;
   }
@@ -70,7 +71,18 @@ function parseVersionQuery(value: unknown): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
-export function createPactsRouter(store: PactStore, authService: AuthService): Router {
+export interface PactsRouterOptions {
+  inboxProjectionProvider?: PactInboxProjectionProvider;
+  inboxAsOfProvider?: PactInboxAsOfProvider;
+  now?: () => number;
+  inboxFreshnessMaxAgeSeconds?: number;
+}
+
+export function createPactsRouter(
+  store: PactStore,
+  authService: AuthService,
+  options: PactsRouterOptions = {},
+): Router {
   const router = Router();
   const authenticate = requireAuth(authService);
 
@@ -95,11 +107,33 @@ export function createPactsRouter(store: PactStore, authService: AuthService): R
     }
   });
 
-  // GET /pacts - List pacts where authenticated subject is buyer, seller, or resolver
+  // GET /pacts - Paginated inbox of pacts where authenticated subject is buyer, seller, or resolver
   router.get('/', authenticate, async (req: Request, res: Response): Promise<void> => {
+    const parsed = pactInboxQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'BAD_REQUEST',
+        message: 'Invalid pact inbox query',
+        details: parsed.error.issues,
+      });
+      return;
+    }
+
     try {
-      const items = await store.listPactsForAddresses(getSubjectAddresses(req.auth!));
-      res.status(200).json({ items });
+      const page = await queryPactInbox({
+        store,
+        addresses: getSubjectAddresses(req.auth!),
+        query: parsed.data,
+        projectionProvider: options.inboxProjectionProvider,
+        asOfProvider: options.inboxAsOfProvider,
+        now: options.now,
+        maxFreshnessAgeSeconds:
+          options.inboxFreshnessMaxAgeSeconds ?? PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+        // Pre-PACT-077 clients sent no query parameters and expected every
+        // visible pact. Any explicit query parameter opts into the inbox page.
+        legacyUnpaged: Object.keys(req.query).length === 0,
+      });
+      res.status(200).json(page);
     } catch (error) {
       if (handlePactError(res, error)) return;
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to list pacts' });
