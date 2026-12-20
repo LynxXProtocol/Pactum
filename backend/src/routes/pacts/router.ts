@@ -8,8 +8,16 @@ import {
   handleAuthError,
   requireAuth,
 } from '../../auth';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  PactInboxAsOfProvider,
+  PactInboxProjectionProvider,
+  pactInboxQuerySchema,
+  queryPactInbox,
+} from './inbox';
 import { assertRoleChangeAllowed, PactStore } from './store';
-import { PactError, PactTerms } from './types';
+import { PactDisputeService } from './disputes';
+import { PactError, PactTerms, PactValidationError } from './types';
 
 const pactTermsSchema = z.object({
   title: z.string().min(1).max(200),
@@ -51,21 +59,76 @@ const changeRoleSchema = z.object({
   signature: z.string().min(1).optional(),
 });
 
+const openDisputeSchema = z.object({
+  reason: z.string().min(1).max(2000),
+  feeRecipient: z.string().regex(STELLAR_ADDRESS_REGEX).nullable().optional(),
+  fixedFeeMinor: z.number().int().nonnegative().optional(),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+const submitEvidenceSchema = z.object({
+  contentType: z.enum(['application/pdf', 'image/png', 'image/jpeg', 'text/plain']),
+  contentBase64: z.string().min(1),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+const appendRationaleSchema = z.object({
+  rationaleSummary: z.string().min(1).max(4000),
+  outcomeKind: z.enum(['note', 'paid', 'refunded', 'split_resolved', 'cancelled']).optional(),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+const resolverAllocationSchema = z.object({
+  sellerRecipient: z.string().regex(STELLAR_ADDRESS_REGEX),
+  buyerRecipient: z.string().regex(STELLAR_ADDRESS_REGEX),
+  sellerAmountMinor: z.number().int().nonnegative(),
+  buyerAmountMinor: z.number().int().nonnegative(),
+  fixedFeeMinor: z.number().int().nonnegative().optional(),
+  feeRecipient: z.string().regex(STELLAR_ADDRESS_REGEX).nullable().optional(),
+  rationaleSummary: z.string().min(1).max(4000),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+function readIdempotencyKey(req: Request, bodyKey?: string): string | undefined {
+  const headerVal = req.headers['idempotency-key'];
+  const headerStr = Array.isArray(headerVal) ? headerVal[0] : headerVal;
+  return (typeof headerStr === 'string' && headerStr.trim()) || bodyKey;
+}
+
 function handlePactError(res: Response, error: unknown): boolean {
   if (handleAuthError(res, error)) return true;
   if (error instanceof PactError) {
     res.status(error.statusCode).json({
       error: error.code,
       message: error.message,
+      ...(error instanceof PactValidationError && error.details !== undefined
+        ? { details: error.details }
+        : {}),
     });
     return true;
   }
   return false;
 }
 
-export function createPactsRouter(store: PactStore, authService: AuthService): Router {
+export interface PactsRouterOptions {
+  inboxProjectionProvider?: PactInboxProjectionProvider;
+  inboxAsOfProvider?: PactInboxAsOfProvider;
+  now?: () => number;
+  inboxFreshnessMaxAgeSeconds?: number;
+  disputeService?: PactDisputeService;
+}
+
+export function createPactsRouter(
+  store: PactStore,
+  authService: AuthService,
+  configuration: PactsRouterOptions | PactDisputeService = {},
+
+): Router {
   const router = Router();
   const authenticate = requireAuth(authService);
+  const options = configuration instanceof PactDisputeService ? {} : configuration;
+  const disputes = (configuration instanceof PactDisputeService
+    ? configuration : options.disputeService) ?? new PactDisputeService({ pactStore: store });
 
   // POST /pacts - Create a new draft pact as seller
   router.post('/', authenticate, async (req: Request, res: Response): Promise<void> => {
@@ -88,11 +151,33 @@ export function createPactsRouter(store: PactStore, authService: AuthService): R
     }
   });
 
-  // GET /pacts - List pacts where authenticated subject is buyer, seller, or resolver
+  // GET /pacts - Paginated inbox of pacts where authenticated subject is buyer, seller, or resolver
   router.get('/', authenticate, async (req: Request, res: Response): Promise<void> => {
+    const parsed = pactInboxQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'BAD_REQUEST',
+        message: 'Invalid pact inbox query',
+        details: parsed.error.issues,
+      });
+      return;
+    }
+
     try {
-      const items = await store.listPactsForAddresses(getSubjectAddresses(req.auth!));
-      res.status(200).json({ items });
+      const page = await queryPactInbox({
+        store,
+        addresses: getSubjectAddresses(req.auth!),
+        query: parsed.data,
+        projectionProvider: options.inboxProjectionProvider,
+        asOfProvider: options.inboxAsOfProvider,
+        now: options.now,
+        maxFreshnessAgeSeconds:
+          options.inboxFreshnessMaxAgeSeconds ?? PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+        // Pre-PACT-077 clients sent no query parameters and expected every
+        // visible pact. Any explicit query parameter opts into the inbox page.
+        legacyUnpaged: Object.keys(req.query).length === 0,
+      });
+      res.status(200).json(page);
     } catch (error) {
       if (handlePactError(res, error)) return;
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to list pacts' });
@@ -317,6 +402,219 @@ export function createPactsRouter(store: PactStore, authService: AuthService): R
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to update pact role' });
     }
   });
+
+  // ── Dispute Evidence & Resolver Command APIs (PACT-081 / #432) ─────────────
+
+  // POST /pacts/:id/disputes/open - Open a dispute on an accepted pact (buyer or seller)
+  router.post(
+    '/:id/disputes/open',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = openDisputeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const result = await disputes.openDispute({
+          pactId: String(req.params.id ?? ''),
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          reason: parsed.data.reason,
+          feeRecipient: parsed.data.feeRecipient ?? null,
+          fixedFeeMinor: parsed.data.fixedFeeMinor,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json({
+          dispute: result.data,
+          duplicate: result.duplicate,
+        });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to open dispute' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/disputes/evidence - Participant evidence submission (buyer or seller only)
+  router.post(
+    '/:id/disputes/evidence',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = submitEvidenceSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const result = await disputes.submitEvidence({
+          pactId: String(req.params.id ?? ''),
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          contentType: parsed.data.contentType,
+          contentBase64: parsed.data.contentBase64,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json({
+          evidence: result.data,
+          duplicate: result.duplicate,
+        });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to submit evidence' });
+      }
+    },
+  );
+
+  // GET /pacts/:id/disputes/evidence - List restricted evidence metadata
+  router.get(
+    '/:id/disputes/evidence',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        const items = await disputes.listEvidence({
+          pactId: String(req.params.id ?? ''),
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        res.status(200).json({ pactId: String(req.params.id ?? ''), items });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to list evidence' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/disputes/evidence/:evidenceId/read-token - Short-lived read token
+  router.post(
+    '/:id/disputes/evidence/:evidenceId/read-token',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        const token = await disputes.issueEvidenceReadToken({
+          pactId: String(req.params.id ?? ''),
+          evidenceId: String(req.params.evidenceId ?? ''),
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        res.status(201).json(token);
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to issue read token' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/disputes/rationales - Append immutable decision rationale (resolver only)
+  router.post(
+    '/:id/disputes/rationales',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = appendRationaleSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const result = await disputes.appendRationale({
+          pactId: String(req.params.id ?? ''),
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          rationaleSummary: parsed.data.rationaleSummary,
+          outcomeKind: parsed.data.outcomeKind,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json({
+          rationale: result.data,
+          duplicate: result.duplicate,
+        });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to record rationale' });
+      }
+    },
+  );
+
+  // GET /pacts/:id/disputes/rationales - Read append-only decision rationale chain
+  router.get(
+    '/:id/disputes/rationales',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        const items = await disputes.listRationales({
+          pactId: String(req.params.id ?? ''),
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        res.status(200).json({ pactId: String(req.params.id ?? ''), items });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to list rationales' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/disputes/allocations - Execute resolver payout/refund allocation (resolver only)
+  router.post(
+    '/:id/disputes/allocations',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = resolverAllocationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+
+      try {
+        const result = await disputes.executeResolverAllocation({
+          pactId: String(req.params.id ?? ''),
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          sellerRecipient: parsed.data.sellerRecipient,
+          buyerRecipient: parsed.data.buyerRecipient,
+          sellerAmountMinor: parsed.data.sellerAmountMinor,
+          buyerAmountMinor: parsed.data.buyerAmountMinor,
+          fixedFeeMinor: parsed.data.fixedFeeMinor,
+          feeRecipient: parsed.data.feeRecipient ?? null,
+          rationaleSummary: parsed.data.rationaleSummary,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json({
+          allocation: result.data,
+          duplicate: result.duplicate,
+        });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res
+          .status(500)
+          .json({ error: 'INTERNAL_ERROR', message: 'Failed to execute resolver allocation' });
+      }
+    },
+  );
+
+  // GET /pacts/:id/disputes/allocations - Read finalized resolver allocation
+  router.get(
+    '/:id/disputes/allocations',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        const allocation = await disputes.getAllocation({
+          pactId: String(req.params.id ?? ''),
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        if (!allocation) {
+          res
+            .status(404)
+            .json({ error: 'ALLOCATION_NOT_FOUND', message: 'No allocation recorded' });
+          return;
+        }
+        res.status(200).json({ allocation });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to fetch allocation' });
+      }
+    },
+  );
 
   return router;
 }

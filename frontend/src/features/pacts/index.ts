@@ -32,7 +32,10 @@ export type {
   DemoWalkthroughLinks,
 } from './demoEngine';
 export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
-export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  DisputeRefundJourneyPanel,
+  type DisputeRefundJourneyPanelProps,
+} from './DisputeRefundJourneyPanel';
 export {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -97,3 +100,53 @@ export {
   type SessionRecoveryPanelProps,
   type SessionRecoveryViewProps,
 } from './SessionRecoveryPanel';
+
+// Seller profile and sample-size presentation (PACT-123 / #455).
+export { default as SellerProfilePanel, SellerProfileView } from './SellerProfilePanel';
+export type { SellerProfilePanelProps, SellerProfileViewProps } from './SellerProfilePanel';
+export * from './sellerProfileTypes';
+export {
+  createHttpSellerProfileTransport,
+  deriveSellerProfileUncertainty,
+  isValidSellerAddress,
+  normalizeSellerAddress,
+  parseLegacyCountersResponse,
+  parseSellerProfileResponse,
+} from './sellerProfileApi';
+export type { HttpSellerProfileTransportOptions, SellerProfileTransport } from './sellerProfileApi';
+export * from './sellerProfileFixtures';
+export * from './sellerProfilePresentation';
+export * from './sellerProfileWorkflow';
+
+export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export {
+  DEFAULT_INBOX_PAGE_SIZE,
+  MAX_INBOX_PAGE_SIZE,
+  createDeterministicInboxDataSource,
+  createHttpInboxDataSource,
+  decodeInboxCursor,
+  deriveFreshnessMeta,
+  deriveNextAction,
+  encodeInboxCursor,
+  formatInboxAmount,
+  formatInboxStatusLabel,
+  getRoleEmptyMessage,
+  normalizeInboxPageSize,
+  sanitizeInboxItem,
+  truncateAddress,
+  type FreshnessMeta,
+} from './inboxLogic';
+export {
+  InboxApiError,
+  type InboxActionUrgency,
+  type InboxAgreementItem,
+  type InboxDataSource,
+  type InboxErrorCode,
+  type InboxFreshnessState,
+  type InboxNextAction,
+  type InboxPactStatus,
+  type InboxPageRequest,
+  type InboxPageResponse,
+  type InboxRole,
+  type InboxStatusFilter,
+} from './inboxTypes';

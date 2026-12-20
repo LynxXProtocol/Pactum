@@ -11,7 +11,8 @@
     "publish:snapshot": "node scripts/publish-snapshot.mjs",
     "verify:proof": "node scripts/verify-proof.mjs",
     "test": "node --test test/*.test.ts",
-    "test:circuit": "node --test test/circuit.test.ts"
+    "test:circuit": "node --test test/circuit.test.ts",
+    "test:holder-threshold-v2": "node scripts/test-holder-threshold-v2.mjs"
   },
   "keywords": [
     "pactum",

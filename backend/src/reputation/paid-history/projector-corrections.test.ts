@@ -12,14 +12,15 @@ import {
 const DUE = '2026-01-10T00:00:00.000Z';
 const ON_TIME = '2026-01-09T00:00:00.000Z';
 const LATE = '2026-01-11T00:00:00.000Z';
+const makeAddress = (name: string) => `G${name.toUpperCase().padEnd(56, 'A')}`;
 
 describe('Paid-history settlement projection (#506) and auditable corrections (#510)', () => {
   test('projects categories separately, applies each final outcome once, and excludes nonqualifying records', async () => {
     const { Keypair } = await import('@stellar/stellar-sdk');
     const store = new InMemoryPaidHistoryProjectorStore();
-    const subject = Keypair.random().publicKey();
-    const cp1 = Keypair.random().publicKey();
-    const cp2 = Keypair.random().publicKey();
+    const subject = makeAddress('subject');
+    const cp1 = makeAddress('cp1');
+    const cp2 = makeAddress('cp2');
 
     // Paid on time
     const r1 = await store.ingestOutcome({
@@ -147,11 +148,11 @@ describe('Paid-history settlement projection (#506) and auditable corrections (#
     const { Keypair } = await import('@stellar/stellar-sdk');
     const projectorStore = new InMemoryPaidHistoryProjectorStore();
     const correctionStore = new InMemoryPaidHistoryCorrectionStore();
-    const reviewer = Keypair.random().publicKey();
-    const nonReviewer = Keypair.random().publicKey();
-    const subject = Keypair.random().publicKey();
-    const cp1 = Keypair.random().publicKey();
-    const cp2 = Keypair.random().publicKey();
+    const reviewer = makeAddress('reviewer');
+    const nonReviewer = makeAddress('non-reviewer');
+    const subject = makeAddress('subject');
+    const cp1 = makeAddress('cp1');
+    const cp2 = makeAddress('cp2');
 
     const service = new PaidHistoryCorrectionService({
       projectorStore,

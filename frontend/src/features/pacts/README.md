@@ -131,3 +131,56 @@ for tests and local walkthroughs.
   change).
 - Responsive walkthrough screenshots: `docs/design/screenshots/session-recovery-desktop.png`
   and `docs/design/screenshots/session-recovery-mobile.png`.
+# Seller profile and sample-size presentation (PACT-123 / #455)
+
+Primary module: `frontend/src/features/pacts/` (`SellerProfilePanel.tsx`,
+`sellerProfileApi.ts`, `sellerProfilePresentation.ts`, `sellerProfileWorkflow.ts`,
+`sellerProfileFixtures.ts`, `sellerProfileTypes.ts`).
+
+## User workflow
+
+1. Open **Lookup & Profile -> Seller Profile** (`#nav-seller-profile`,
+   `#page-seller-profile`) or deep-link to `/seller/:address`. Enter a public seller
+   address and submit, or use the connected-wallet fallback when no explicit lookup
+   is set.
+2. Explicit **wallet-disconnected**, **loading**, **empty**, **error** (retryable when
+   temporary), **stale** and **refresh-failure** states are rendered. A failed refresh
+   keeps the last loaded profile visible with Retry refresh / Dismiss actions.
+3. Verified paid-history counts come only from the allowlisted PACT-005 summary
+   (`GET /reputation/:address/paid-history`). The panel shows sample-size eligibility,
+   threshold progress, repeated-client cap exclusions, uncounted categories
+   (refunded / disputed / cancelled), uncertainty, limitations, aggregate diagnostics
+   and freshness.
+4. Additive PACT-119 projection fields (`projectionVersion: 'pact-119.v1'`,
+   `uncertainty`, `projectedAt`, `digest`, `stale`) are accepted when present. When a
+   bare PACT-005 summary is returned the documented PACT-119 uncertainty envelope is
+   derived client-side and labelled as derived. Incomplete or inconsistent projections
+   are rejected with `VALIDATION`.
+5. Legacy counters from `GET /reputation/:address` load separately and render in an
+   amber dashed **Legacy / self-attested reputation** section labelled "Not verified
+   payment history". They are never added to verified counts, and a legacy endpoint
+   failure never blocks the verified profile.
+
+The dashboard remote renders the same host-exposed module via
+`host/SellerProfilePanel` so both surfaces share one parser, privacy guard and
+workflow. Full contract, state, privacy, responsive and screenshot details live in
+[`docs/design/seller-profile-presentation.md`](../../../../docs/design/seller-profile-presentation.md).
+
+## Tests
+
+- `sellerProfileApi.test.ts` — response parsing, PACT-119 derivation/projection
+  validation, privacy-field rejection, legacy dual-shape parsing, HTTP error mapping.
+- `sellerProfileWorkflow.test.ts` — reducer phases, refresh failure retention, fixture
+  transport scenarios (including stale projections and address matching).
+- `SellerProfilePanel.test.tsx` — deterministic SSR markup for every state plus the
+  threshold/cap/freshness/limitations view-model derivation, legacy separation,
+  accessibility labels and privacy notes.
+- `SellerProfilePanel.interaction.test.tsx` — jsdom interaction tests: wallet
+  disconnect/connect, loading, retry, refresh failure, stale, empty, legacy failure,
+  and no fetch before an address exists.
+
+## Buyer acceptance and funding (PACT-093 / #501)
+
+See [`buyerFunding/README.md`](./buyerFunding/README.md) for the buyer share-link
+journey: terms review, canonical-intent consent, funding states, invariants and
+rollback.
