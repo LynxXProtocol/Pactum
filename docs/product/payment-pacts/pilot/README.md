@@ -37,3 +37,10 @@ The fixture is synthetic and does not constitute pilot evidence. Report counts
 and denominators for each role, note unassessed items and dropouts, and include
 prioritized findings. Review the report with the study owner before closing the
 issue. No real participant observations have been collected in this repository.
+
+The report includes dropout reasons by role and groups findings by severity,
+task and code, ordered by severity and number of affected sessions. A session
+marked completed means the session ended, and individual task results describe
+whether tasks succeeded. A report remains `insufficient_evidence` until each
+role has at least one observation for every task and concept. This coverage
+check does not establish sample adequacy or validate that observations are real.

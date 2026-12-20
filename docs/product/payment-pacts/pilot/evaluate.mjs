@@ -13,11 +13,11 @@ export function evaluate(input) {
   const result = Object.fromEntries(roles.map(role => [role, {
     sessions: 0, completed: 0, tasks: Object.fromEntries(tasks.map(t => [t, { attempted: 0, completed: 0 }])),
     comprehension: Object.fromEntries(concepts.map(c => [c, { assessed: 0, correct: 0 }])),
-    dropouts: 0,
+    dropouts: 0, dropoutReasons: { confusion: 0, technical: 0, time: 0, other: 0 },
   }]));
   const findings = [];
   for (const s of input.sessions) {
-    if (!s || !/^P[0-9]{2,4}$/.test(s.id) || seen.has(s.id) || !roles.includes(s.role) ||
+    if (!s || typeof s.id !== 'string' || !/^P[0-9]{2,4}$/.test(s.id) || seen.has(s.id) || !roles.includes(s.role) ||
         !['completed', 'dropped'].includes(s.status) || !s.tasks || !s.comprehension ||
         !Array.isArray(s.findings)) throw new Error('Invalid or duplicate session');
     seen.add(s.id);
@@ -28,6 +28,7 @@ export function evaluate(input) {
       if (!['confusion', 'technical', 'time', 'other'].includes(s.dropoutReason))
         throw new Error('Dropout reason required');
       r.dropouts++;
+      r.dropoutReasons[s.dropoutReason]++;
     }
     for (const task of tasks) {
       const value = s.tasks[task];
@@ -50,9 +51,27 @@ export function evaluate(input) {
   }
   findings.sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity) ||
     a.code.localeCompare(b.code) || a.session.localeCompare(b.session));
+  // Coverage is descriptive. Missing task or concept observations in either role
+  // cannot be presented as a complete pilot.
+  const coverage = roles.every(role =>
+    tasks.every(task => result[role].tasks[task].attempted > 0) &&
+    concepts.every(concept => result[role].comprehension[concept].assessed > 0));
+  const grouped = new Map();
+  for (const finding of findings) {
+    const key = [finding.severity, finding.task, finding.code].join('|');
+    if (!grouped.has(key)) grouped.set(key, {
+      severity: finding.severity, task: finding.task, code: finding.code, sessions: new Set(),
+    });
+    grouped.get(key).sessions.add(finding.session);
+  }
+  const prioritizedFindings = [...grouped.values()].map(({ sessions, ...finding }) => ({
+    ...finding, affectedSessions: sessions.size,
+  })).sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity) ||
+    b.affectedSessions - a.affectedSessions || a.code.localeCompare(b.code) || a.task.localeCompare(b.task));
   return { source: input.source, status: input.source === 'synthetic' ? 'fixture_only' :
-    roles.every(role => result[role].sessions > 0) ? 'observations_recorded' : 'insufficient_evidence',
-    roles: result, findings, disclaimer: 'Descriptive pilot results only; no market-fit or population claims.' };
+    coverage ? 'observations_recorded' : 'insufficient_evidence',
+    roles: result, findings, prioritizedFindings,
+    disclaimer: 'Descriptive pilot results only; no market-fit or population claims.' };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
