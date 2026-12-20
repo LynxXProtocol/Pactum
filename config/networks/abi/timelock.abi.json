@@ -1,0 +1,224 @@
+{
+  "schemaVersion": 1,
+  "contract": "timelock",
+  "crate": "timelock",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/timelock/src/lib.rs",
+  "abiHash": "sha256:2f9ebb5ed4b23c671e1ae7b63b2923da39d898f6b04c36fedd21ff2bfda36e6e",
+  "methodCount": 14,
+  "errorCount": 13,
+  "methods": [
+    {
+      "name": "cancel",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "execute",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "get_admin",
+      "params": [],
+      "returns": "Address"
+    },
+    {
+      "name": "get_admin_epoch",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "get_delay",
+      "params": [],
+      "returns": "u64"
+    },
+    {
+      "name": "get_guardian",
+      "params": [],
+      "returns": "Address"
+    },
+    {
+      "name": "get_proposal",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Proposal"
+    },
+    {
+      "name": "initialize",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "guardian",
+          "type": "Address"
+        },
+        {
+          "name": "delay_seconds",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "is_executable",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "min_delay",
+      "params": [],
+      "returns": "u64"
+    },
+    {
+      "name": "queue",
+      "params": [
+        {
+          "name": "proposer",
+          "type": "Address"
+        },
+        {
+          "name": "target",
+          "type": "Address"
+        },
+        {
+          "name": "action",
+          "type": "ProposalAction"
+        },
+        {
+          "name": "description_hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "set_delay",
+      "params": [
+        {
+          "name": "new_delay_seconds",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "transfer_admin",
+      "params": [
+        {
+          "name": "new_admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "transfer_guardian",
+      "params": [
+        {
+          "name": "new_guardian",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    }
+  ],
+  "errors": [
+    {
+      "enum": "Error",
+      "name": "AlreadyInitialized",
+      "code": 1
+    },
+    {
+      "enum": "Error",
+      "name": "NotInitialized",
+      "code": 2
+    },
+    {
+      "enum": "Error",
+      "name": "NotAdmin",
+      "code": 3
+    },
+    {
+      "enum": "Error",
+      "name": "NotAdminOrGuardian",
+      "code": 4
+    },
+    {
+      "enum": "Error",
+      "name": "DelayTooShort",
+      "code": 5
+    },
+    {
+      "enum": "Error",
+      "name": "DelayTooLong",
+      "code": 6
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalNotFound",
+      "code": 7
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalNotQueued",
+      "code": 8
+    },
+    {
+      "enum": "Error",
+      "name": "TimelockNotElapsed",
+      "code": 9
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalExpired",
+      "code": 10
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalStale",
+      "code": 11
+    },
+    {
+      "enum": "Error",
+      "name": "Overflow",
+      "code": 12
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidSchemaVersion",
+      "code": 13
+    }
+  ]
+}

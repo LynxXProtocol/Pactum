@@ -9,7 +9,7 @@
  * CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E
  */
 import { Contract, Keypair, rpc, scValToNative } from '@stellar/stellar-sdk';
-import { DEFAULT_CONTRACT_ID, resolveNetwork } from './networks';
+import { DEFAULT_CONTRACT_ID, resolveDeployment, resolveNetwork } from './networks';
 import { invokeContract, queryContract, type TxOptions } from './transaction';
 import { decodeCommitment, decodeReputation } from './xdr';
 import { RegistryBindings } from './payments/generated/registry.js';
@@ -85,7 +85,11 @@ export class PactumClient {
       config?.networkPassphrase,
     );
 
-    const contractId = config?.contractId ?? DEFAULT_CONTRACT_ID;
+    const contractId =
+      config?.contractId ??
+      (targetNetwork === 'custom'
+        ? DEFAULT_CONTRACT_ID
+        : resolveDeployment(targetNetwork, 'registry').contractId);
 
     this.opts = {
       rpcServer: new rpc.Server(rpcUrl, { allowHttp: false }),
