@@ -232,6 +232,43 @@ export default function CreateCommitmentWizard({
     }
   }, [contextModuleId]);
 
+  // PACT-064: synchronize wizard state with host-owned session transitions.
+  // Any account/network/provider change rejects pending confirmations and clears
+  // stale simulation/encryption state so one account cannot sign or submit
+  // another account's prepared intent.
+  const lastSessionEpochRef = useRef<number | undefined>(wallet.sessionEpoch);
+  useEffect(() => {
+    if (wallet.sessionEpoch === undefined) return;
+    if (lastSessionEpochRef.current === undefined) {
+      lastSessionEpochRef.current = wallet.sessionEpoch;
+      return;
+    }
+    if (lastSessionEpochRef.current === wallet.sessionEpoch) return;
+    lastSessionEpochRef.current = wallet.sessionEpoch;
+
+    if (modalResolverRef.current) {
+      modalResolverRef.current.reject(
+        new Error('Wallet session changed. Please review and confirm again.'),
+      );
+      modalResolverRef.current = null;
+    }
+    if (encryptReject) {
+      encryptReject(new Error('Wallet session changed while encrypting terms.'));
+      setEncryptResolve(null);
+      setEncryptReject(null);
+    }
+    setShowSimModal(false);
+    setSimulationPreview(null);
+    setShowEncryptModal(false);
+    setEncryptEnabled(false);
+    setPreviewHash(null);
+    setTxResult(null);
+    setStatusMessage(null);
+    setFundMessage(null);
+    setSubmitting(false);
+    setFunding(false);
+  }, [wallet.sessionEpoch, encryptReject]);
+
   const {
     register,
     handleSubmit,
