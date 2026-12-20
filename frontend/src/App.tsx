@@ -32,6 +32,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
@@ -635,6 +636,31 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'funding' ? 'active' : ''}`}
+              id="nav-funding"
+              aria-label="Funding Prerequisites navigation"
+              onClick={() => {
+                setActivePage('funding');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 5v6M5 8h6" />
+                </svg>
+              </span>
+              Funding Prerequisites
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
               id="nav-delivery"
               aria-label="Proof of Delivery navigation"
@@ -1003,7 +1029,9 @@ export default function App() {
                       ? 'Commitments'
                       : activePage === 'create'
                         ? 'Create Commitment'
-                        : activePage === 'delivery'
+                        : activePage === 'funding'
+                          ? 'Funding Prerequisites'
+                          : activePage === 'delivery'
                           ? 'Proof of Delivery'
                           : activePage === 'attest'
                             ? 'Attest'
@@ -1449,6 +1477,28 @@ export default function App() {
               </div>
             </div>
 
+            <div className="inline-alert info">
+              <span>
+                Preparing a funded Payment Pact? Review the{' '}
+                <button
+                  type="button"
+                  className="funding-link"
+                  onClick={() => setActivePage('funding')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  funding prerequisites
+                </button>{' '}
+                first. You only need a public Stellar address, a connected wallet, and Testnet XLM
+                from Friendbot. No secret key is needed.
+              </span>
+            </div>
+
             <RemoteErrorBoundary remoteName="wizard">
               <Suspense fallback={<RemoteFallback label="Create Commitment wizard" />}>
                 <CreateCommitmentWizard
@@ -1464,6 +1514,13 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Funding Prerequisites
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'funding' ? 'active' : ''}`} id="page-funding">
+            <FundingPrerequisitesPage onContinueToCreate={() => setActivePage('create')} />
           </section>
 
           {/* ──────────────────────────────────────────────
