@@ -8,7 +8,7 @@
  * 4. Forged score requests cannot obtain a trusted certificate
  */
 
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import express, { Application } from 'express';
@@ -20,9 +20,43 @@ import {
   InMemoryPaidHistoryProjectionStore,
   InMemoryPaidPactRecordRepository,
 } from '../reputation/paid-history';
+import { CertificateService } from '../services/CertificateService';
 
 const TEST_ADDRESS = 'GABC1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890ABC';
 const OTHER_ADDRESS = 'GDEF1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890DEF';
+
+// Mock the CertificateService to avoid KMS initialization in tests
+const mockGenerateReputationCertificate = mock.fn(async (did, trustScore, paidHistory) => {
+  // Return a mock JWT token
+  const header = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'JWT' })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({
+      iss: 'did:pactum:issuer',
+      sub: did,
+      vc: {
+        '@context': ['https://www.w3.org/2018/credentials/v1'],
+        type: ['VerifiableCredential', 'ReputationCredential'],
+        credentialSubject: {
+          id: did,
+          trustScore: trustScore,
+          paidHistory: {
+            policyVersion: paidHistory.policyVersion,
+            eligible: paidHistory.eligible,
+            reasonCodes: paidHistory.reasonCodes,
+            categories: paidHistory.categories,
+            qualifying: paidHistory.qualifying,
+          },
+        },
+      },
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    }),
+  ).toString('base64url');
+  const signature = 'mock-signature';
+  return `${header}.${payload}.${signature}`;
+});
+
+(CertificateService as any).generateReputationCertificate = mockGenerateReputationCertificate;
 
 describe('POST /reputation/export/certificate (PACT-088)', () => {
   let app: Application;
@@ -33,6 +67,9 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   let correctionService: PaidHistoryCorrectionService;
 
   beforeEach(() => {
+    // Reset mock call count
+    mockGenerateReputationCertificate.mock.resetCalls();
+
     // Setup in-memory stores
     projectorStore = new InMemoryPaidHistoryProjectionStore();
     recordRepo = new InMemoryPaidPactRecordRepository();
