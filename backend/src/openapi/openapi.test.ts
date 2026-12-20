@@ -40,6 +40,9 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
     assert.ok(spec.paths['/pacts']);
+    assert.ok(spec.paths['/pacts/public-receipts']?.post?.security);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.get?.responses['200']);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.delete?.security);
     const pactInboxGet = spec.paths['/pacts']?.get;
     assert.ok(pactInboxGet);
     assert.deepEqual(

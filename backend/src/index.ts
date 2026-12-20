@@ -34,6 +34,7 @@ import {
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { errorHandler } from './middleware/errorHandler';
+import { redactReceiptPath } from './middleware/receiptPath';
 import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
@@ -193,7 +194,7 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, req.path, res.statusCode.toString()).observe(duration);
+    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
   });
   next();
 });

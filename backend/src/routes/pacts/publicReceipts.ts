@@ -68,6 +68,7 @@ export function publicReceiptEvidence(fact: Awaited<ReturnType<PaidHistoryCorrec
   if (!fact || fact.excluded || fact.appliedCorrections.length ||
       !['paid', 'late'].includes(fact.effectiveRecord.category) ||
       fact.effectiveRecord.evidence.verified !== true ||
+      fact.effectiveRecord.evidence.kind !== 'settlement_receipt' ||
       fact.originalSettlementRef.evidenceKind !== 'settlement_receipt') return null;
   const ref = fact.originalSettlementRef as typeof fact.originalSettlementRef & {
     network?: PublicReceiptEvidence['network']; contractId?: string;
