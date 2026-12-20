@@ -10,8 +10,8 @@ export interface MigrationValidationResult {
 }
 
 /**
- * Validates a list of migration filenames, ensuring all .sql files start with a
- * three-digit zero-padded numeric prefix and that no two files share the same prefix.
+ * Validates database migrations for unique numeric prefixes, allowing only the
+ * exact grandfathered historical filename groups already present on main.
  */
 export function validateMigrationPrefixList(files: string[]): MigrationValidationResult {
   const errors: string[] = [];

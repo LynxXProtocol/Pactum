@@ -22,7 +22,7 @@ describe('Numeric ID Collision Guard Tooling (Pactum #232)', () => {
     assert.ok(result.totalVariants >= 70, `Expected >=70 variants, found ${result.totalVariants}`);
   });
 
-  it('should verify all real repository migrations have unique prefixes', () => {
+  it('should verify all real repository migrations have no unapproved prefix collisions', () => {
     const result = validateMigrationPrefixes();
     assert.equal(result.valid, true, `Migration collisions detected: ${result.errors.join('; ')}`);
     assert.equal(result.errors.length, 0);
