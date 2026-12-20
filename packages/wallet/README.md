@@ -74,6 +74,21 @@ Dependency boundaries not duplicated here:
   package keeps an in-memory signing guard per page session and does not
   persist signed envelopes or replace PACT-060 recovery.
 
+## PACT-063 sequence-aware submission coordination
+
+`submitWithSequenceReconciliation` serializes submissions by source account across
+coordinator instances in the current JavaScript process. Its injected adapter
+fetches the latest sequence, rebuilds a Soroban simulation, obtains approval
+for the simulation's canonical economic-intent hash, signs, and submits. Only
+sequence-contention and expired-simulation errors are retryable. Every retry
+fetches a fresh sequence and rebuilds; if the rebuilt economic-intent hash
+changes, the approval callback runs again before signing. Signed envelopes are
+never cached or replayed by the coordinator.
+
+The adapter is deliberately chain/provider agnostic. Frontend Soroban RPC
+integration must supply its sequence, simulation-expiry, conflict-classification,
+transaction explanation/approval, signing, and submission adapters.
+
 ## Tests
 
 ```bash

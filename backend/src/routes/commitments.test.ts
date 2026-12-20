@@ -72,6 +72,7 @@ describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
     assert.equal(pending.status, 'Pending');
     assert.equal(pending.outcome, null);
     assert.equal(pending.attested_at, null);
+    assert.deepEqual(pending.payment_lifecycle, { version: 'pact-015.v1', state: null });
     assert.equal(pending.due_at, Math.floor(Date.parse('2026-08-23T12:57:55.000Z') / 1000));
 
     const fulfilled = toApiCommitment({
@@ -88,6 +89,7 @@ describe('Cursor-Based Keyset Pagination & Filtering (Pactum #124)', () => {
     assert.equal(fulfilled.status, 'Fulfilled');
     assert.equal(fulfilled.outcome, 'Fulfilled');
     assert.equal(fulfilled.attested_at, Math.floor(Date.parse('2026-08-24T00:00:00.000Z') / 1000));
+    assert.deepEqual(fulfilled.payment_lifecycle, { version: 'pact-015.v1', state: null });
 
     const disputed = toApiCommitment({
       time: '2026-08-23T12:57:57.607Z',
@@ -162,6 +164,14 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
 
   it('validates string-valued IDs, timestamps and amounts', () => {
     assert.equal(pactDtoV1Schema.safeParse(dto).success, true);
+    assert.equal(
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: null } }).success,
+      true,
+    );
+    assert.equal(
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: 'fulfilled' } }).success,
+      false,
+    );
 
     const unsafeNumberId = { ...dto, id: 9007199254740993 };
     const floatAmount = { ...dto, amount_minor: '1.5' };
@@ -201,5 +211,4 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
     );
   });
 
-  });
 });

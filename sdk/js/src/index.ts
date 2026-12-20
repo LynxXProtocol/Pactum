@@ -28,6 +28,7 @@ export type {
   ResolveDisputeParams,
   Network,
 } from './types.js';
+export type { PactPaymentLifecycleV1, PactPaymentState } from './types.js';
 export type {
   ContractCall,
   PactBridgeBindingMap,
@@ -63,3 +64,8 @@ export type {
   VerificationResult,
   BatchVerificationResult,
 } from './verifier/stateProofVerifier.js';
+
+export {
+  PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt,
+  type PaidHistoryProfileV1, type PublicCompletionReceiptV1, type PaidHistoryErrorCode,
+} from './paidHistory.js';

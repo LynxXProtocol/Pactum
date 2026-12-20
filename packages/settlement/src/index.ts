@@ -212,6 +212,8 @@ export { ResolverAllocator } from './resolution.js';
 
 export {
   EscrowProviderBoundary,
+  type EscrowAccountSupport,
+  type EscrowAccountType,
   type EscrowLifecycleStatus,
   type EscrowOperationContext,
   type EscrowOperationResult,
@@ -219,8 +221,51 @@ export {
   type EscrowProviderCapabilities,
   type EscrowProviderCapability,
   type EscrowReadRequest,
+  type EscrowReconcileRequest,
+  type EscrowReconcileResult,
   type EscrowStateSnapshot,
 } from './provider.js';
+
+export {
+  evaluateEscrowProviderCompatibility,
+  PINNED_TESTNET_ARTIFACTS,
+  runEscrowCompatibilityPrototype,
+  SimulatedTestnetEscrowAdapter,
+  validateTrustlessWorkRoleMapping,
+  verifyPreparedEscrowEnvelope,
+  type CompatibilityDecision,
+  type CompatibilityProviderProfile,
+  type ExerciseSummary,
+  type FeeAccountingSummary,
+  type FindingSeverity,
+  type MissingSemanticCode,
+  type MissingSemanticFinding,
+  type ProviderCompatibilityReport,
+  type ProviderFeeModel,
+  type ProviderRoleProfile,
+  type ProviderSemanticsProfile,
+  type SimulatedTestnetEscrowConfig,
+  type SupportLevel,
+  type TrustlessWorkRolesInput,
+  type ValidateTrustlessWorkRolesInput,
+} from './compatibility.js';
+
+export {
+  assessThreatRecovery,
+  AUTHORITY_MATRIX,
+  AuthorityBoundaryGuard,
+  FUND_THREAT_SCENARIOS,
+  THREAT_MODEL_VERSION,
+  type AuthorityEvaluationInput,
+  type AuthorityPrincipal,
+  type AuthorityRole,
+  type AuthorityRoleSpec,
+  type CanonicalAcceptedPactBinding,
+  type FundThreatScenario,
+  type ThreatIncidentInput,
+  type ThreatRecoveryPlan,
+  type ThreatScenarioCategory,
+} from './threatModel.js';
 
 export {
   computeCancellationStateDigest,
@@ -260,3 +305,28 @@ export {
   type ReleaseInvalidator,
   type ResolveDisputeFreezeInput,
 } from './dispute.js';
+
+export {
+  assertNoSecretMaterialInReport,
+  auditUnsettledPactAccountability,
+  REHEARSAL_DEFAULTS,
+  REHEARSAL_RECOVERY_TARGETS,
+  REHEARSAL_SCHEMA_VERSION,
+  runDestructiveRecoveryRehearsals,
+  runKilledWorkerRehearsal,
+  runLostResponseRehearsal,
+  runProviderOutageRehearsal,
+  runResolverAbsenceRehearsal,
+  runRestoreAndReconciliationRehearsal,
+  verifyRehearsalInvariants,
+  type BoundaryRejectionRecord,
+  type IncidentTimelineEntry,
+  type PactConservationSummary,
+  type RecoveryAccountabilityRecord,
+  type RehearsalFixtureConfig,
+  type RehearsalInvariantCheck,
+  type RehearsalInvariantName,
+  type RehearsalScenarioId,
+  type RehearsalScenarioResult,
+  type RehearsalSuiteReport,
+} from './rehearsals.js';

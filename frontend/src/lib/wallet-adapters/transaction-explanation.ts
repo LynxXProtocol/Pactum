@@ -230,12 +230,15 @@ const KNOWN_PACT_ACTIONS: Readonly<Record<string, string>> = Object.freeze({
   approve: 'Approve token allowance',
 });
 
-const DEFAULT_ALLOWED_PASSPHRASES: readonly string[] = Object.freeze([
-  PACTUM_NETWORK_PASSPHRASE,
-  Networks.TESTNET,
-  Networks.STANDALONE,
-  'Standalone Network ; February 2017',
-]);
+// Resolve after module initialization because wallet re-exports this module.
+function defaultAllowedPassphrases(): readonly string[] {
+  return Object.freeze([
+    PACTUM_NETWORK_PASSPHRASE,
+    Networks.TESTNET,
+    Networks.STANDALONE,
+    'Standalone Network ; February 2017',
+  ]);
+}
 
 const DEFAULT_KNOWN_ASSETS: Readonly<Record<string, KnownAssetInfo>> = Object.freeze({
   native: Object.freeze({ code: 'XLM', decimals: 7 }),
@@ -503,7 +506,7 @@ export function explainTransactionEnvelope(
 
   const networkPassphrase = options.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE;
   const allowedPassphrases =
-    options.allowedNetworkPassphrases ?? DEFAULT_ALLOWED_PASSPHRASES;
+    options.allowedNetworkPassphrases ?? defaultAllowedPassphrases();
   assertAllowedNetwork(networkPassphrase, allowedPassphrases);
 
   let rawEnvelope: xdr.TransactionEnvelope;
@@ -621,9 +624,11 @@ export function explainTransactionEnvelope(
       }
 
       const invokeArgs = hostFn.invokeContract();
-      const contractId = StrKey.encodeContract(
-        Buffer.from(invokeArgs.contractAddress().contractId()),
-      );
+      const contractHash = invokeArgs.contractAddress().contractId();
+      if (!(contractHash instanceof Uint8Array) || contractHash.length !== 32) {
+        throw new Error('Invalid contract address in transaction envelope');
+      }
+      const contractId = StrKey.encodeContract(Buffer.from(contractHash));
       const functionName = invokeArgs.functionName().toString('utf8');
       const scArgs = invokeArgs.args();
       const boundedArgs = scArgs.slice(0, MAX_SCVAL_ITEMS).map((a) => summarizeBoundedScVal(a).summary);

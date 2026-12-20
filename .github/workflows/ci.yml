@@ -1,504 +1,218 @@
 name: CI
-
-on:
+'on':
   push:
-    branches: [main]
+    branches:
+    - main
   pull_request:
-    branches: [main]
-
+permissions:
+  contents: read
 jobs:
-  contract-tests:
-    name: Contract Tests
+  backend:
+    name: Backend and database
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Create migration test database
+      run: docker exec "${{ job.services.postgres.id }}" createdb -U postgres pactum_migration_test
+    - name: Migration Dry-Run
+      id: task_0
+      uses: ./.github/actions/ci/ci-migration-dry-run
+      continue-on-error: true
+    - name: Backend Tests
+      id: task_1
+      uses: ./.github/actions/ci/ci-backend-tests
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Cache Cargo registry and build target
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            contracts/target
-          key: ${{ runner.os }}-cargo-test-${{ hashFiles('contracts/Cargo.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-cargo-test-
-
-      # The upgrade tests embed a compiled Wasm fixture in order to exercise a real
-      # executable swap, so the artifacts have to exist before the tests are compiled.
-      - name: Build Wasm artifacts for the upgrade tests
-        working-directory: contracts
-        run: cargo build --target wasm32-unknown-unknown --release --locked
-
-      - name: Run Soroban contract test suite
-        working-directory: contracts
-        run: cargo test --workspace --features registry/wasm-tests,timelock/wasm-tests --locked
-
-  zk-tests:
-    name: ZK Circuit Tests
-    runs-on: ubuntu-24.04
-    # The cap is here so a hang in the proving toolchain fails the job
-    # promptly instead of burning the default six-hour budget.
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # Node 22.18+ runs the package's TypeScript sources directly, so there is no
-      # build step to keep in sync with the tests.
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      # circom is not published to npm. Install the exact upstream release
-      # binary and verify its checksum — the circuit tests skip without it,
-      # and a skipped circuit test proves nothing. Keep this version and
-      # checksum in sync with .github/workflows/zk.yml.
-      - name: Install circom 2.2.3 (pinned, checksum-verified)
-        run: |
-          curl -sSL -o circom https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
-          echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom" | sha256sum --check -
-          chmod +x circom
-          sudo mv circom /usr/local/bin/
-          circom --version
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-zk-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-zk-
-
-      # One root workspace, one lockfile (docs/reproducible-installs.md):
-      # a workspace-scoped `npm ci` resolves the same locked graph as a
-      # full root install. There is deliberately no `npm install` fallback.
-      - name: Install zk dependencies
-        run: npm ci -w zk --include-workspace-root=false
-
-      - name: Compile circuit and run the Groth16 setup
-        working-directory: zk
-        run: |
-          npm run build:circuit
-
-      - name: Run zk test suite
-        working-directory: zk
-        run: npm test
-
-  migration-dry-run:
-    name: Migration Dry-Run
-    runs-on: ubuntu-24.04
-    env:
-      # Custom runner reads TIMESCALEDB_* env vars; point them at the ephemeral
-      # timescaledb service container spun up for this job.
-      TIMESCALEDB_HOST: localhost
-      TIMESCALEDB_PORT: 5432
-      TIMESCALEDB_DATABASE: pactum_migration_test
-      TIMESCALEDB_USER: postgres
-      TIMESCALEDB_PASSWORD: postgres
+        exit 1'
     services:
       postgres:
-        # Same image docker-compose.yml uses for the real service, so
-        # CREATE EXTENSION timescaledb (001_timescale_setup.sql) succeeds here
-        # instead of only in the full docker-compose e2e stack.
-        image: timescale/timescaledb:2.32.3-pg16
-        env:
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: pactum_migration_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d pactum_migration_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
-
-      - name: Install backend dependencies
-        run: npm ci -w backend -w packages/domain --include-workspace-root=false
-
-      - name: Build backend
-        working-directory: backend
-        run: npm run build
-
-      - name: Verify unique numeric IDs and migration prefixes (Issue #232)
-        run: node scripts/ci/check-numeric-ids.mjs
-
-      - name: Run migration dry-run against ephemeral TimescaleDB
-        working-directory: backend
-        run: node dist/db/migrate-dry-run.js
-
-  backend-tests:
-    name: Backend Tests
-    runs-on: ubuntu-24.04
-    env:
-      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
-      # Testcontainers environment variables for GitHub Actions
-      TESTCONTAINERS_RYUK_DISABLED: true
-      TESTCONTAINERS_RYUK_PRIVILEGED: true
-      DOCKER_HOST: unix:///var/run/docker.sock
-
-    services:
-      postgres:
-        # Integration tests apply migrations that require the TimescaleDB extension.
         image: timescale/timescaledb:2.32.3-pg16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pactum_test
         ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d pactum_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # Docker permission for Testcontainers to work properly
-      - name: Setup Docker permissions
-        run: |
-          sudo chmod 666 /var/run/docker.sock
-          docker info
-
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-node-
-
-      # Root workspace install, scoped to the backend; no fallback. A
-      # lockfile drift fails this step explicitly instead of resolving a
-      # different graph (docs/reproducible-installs.md).
-      - name: Install backend dependencies
-        run: npm ci -w backend -w packages/domain --include-workspace-root=false
-
-      - name: Run backend linter
-        working-directory: backend
-        run: npm run --if-present lint
-
-      - name: Run backend test suite
-        working-directory: backend
-        run: npm test
-
-      # Testcontainers boots its own ephemeral Postgres via the Docker daemon
-      # already available on ubuntu-24.04 -- no services: entry needed.
-      - name: Run backend integration tests (Testcontainers)
-        working-directory: backend
-        # Do not reuse the service database populated by the previous test step.
-        # Each integration suite creates and migrates its own disposable database.
-        run: env -u DATABASE_URL npm run test:integration
-
-  frontend-checks:
-    name: Frontend Checks
+        - 5432:5432
+        options: --health-cmd "pg_isready -U postgres -d pactum_test" --health-interval 10s --health-timeout 5s --health-retries 5
+  frontend:
+    name: Frontend
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Frontend Checks
+      id: task_0
+      uses: ./.github/actions/ci/ci-frontend-checks
+      continue-on-error: true
+    - name: Frontend Tests (Module Federation)
+      id: task_1
+      uses: ./.github/actions/ci/ci-frontend-tests
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.npm
-            ~/.cache/ms-playwright
-          key: ${{ runner.os }}-frontend-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-frontend-node-
-
-      # Host and both Module Federation remotes are members of the one root
-      # workspace, so a single scoped install resolves the same locked
-      # graph (including shared-singleton versions) for all three.
-      - name: Install frontend host and remote dependencies
-        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
-
-      - name: Run frontend linter
-        working-directory: frontend
-        run: npm run lint
-
-      - name: Run frontend unit tests
-        working-directory: frontend
-        run: npm test
-
-      - name: Build frontend
-        working-directory: frontend
-        run: npm run build
-
-      - name: Install Playwright browsers
-        working-directory: frontend
-        # playwright.config.ts (testDir: ./e2e) runs both a chromium and a firefox project.
-        run: npx playwright install --with-deps chromium firefox
-
-      # playwright.config.ts's webServer also builds+previews the dashboard/wizard
-      # Module Federation remotes (see docs/module-federation.md); their
-      # dependencies were installed with the host above.
-      - name: Run frontend e2e tests
-        working-directory: frontend
-        run: npm run test:e2e
-
-  sdk-tests:
-    name: SDK Tests (@pactum/sdk)
+        exit 1'
+  contracts:
+    name: Smart contracts
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Contract Tests
+      id: task_0
+      uses: ./.github/actions/ci/ci-contract-tests
+      continue-on-error: true
+    - name: Format & Clippy
+      id: task_1
+      uses: ./.github/actions/ci/contract-ci-lint
+      continue-on-error: true
+    - name: Contract Tests
+      id: task_2
+      uses: ./.github/actions/ci/contract-ci-test
+      continue-on-error: true
+    - name: Optimized Wasm Build
+      id: task_3
+      uses: ./.github/actions/ci/contract-ci-build
+      continue-on-error: true
+    - name: Hardhat Tests
+      id: task_4
+      uses: ./.github/actions/ci/evm-hardhat-test
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure' || steps.task_2.outcome == 'failure' || steps.task_3.outcome == 'failure' || steps.task_4.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-sdk-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-sdk-node-
-
-      - name: Install SDK dependencies
-        run: npm ci -w sdk/js --include-workspace-root=false
-
-      - name: Build SDK
-        working-directory: sdk/js
-        run: npm run build
-
-      - name: Run SDK tests
-        working-directory: sdk/js
-        run: npm test
-
-  cli-tests:
-    name: CLI Tests (@pactum/cli)
+        exit 1'
+  packages:
+    name: SDK, CLI and settlement
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: SDK Tests (@pactum/sdk)
+      id: task_0
+      uses: ./.github/actions/ci/ci-sdk-tests
+      continue-on-error: true
+    - name: CLI Tests (@pactum/cli)
+      id: task_1
+      uses: ./.github/actions/ci/ci-cli-tests
+      continue-on-error: true
+    - name: Settlement Tests (@pactum/settlement)
+      id: task_2
+      uses: ./.github/actions/ci/ci-settlement-tests
+      continue-on-error: true
+    - name: Reproducible Installs
+      id: task_3
+      uses: ./.github/actions/ci/ci-reproducible-installs
+      continue-on-error: true
+    - name: Compose Config Validation
+      id: task_4
+      uses: ./.github/actions/ci/ci-compose-config
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure' || steps.task_2.outcome == 'failure' || steps.task_3.outcome == 'failure' || steps.task_4.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-cli-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-cli-node-
-
-      # Every package is a root workspace member with the one root
-      # lockfile; the CLI and the SDK it depends on are installed scoped
-      # from that same locked graph.
-      - name: Install workspace dependencies
-        run: npm ci -w packages/cli -w sdk/js --include-workspace-root=false
-
-      # The CLI imports @pactum/sdk's built output (main/module/exports all
-      # point at ./dist), not its TypeScript sources -- without this step the
-      # workspace symlink resolves to a package with no dist/ yet, and every
-      # downstream typecheck/test/build fails to resolve the import.
-      - name: Build SDK dependency
-        working-directory: sdk/js
-        run: npm run build
-
-      - name: Typecheck CLI
-        working-directory: packages/cli
-        run: npm run typecheck
-
-      - name: Run CLI tests
-        working-directory: packages/cli
-        run: npm test
-
-      - name: Build CLI
-        working-directory: packages/cli
-        run: npm run build
-
-  settlement-tests:
-    name: Settlement Tests (@pactum/settlement)
+        exit 1'
+  zk:
+    name: ZK tests
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: ZK Circuit Tests
+      id: task_0
+      uses: ./.github/actions/ci/ci-zk-tests
+      continue-on-error: true
+    - name: Soroban Fraud Verifier (cargo test)
+      id: task_1
+      uses: ./.github/actions/ci/zk-soroban-verifier
+      continue-on-error: true
+    - name: ZK TypeScript Cross-Check
+      id: task_2
+      uses: ./.github/actions/ci/zk-zk-crosscheck
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure' || steps.task_2.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      - name: Cache npm dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-settlement-node-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-settlement-node-
-
-      # packages/settlement joined the root workspace on main; install it
-      # scoped from the same root lockfile as every other package and run
-      # its own ci script (typecheck + tests + build) so the new workspace
-      # is exercised, not just locked.
-      - name: Install workspace dependencies
-        run: npm ci -w packages/settlement --include-workspace-root=false
-
-      - name: Typecheck, test and build settlement
-        working-directory: packages/settlement
-        run: npm run ci
-
-  frontend-tests:
-    name: Frontend Tests (Module Federation)
+        exit 1'
+  payment-pacts-rehearsals:
+    name: Payment Pacts Recovery Rehearsals (PACT-155)
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 30
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      # The host and the two Module Federation remotes it loads at runtime
-      # (see docs/module-federation.md) are members of the one root
-      # workspace; one scoped install gives all three the same locked
-      # graph, including shared-singleton versions.
-      - name: Install host and remote dependencies
-        run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote --include-workspace-root=false --include=optional
-
-      - name: Typecheck and build dashboard remote
-        working-directory: frontend-dashboard-remote
-        run: npm run build
-
-      - name: Typecheck and build wizard remote
-        working-directory: frontend-wizard-remote
-        run: npm run build
-
-      # Not `npm run build`: that chains through `build:wasm`, which needs a Rust toolchain to
-      # regenerate src/wasm/pactum-validation/ via wasm-pack. This job doesn't set one up, and
-      # that output is already committed and current, so typecheck + bundle directly instead.
-      - name: Typecheck and build host
-        working-directory: frontend
-        run: npx tsc -b && npx vite build
-
-      - name: Install Playwright Chromium
-        working-directory: frontend
-        run: npx playwright install --with-deps chromium
-
-      # playwright.module-federation.config.ts starts the host and both remotes (build + preview,
-      # not dev servers — see the config file's comments) and tears them down afterwards.
-      - name: Run Module Federation e2e tests
-        working-directory: frontend
-        run: npx playwright test --config=playwright.module-federation.config.ts
-
-      - name: Upload Playwright report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report-module-federation
-          path: frontend/playwright-report/
-          retention-days: 7
-
-  reproducible-installs:
-    name: Reproducible Installs
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Set up Node.js (.nvmrc)
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+    - name: Cache npm dependencies
+      uses: actions/cache@v4
+      with:
+        path: ~/.npm
+        key: ${{ runner.os }}-settlement-node-${{ hashFiles('package-lock.json') }}
+        restore-keys: |
+          ${{ runner.os }}-settlement-node-
+    - name: Install settlement workspace dependencies
+      run: npm ci -w packages/settlement --include-workspace-root=false
+    - name: Typecheck and build settlement
+      working-directory: packages/settlement
+      run: npm run typecheck && npm run build
+    - name: Verify destructive recovery rehearsals and evidence (PACT-155)
+      run: |
+        node tests/payment-pacts/rehearse.mjs check --file tests/payment-pacts/rehearsals/rehearsal-evidence.json
+        node --test tests/payment-pacts/rehearse.test.mjs
+        node --test deploy/payment-pacts/recovery.test.mjs
+  security:
+    name: Security audits
     runs-on: ubuntu-24.04
-
+    timeout-minutes: 90
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: NPM Audit (frontend)
+      id: task_0
+      uses: ./.github/actions/ci/security-audit-npm-audit-frontend
+      continue-on-error: true
+    - name: NPM Audit (backend)
+      id: task_1
+      uses: ./.github/actions/ci/security-audit-npm-audit-backend
+      continue-on-error: true
+    - name: NPM Audit (sdk/js)
+      id: task_2
+      uses: ./.github/actions/ci/security-audit-npm-audit-sdk-js
+      continue-on-error: true
+    - name: Cargo Security Audit
+      id: task_3
+      uses: ./.github/actions/ci/security-audit-cargo-audit
+      continue-on-error: true
+    - name: Report grouped failures
+      if: ${{ always() && (steps.task_0.outcome == 'failure' || steps.task_1.outcome == 'failure' || steps.task_2.outcome == 'failure' || steps.task_3.outcome == 'failure') }}
+      run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-
-      # Fails with the offending file and the fix if a nested lockfile, a
-      # fallback install, a floating toolchain/image version, or a
-      # host/remote version skew reappears (issue #402).
-      - name: Check reproducible-install invariants
-        run: node scripts/ci/check-reproducible-installs.mjs
-
-      - name: Run reproducible-install guard tests
-        run: node --test scripts/ci/check-reproducible-installs.test.mjs
-
-      # Explicit lockfile-sync proof: `npm ci` refuses (EUSAGE) when
-      # package.json and package-lock.json disagree, instead of resolving
-      # a new graph the way `npm install` would.
-      - name: Verify root lockfile is in sync (npm ci dry-run)
-        run: npm ci --dry-run --ignore-scripts
-
-      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.100.0
-
-      - name: Verify Cargo.lock is in sync
-        working-directory: contracts
-        run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
-
-  compose-config:
-    name: Compose Config Validation
-    # Pinned like every other job (docs/reproducible-installs.md); the
-    # upstream job arrived with ubuntu-latest and was pinned on merge.
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # docker-compose.yml drives the documented local stack and the
-      # e2e-sandbox workflow. `docker compose config` is Compose's own
-      # validation: it fails on malformed services, healthchecks or
-      # depends_on conditions, so a broken readiness/healthcheck edit is caught
-      # here in seconds instead of at stack startup. Both the base file and the
-      # e2e overlay are validated because the frontend's readiness gate
-      # (`depends_on: backend: service_healthy`) is declared in the base file.
-      - name: Validate docker-compose.yml
-        run: docker compose -f docker-compose.yml config --quiet
-
-      - name: Validate compose with the e2e overlay
-        run: |
-          # The overlay references .env.e2e (required: false); create a stub
-          # first, matching the e2e-sandbox workflow, so validation never
-          # depends on the file already existing.
-          touch .env.e2e
-          docker compose -f docker-compose.yml -f docker-compose.e2e.yml config --quiet
+        exit 1'

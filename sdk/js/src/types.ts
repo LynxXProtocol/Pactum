@@ -1,4 +1,5 @@
 import type { BaseUnits, OnChainId } from '@pactum/domain';
+export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
 export type { BaseUnits, OnChainId };
 

@@ -100,6 +100,13 @@ $CLI contract invoke \
   --arbitrators "[\"${ARBITRATOR_ADDR}\"]" \
   --admin "$ARBITRATOR_ADDR"
 
+# Mask disposable sandbox keys before GitHub Actions prints step environments.
+if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then
+  for id in "${IDENTITIES[@]}"; do
+    echo "::add-mask::$($CLI keys show "$id")"
+  done
+fi
+
 echo "== Writing .env.e2e =="
 cat > .env.e2e <<EOF
 SOROBAN_RPC_URL=${RPC_URL}

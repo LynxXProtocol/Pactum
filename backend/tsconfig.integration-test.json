@@ -1,8 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "module": "Node16",
-    "moduleResolution": "Node16",
+    "module": "commonjs",
+    "moduleResolution": "node",
     "outDir": "./dist-integration-test",
     "rootDir": "."
   },
@@ -12,5 +12,9 @@
     "tests/setup.ts",
     "tests/integration/**/*.ts"
   ],
-  "exclude": ["node_modules", "dist", "dist-integration-test"]
+  "exclude": [
+    "node_modules",
+    "dist",
+    "dist-integration-test"
+  ]
 }
