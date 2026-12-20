@@ -206,7 +206,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
     initializeData();
 
     return () => controller.abort();
-  }, [activeAddress, statusFilter, loadCommitments]);
+  }, [activeAddress, statusFilter, loadCommitments, wallet.sessionEpoch]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
