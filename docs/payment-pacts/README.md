@@ -8,6 +8,8 @@ This directory contains deterministic, contract-validated API examples for the P
 - [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.
 - [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.
 - [`pact-inbox.md`](./pact-inbox.md) — Paginated authenticated pact inbox (`GET /pacts`, `GET /api/pacts`): filters, stable cursor pagination, projection boundary, and as-of freshness metadata (PACT-077).
+- [`wallet-support-and-recovery-matrix.md`](./wallet-support-and-recovery-matrix.md) — Verified wallet provider capabilities, browser/device support, fallbacks, and recovery limitations (`#372`).
+- [`release-evidence-and-handover.md`](./release-evidence-and-handover.md) — Reviewed artifacts index, pinned deployment versions, remaining pre-mainnet gaps, and contributor handover (`#390`).
 
 ## Authentication & Roles
 
