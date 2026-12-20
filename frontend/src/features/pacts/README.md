@@ -75,7 +75,6 @@ cd frontend
 npm run test -- src/features/pacts
 npm run build
 ```
-
 # Seller proof of delivery and revisions (PACT-100 / #442)
 
 Primary module: `frontend/src/features/pacts/`.
@@ -100,12 +99,12 @@ Primary module: `frontend/src/features/pacts/`.
 
 The HTTP transport (`deliveryApi.ts`) assumes these backend endpoints:
 
-| Method | Path                                                                                | Body / headers                                                                                 | Response                                                |
-| ------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `GET`  | `/commitments/:pactId/proof-of-delivery`                                            | `X-Pactum-Address`                                                                             | `DeliverySubmission`, or `404` when empty               |
-| `POST` | `/commitments/:pactId/proof-of-delivery/revisions`                                  | multipart `file`, `note`, `sellerAddress`; `X-Pactum-Address`, `X-Idempotency-Key`             | updated `DeliverySubmission`                            |
-| `POST` | `/commitments/:pactId/proof-of-delivery/confirm`                                    | JSON `{ revisionId, sellerAddress, confirmed: true }`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` with `confirmationReceipt` |
-| `GET`  | `/commitments/:pactId/proof-of-delivery/revisions/:revisionId/evidence/:evidenceId` | `X-Pactum-Address`                                                                             | authenticated binary body                               |
+| Method | Path | Body / headers | Response |
+| --- | --- | --- | --- |
+| `GET` | `/commitments/:pactId/proof-of-delivery` | `X-Pactum-Address` | `DeliverySubmission`, or `404` when empty |
+| `POST` | `/commitments/:pactId/proof-of-delivery/revisions` | multipart `file`, `note`, `sellerAddress`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` |
+| `POST` | `/commitments/:pactId/proof-of-delivery/confirm` | JSON `{ revisionId, sellerAddress, confirmed: true }`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` with `confirmationReceipt` |
+| `GET` | `/commitments/:pactId/proof-of-delivery/revisions/:revisionId/evidence/:evidenceId` | `X-Pactum-Address` | authenticated binary body |
 
 The server must authorize `X-Pactum-Address` as the pact seller on every call.
 Error response bodies may include `{ "code": "STALE" }` to trigger the stale

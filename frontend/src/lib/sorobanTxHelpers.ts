@@ -7,7 +7,10 @@ import {
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
+import {
+  assertPaymentReadiness,
+  type WalletReadinessCheckInput,
+} from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,

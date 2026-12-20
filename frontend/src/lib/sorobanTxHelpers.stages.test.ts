@@ -18,6 +18,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
+  Networks: {
+    TESTNET: 'Test SDF Network ; September 2015',
+    STANDALONE: 'Standalone Network ; February 2017',
+    PUBLIC: 'Public Global Stellar Network ; September 2015',
+  },
   Contract: class {
     call() {
       return {};
@@ -186,6 +191,55 @@ describe('submitGenericSorobanTx failure stages', () => {
     const pending = submit();
     await vi.advanceTimersByTimeAsync(1_200);
     await expect(pending).resolves.toEqual({ hash: HASH, status: 'SUCCESS' });
+  });
+});
+
+describe('wallet session checks (PACT-064)', () => {
+  function sessionThatChangesAt(check: number) {
+    let calls = 0;
+    const release = vi.fn();
+    const session = {
+      getSnapshot: () => ({ epoch: 1 }),
+      assertSessionMatches: vi.fn(() => {
+        calls += 1;
+        if (calls === check) throw new Error('Wallet session changed');
+      }),
+      beginProtectedOperation: vi.fn(() => ({ release })),
+    };
+    return { session, release };
+  }
+
+  async function submitWith(session: unknown): Promise<unknown> {
+    try {
+      await submitGenericSorobanTx({
+        methodName: 'resolve',
+        args: [],
+        signerAddress: 'GSIGNER',
+        contractId: 'test-contract',
+        networkPassphrase: 'test-network',
+        session: session as never,
+        requireActiveSession: true,
+      });
+    } catch (error) {
+      return error;
+    }
+    throw new Error('expected submitGenericSorobanTx to fail');
+  }
+
+  it('tags a wallet switch caught before signing as prepare, and releases the lock', async () => {
+    const { session, release } = sessionThatChangesAt(2);
+    const error = await submitWith(session);
+    expect(moneyActionInfo(error)?.stage).toBe('prepare');
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('tags a wallet switch caught after signing as sign, since nothing was sent', async () => {
+    const { session, release } = sessionThatChangesAt(3);
+    const error = await submitWith(session);
+    expect(moneyActionInfo(error)?.stage).toBe('sign');
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
   });
 });
 
