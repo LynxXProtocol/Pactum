@@ -28,9 +28,12 @@ const DEFAULT_HISTORY_DAYS = 30;
 const MAX_HISTORY_DAYS = 365;
 
 // Zod schema for validating the export certificate request
+// Updated to remove self-reported trustScore per PACT-088
 const exportCertificateSchema = z.object({
-  did: z.string().min(1, 'DID is required'),
-  trustScore: z.number().min(0).max(100, 'Trust score must be between 0 and 100'),
+  address: z
+    .string()
+    .regex(/^G[A-Z2-7]{55}$/, 'Must be a valid Stellar address')
+    .transform((addr) => addr.toUpperCase()),
 });
 
 const validateExportRequest = (req: Request, res: Response, next: NextFunction): void => {
@@ -113,22 +116,83 @@ export function createReputationRouter(
     });
   const authenticate = requireAuth(authService);
 
-  // POST /export/certificate - Exports a Reputation Certificate (VC)
+  /**
+   * POST /export/certificate - Exports a Reputation Certificate (VC)
+   *
+   * PACT-088: This endpoint now derives trust score from verified facts only.
+   * Caller-provided scores are no longer accepted. The certificate is issued based on:
+   * 1. Authenticated ownership of the address
+   * 2. Verified on-chain trust score from Soroban (if available)
+   * 3. Verified paid-history eligibility evaluation (PACT-005 policy)
+   *
+   * The returned certificate is versioned and contains only objective, verifiable data.
+   */
   router.post(
     '/export/certificate',
+    authenticate,
     validateExportRequest,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { did, trustScore } = req.body;
+        const { address } = req.body;
+        const actorAddresses = getSubjectAddresses(req.auth!);
+        const isOwner = subjectControlsAddress(req.auth, address);
 
-        // Generate the Verifiable Credential using our KMS-backed service
-        const token = await CertificateService.generateReputationCertificate(did, trustScore);
+        if (!isOwner) {
+          res.status(403).json({
+            error: 'FORBIDDEN',
+            message: 'You can only export a certificate for an address you control',
+          });
+          return;
+        }
+
+        // Fetch verified trust score from Soroban if available
+        let trustScore: number | null = null;
+        if (sorobanClient) {
+          try {
+            trustScore = await sorobanClient.getTrustScore(address);
+          } catch (error) {
+            console.warn(
+              `[reputation] Could not fetch on-chain trust score for ${address}:`,
+              error,
+            );
+          }
+        }
+
+        // Fetch verified paid-history evaluation per PACT-005
+        let paidHistorySummary;
+        try {
+          const rebuilt = await correctionService.rebuildForSubject(address);
+          paidHistorySummary = toPublicPaidHistory(rebuilt.summary);
+        } catch (error) {
+          console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
+          res.status(500).json({
+            error: 'Failed to evaluate verified paid history',
+          });
+          return;
+        }
+
+        // Construct DID from verified address
+        const did = `did:pactum:${address}`;
+
+        // Generate the Verifiable Credential with verified data
+        const token = await CertificateService.generateReputationCertificate(
+          did,
+          trustScore,
+          paidHistorySummary,
+        );
 
         res.status(200).json({
           message: 'Certificate generated successfully',
           certificate: token,
+          verifiedData: {
+            address,
+            trustScore,
+            paidHistoryEligible: paidHistorySummary.eligible,
+            policyVersion: paidHistorySummary.policyVersion,
+          },
         });
       } catch (error) {
+        if (handleAuthError(res, error)) return;
         console.error('Error generating certificate:', error);
         res.status(500).json({
           error: 'Internal Server Error',

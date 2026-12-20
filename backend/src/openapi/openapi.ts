@@ -830,8 +830,18 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/reputation/export/certificate': {
         post: {
           summary: 'Export Reputation Certificate (Verifiable Credential)',
-          description: 'Generates a KMS-signed Verifiable Credential token for a DID.',
+          description:
+            'Generates a KMS-signed Verifiable Credential containing verified reputation data. PACT-088: Credentials now derive from verified facts only (on-chain trust score + PACT-005 paid-history evaluation). Requires authentication and ownership of the address.',
           tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match body address)',
+              schema: { type: 'string' },
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -839,29 +849,152 @@ export function buildOpenApiSpec(): OpenApiSpec {
                 schema: {
                   type: 'object',
                   properties: {
-                    did: { type: 'string', example: 'did:pactum:GABC123...' },
-                    trustScore: { type: 'number', minimum: 0, maximum: 100 },
+                    address: {
+                      type: 'string',
+                      pattern: '^G[A-Z2-7]{55}$',
+                      example: 'GABC123...',
+                      description: 'Stellar address to generate certificate for',
+                    },
                   },
-                  required: ['did', 'trustScore'],
+                  required: ['address'],
                 },
               },
             },
           },
           responses: {
             '200': {
-              description: 'Certificate generated successfully',
+              description: 'Certificate generated successfully with verified data',
               content: {
                 'application/json': {
                   schema: {
                     type: 'object',
                     properties: {
                       message: { type: 'string' },
-                      certificate: { type: 'string' },
+                      certificate: {
+                        type: 'string',
+                        description: 'JWT-encoded W3C Verifiable Credential',
+                      },
+                      verifiedData: {
+                        type: 'object',
+                        properties: {
+                          address: { type: 'string' },
+                          trustScore: {
+                            type: 'number',
+                            nullable: true,
+                            description: 'On-chain trust score (null if archived or unavailable)',
+                          },
+                          paidHistoryEligible: { type: 'boolean' },
+                          policyVersion: { type: 'string' },
+                        },
+                      },
                     },
                   },
                 },
               },
             },
+            '400': { description: 'Invalid Stellar address format' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested address' },
+            '500': { description: 'Failed to generate certificate' },
+          },
+        },
+      },
+      '/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions',
+          description:
+            'Deterministically compares two pinned pact versions, reporting canonical terms hash equality, field-level material changes (amount, asset, deadline), and party changes. Only pact participants may compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              description: 'Earlier version number (alias: from)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              description: 'Later version number (alias: to)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed version query parameters' },
+            '401': { description: 'Missing authentication' },
+            '403': { description: 'Caller is not a pact participant' },
+            '404': { description: 'Pact or pinned version not found' },
+            '409': { description: 'Stored terms hash integrity mismatch' },
+          },
+        },
+      },
+      '/api/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions (API Alias)',
+          description: 'Alias of /pacts/{pactId}/versions/compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/pacts/disputes/cases': {
+        get: {
+          summary: 'List Eligible Resolver Dispute Cases',
+          description:
+            'Returns active disputes assigned to the authenticated resolver. Conflict-of-interest cases are excluded and access is audited without exposing private pact terms.',
+          tags: ['Payment Pacts'],
+          responses: {
+            '200': { description: 'Eligible resolver cases' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '500': { description: 'Resolver case query failed' },
           },
         },
       },
@@ -1030,6 +1163,148 @@ export function buildOpenApiSpec(): OpenApiSpec {
             '401': { description: 'Missing authentication header' },
             '403': { description: 'Forbidden' },
             '409': { description: 'Idempotency-Key reused for a different account' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/open': {
+        post: {
+          summary: 'Open Dispute on Accepted Pact (Buyer or Seller)',
+          description:
+            'Opens an active dispute on an accepted pact. Enforces participant authorization and Idempotency-Key replay protection.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Dispute opened' },
+            '200': { description: 'Idempotent replay of already-opened dispute' },
+            '400': { description: 'Malformed request or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may open a dispute' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Pact state or idempotency conflict' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence': {
+        post: {
+          summary: 'Submit Private Dispute Evidence (Buyer or Seller)',
+          description:
+            'Validates content type via magic bytes, encrypts payload at rest (AES-256-GCM), and records idempotent participant evidence metadata without exposing plaintext.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Evidence recorded' },
+            '200': { description: 'Idempotent replay of recorded evidence' },
+            '400': { description: 'Malformed payload or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may submit evidence' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active or idempotency conflict' },
+            '413': { description: 'Evidence exceeds size cap' },
+            '415': { description: 'Unsupported or spoofed content type' },
+          },
+        },
+        get: {
+          summary: 'List Restricted Dispute Evidence Metadata',
+          description:
+            'Returns sanitized evidence metadata to buyer, seller, or the assigned resolver while the dispute is active. Resolver access is revoked after resolution.',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'List of sanitized evidence metadata records' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied or resolver access revoked' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence/{evidenceId}/read-token': {
+        post: {
+          summary: 'Issue Short-Lived Evidence Read Token',
+          description:
+            'Issues a short-lived signed token for authorized buyer, seller, or active-dispute resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'evidenceId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Signed short-lived read token issued' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or evidence not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/rationales': {
+        post: {
+          summary: 'Append Immutable Decision Rationale (Resolver Only)',
+          description:
+            'Appends a hash-chained, immutable decision rationale entry recorded by the designated pact resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Rationale appended' },
+            '200': { description: 'Idempotent replay of appended rationale' },
+            '400': { description: 'Malformed rationale or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '409': { description: 'Dispute missing or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'List Append-Only Decision Rationales',
+          description:
+            'Returns the ordered hash-chained decision rationale entries to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Ordered decision rationale chain' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/allocations': {
+        post: {
+          summary: 'Execute Resolver Payout & Refund Allocation (Resolver Only)',
+          description:
+            'Executes an idempotent, conserved resolver payout/refund/fee allocation strictly to the agreed pact parties while appending an immutable decision rationale and closing the dispute.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Resolver allocation finalized' },
+            '200': { description: 'Idempotent replay of finalized allocation' },
+            '400': { description: 'Invalid recipient, sum mismatch, or malformed payload' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active, already resolved, or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'Fetch Finalized Resolver Allocation',
+          description:
+            'Returns the finalized resolver allocation record to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Finalized resolver allocation' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or allocation not found' },
           },
         },
       },

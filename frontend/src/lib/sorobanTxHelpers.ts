@@ -1,5 +1,6 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
-import type { WalletProvider } from './wallet';
+import { walletSession, type WalletProvider } from './wallet';
+import type { WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
   assertExplanationMatchesIntent,
@@ -43,6 +44,12 @@ export async function submitGenericSorobanTx({
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   readiness,
+  session = walletSession,
+  expectedSessionEpoch,
+  requireActiveSession = false,
+  assetId,
+  allowedAssets,
+  operationKey,
 }: {
   methodName: string;
   args: xdr.ScVal[];
@@ -62,8 +69,65 @@ export async function submitGenericSorobanTx({
    * source, the prepared transaction fee, and fails closed before signing.
    */
   readiness?: WalletReadinessCheckInput;
+  /**
+   * Optional host-owned session coordinator (PACT-064). When provided — or when
+   * `requireActiveSession` is true — every boundary (before RPC, before signing,
+   * and before submission) fails closed if address, network, or epoch changed.
+   */
+  session?: WalletSessionCoordinator;
+  /** Expected monotonic wallet session epoch captured when the user initiated the action. */
+  expectedSessionEpoch?: number;
+  /** Require an active session even when no explicit `session` coordinator was passed. */
+  requireActiveSession?: boolean;
+  /** Optional asset identifier checked against `allowedAssets` before signing. */
+  assetId?: string;
+  /** Optional allowlist of supported asset identifiers on the active network. */
+  allowedAssets?: readonly string[];
+  /** Optional caller-provided idempotency/duplicate-submission key scoped to the session epoch. */
+  operationKey?: string;
 }) {
-  onStatusUpdate?.('Initializing Soroban RPC connection pool...');
+  const assertTxSession = (phase: string) => {
+    if (!session) return;
+    if (requireActiveSession || session.getSnapshot().epoch > 0) {
+      session.assertSessionMatches({
+        epoch: expectedSessionEpoch,
+        address: signerAddress,
+        provider: walletProvider,
+        networkPassphrase,
+        assetId,
+        allowedAssets,
+      });
+    } else if (expectedSessionEpoch !== undefined) {
+      session.assertSessionMatches({
+        epoch: expectedSessionEpoch,
+        address: signerAddress,
+        provider: walletProvider,
+        networkPassphrase,
+        assetId,
+        allowedAssets,
+      });
+    }
+    void phase;
+  };
+
+  const guardHandle =
+    session && (requireActiveSession || session.getSnapshot().epoch > 0)
+      ? session.beginProtectedOperation(
+          operationKey ?? `${contractId}:${methodName}:${signerAddress}`,
+          {
+            epoch: expectedSessionEpoch,
+            address: signerAddress,
+            provider: walletProvider,
+            networkPassphrase,
+            assetId,
+            allowedAssets,
+          },
+        )
+      : null;
+
+  try {
+    assertTxSession('preflight');
+    onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
 
   onStatusUpdate?.('Fetching sequence number for account...');
@@ -121,6 +185,7 @@ export async function submitGenericSorobanTx({
   });
   onExplain?.(explanation);
 
+  assertTxSession('pre-sign');
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
     address: signerAddress,
@@ -129,6 +194,8 @@ export async function submitGenericSorobanTx({
 
   if (!signedXdr) throw new Error('Transaction signing was cancelled.');
 
+  // Guard against wallet/network changes that occurred while the signing popup was open.
+  assertTxSession('pre-submit');
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');
   const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await pool.sendTransaction(signedTx);
@@ -177,6 +244,9 @@ export async function submitGenericSorobanTx({
 
   onStatusUpdate?.('Transaction confirmed successfully on-chain!');
   return { hash: txHash, status: 'SUCCESS' };
+  } finally {
+    guardHandle?.release();
+  }
 }
 
 /**
@@ -202,7 +272,27 @@ export async function submitAuthorizedSorobanTx({
   credentialId?: string;
 }) {
   txParams.onStatusUpdate?.('Verifying device authority...');
+  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+    txParams.session.assertSessionMatches({
+      epoch: txParams.expectedSessionEpoch,
+      address: txParams.signerAddress,
+      provider: txParams.walletProvider,
+      networkPassphrase: txParams.networkPassphrase,
+      assetId: txParams.assetId,
+      allowedAssets: txParams.allowedAssets,
+    });
+  }
   const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
+  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+    txParams.session.assertSessionMatches({
+      epoch: txParams.expectedSessionEpoch,
+      address: txParams.signerAddress,
+      provider: txParams.walletProvider,
+      networkPassphrase: txParams.networkPassphrase,
+      assetId: txParams.assetId,
+      allowedAssets: txParams.allowedAssets,
+    });
+  }
   txParams.onStatusUpdate?.(
     `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
   );

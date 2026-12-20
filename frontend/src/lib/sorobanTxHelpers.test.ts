@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
+  Networks: {
+    TESTNET: 'Test SDF Network ; September 2015',
+    STANDALONE: 'Standalone Network ; February 2017',
+    PUBLIC: 'Public Global Stellar Network ; September 2015',
+  },
   Contract: class { call() { return {}; } },
   TransactionBuilder: class {
     addOperation() { return this; }

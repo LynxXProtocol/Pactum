@@ -32,6 +32,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
@@ -44,6 +45,12 @@ import {
   parseDemoRoute,
   type DemoRole,
 } from './features/pacts';
+import {
+  BUYER_FUNDING_DEMO_PREFIX,
+  BuyerFundingDemo,
+  parseBuyerFundingDemoRoute,
+  type FixtureScenario,
+} from './features/pacts/buyerFunding';
 import { fetchArbitrator } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
 
@@ -273,6 +280,7 @@ export default function App() {
   const [sellerLookupAddress, setSellerLookupAddress] = useState<string | null>(null);
   const [sellerFormError, setSellerFormError] = useState<string | null>(null);
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
+  const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -392,6 +400,12 @@ export default function App() {
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      const buyerFundingScenarioFromPath = parseBuyerFundingDemoRoute(path);
+      if (buyerFundingScenarioFromPath) {
+        setBuyerFundingScenario(buyerFundingScenarioFromPath);
+        setActivePage('buyer-funding-demo');
+        return;
+      }
       if (path === '/receipt' || path.startsWith('/receipt/')) {
         setActivePage('public-receipt');
         return;
@@ -477,6 +491,23 @@ export default function App() {
           onLaunchApp={() => setActivePage('dashboard')}
         />
       </>
+    );
+  }
+
+  if (activePage === 'buyer-funding-demo') {
+    return (
+      <BuyerFundingDemo
+        key={buyerFundingScenario}
+        scenario={buyerFundingScenario}
+        onSelectScenario={(scenario) => {
+          setBuyerFundingScenario(scenario);
+          window.history.pushState({}, '', `${BUYER_FUNDING_DEMO_PREFIX}/${scenario}`);
+        }}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
     );
   }
 
@@ -602,6 +633,31 @@ export default function App() {
                 </svg>
               </span>
               Create Commitment
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'funding' ? 'active' : ''}`}
+              id="nav-funding"
+              aria-label="Funding Prerequisites navigation"
+              onClick={() => {
+                setActivePage('funding');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 5v6M5 8h6" />
+                </svg>
+              </span>
+              Funding Prerequisites
             </button>
 
             <button
@@ -973,7 +1029,9 @@ export default function App() {
                       ? 'Commitments'
                       : activePage === 'create'
                         ? 'Create Commitment'
-                        : activePage === 'delivery'
+                        : activePage === 'funding'
+                          ? 'Funding Prerequisites'
+                          : activePage === 'delivery'
                           ? 'Proof of Delivery'
                           : activePage === 'attest'
                             ? 'Attest'
@@ -1419,6 +1477,28 @@ export default function App() {
               </div>
             </div>
 
+            <div className="inline-alert info">
+              <span>
+                Preparing a funded Payment Pact? Review the{' '}
+                <button
+                  type="button"
+                  className="funding-link"
+                  onClick={() => setActivePage('funding')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  funding prerequisites
+                </button>{' '}
+                first. You only need a public Stellar address, a connected wallet, and Testnet XLM
+                from Friendbot. No secret key is needed.
+              </span>
+            </div>
+
             <RemoteErrorBoundary remoteName="wizard">
               <Suspense fallback={<RemoteFallback label="Create Commitment wizard" />}>
                 <CreateCommitmentWizard
@@ -1434,6 +1514,13 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Funding Prerequisites
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'funding' ? 'active' : ''}`} id="page-funding">
+            <FundingPrerequisitesPage onContinueToCreate={() => setActivePage('create')} />
           </section>
 
           {/* ──────────────────────────────────────────────

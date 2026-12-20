@@ -216,3 +216,20 @@ jobs:
       run: 'echo "One or more checks in this group failed; see the individual steps above." >&2
 
         exit 1'
+  manifest-checks:
+    name: Deployment & ABI Manifest Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Set up Node.js (.nvmrc)
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+    - name: Check deployment and ABI manifests for drift (PACT-052)
+      run: npm run check:manifests
+    - name: Run deployment and ABI manifest test suite
+      run: npm run test:manifests

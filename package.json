@@ -30,7 +30,12 @@
     "test:ids": "node scripts/ci/check-numeric-ids.test.mjs",
     "prepare": "husky || true",
     "check:reproducible": "node scripts/ci/check-reproducible-installs.mjs",
-    "test:reproducible": "node --test scripts/ci/check-reproducible-installs.test.mjs"
+    "test:reproducible": "node --test scripts/ci/check-reproducible-installs.test.mjs",
+    "check:handbook": "node scripts/ci/check-operations-handbook.mjs",
+    "test:handbook": "node --test scripts/ci/check-operations-handbook.test.mjs",
+    "check:manifests": "node config/networks/validate.mjs check",
+    "test:manifests": "node --test config/networks/validate.test.mjs",
+    "generate:abi": "node config/networks/validate.mjs generate-abi"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.75.0",
