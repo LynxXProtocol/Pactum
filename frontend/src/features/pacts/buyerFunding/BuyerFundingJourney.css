@@ -197,6 +197,11 @@
   font-weight: 600;
 }
 
+.bfj-dl--money dd {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .bfj-backdrop {
   position: fixed;
   inset: 0;
@@ -205,6 +210,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
   background: rgba(15, 23, 42, 0.55);
 }
 
@@ -213,8 +219,33 @@
   width: min(40rem, 100%);
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
-  overflow-y: auto;
+  overflow: hidden;
+  padding: 0;
   box-shadow: 0 24px 48px rgba(15, 23, 42, 0.3);
+}
+
+.bfj-dialog-body {
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.bfj-dialog-footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 16px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--bfj-border);
+  background: var(--bfj-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .bfj-dialog h3:focus {
@@ -253,6 +284,7 @@
   font-weight: 600;
   font-size: 0.9375rem;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 .bfj-button--primary {
@@ -302,7 +334,13 @@
 @media (max-width: 480px) {
   .bfj-backdrop {
     padding: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
     align-items: flex-end;
+  }
+
+  .bfj-dialog {
+    max-height: calc(100dvh - 16px);
+    border-radius: 14px 14px 10px 10px;
   }
 
   .bfj-dl {
@@ -312,6 +350,15 @@
 
   .bfj-dl dd {
     margin-bottom: 8px;
+  }
+
+  .bfj-actions--footer {
+    position: sticky;
+    bottom: 0;
+    padding: 10px 0 max(10px, env(safe-area-inset-bottom, 0px));
+    background: var(--bfj-card);
+    border-top: 1px solid var(--bfj-border);
+    z-index: 10;
   }
 
   .bfj-actions .bfj-button {

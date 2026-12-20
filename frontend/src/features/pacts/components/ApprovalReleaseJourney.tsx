@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatTokenAmount } from '../canonicalIntent';
 import { useApprovalReleaseJourney } from '../useApprovalReleaseJourney';
+import { useMobileWalletReturn } from '../useMobileTouchSupport';
 import type {
   Network,
   PactApprovalDataSource,
@@ -66,6 +67,22 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
     maxStalenessMs,
   });
 
+  // Preserve an active `signing` operation when the mobile wallet returns:
+  // invoking destructive `refresh()` mid-flight would dispatch LOAD_START,
+  // clearing `intent` and discarding RELEASE_RESULT when executeRelease() settles.
+  // Disconnected and stale-return banners still surface via useMobileWalletReturn.
+  const { walletReturn, dismissWalletReturn } = useMobileWalletReturn({
+    activePendingAction: state.status === 'signing' ? 'release_signing' : null,
+    walletConnected: Boolean(connectedAddress),
+    onReturnReconcile: () => {
+      if (state.status === 'signing') {
+        return true;
+      }
+      return refresh();
+    },
+    staleAfterMs: maxStalenessMs,
+  });
+
   const containerStyle: React.CSSProperties = {
     maxWidth: '42rem',
     width: '100%',
@@ -125,6 +142,37 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
       </header>
 
       <div role="status" aria-live="polite" style={{ fontSize: '0.875rem' }}>
+        {walletReturn.message && (
+          <div
+            role={walletReturn.status === 'returned_reconciling' ? 'status' : 'alert'}
+            data-wallet-return-status={walletReturn.status}
+            style={{
+              padding: '0.75rem',
+              marginBottom: '0.5rem',
+              borderRadius: '8px',
+              background: walletReturn.status === 'returned_reconciling' ? '#eff6ff' : '#fffbeb',
+              border: `1px solid ${walletReturn.status === 'returned_reconciling' ? '#93c5fd' : '#fcd34d'}`,
+              color: walletReturn.status === 'returned_reconciling' ? '#1e40af' : '#92400e',
+            }}
+          >
+            <p style={{ margin: '0 0 0.5rem' }}>{walletReturn.message}</p>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              {walletReturn.status === 'returned_disconnected' && onConnectWallet && (
+                <button type="button" onClick={onConnectWallet} style={buttonPrimary}>
+                  Reconnect Wallet
+                </button>
+              )}
+              {(walletReturn.status === 'returned_stale' || walletReturn.status === 'failed') && (
+                <button type="button" onClick={() => void refresh()} style={buttonPrimary}>
+                  Refresh Latest State
+                </button>
+              )}
+              <button type="button" onClick={dismissWalletReturn} style={buttonSecondary}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
         {state.status === 'loading' && <p>Loading delivered revision and payout preview…</p>}
 
         {state.status === 'empty' && (
@@ -236,7 +284,7 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
             style={{ padding: '0.75rem', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }}
           >
             <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.9375rem' }}>Exact Payout Preview</h3>
-            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 0.75rem', fontSize: '0.875rem' }}>
+            <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: '0.25rem 0.75rem', fontSize: '0.875rem', fontVariantNumeric: 'tabular-nums' }}>
               <dt style={{ color: '#475569' }}>Gross Escrow</dt>
               <dd style={{ margin: 0, fontWeight: 600 }}>
                 {formatTokenAmount(state.preview.grossAmount, state.preview.decimals)} {state.preview.asset.code}
