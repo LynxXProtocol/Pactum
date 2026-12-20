@@ -73,6 +73,14 @@ export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
 
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
+export {
+  createBrowserPasskeyCapabilityDetector,
+  type PasskeyCapabilityDetector,
+  type PasskeyCapabilityEnvironment,
+  type PasskeyCapabilityResult,
+  type PasskeyUnavailableReason,
+} from './passkeyOnboarding';
 export {
   DEFAULT_INBOX_PAGE_SIZE,
   MAX_INBOX_PAGE_SIZE,
