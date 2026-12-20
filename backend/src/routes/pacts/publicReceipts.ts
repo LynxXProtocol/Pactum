@@ -102,7 +102,7 @@ export function createPublicReceiptsRouter(auth: AuthService, store: ReceiptLink
       if (!evidence) { res.status(404).json({ error: 'RECEIPT_UNAVAILABLE' }); return; }
       const link = await store.create({ token: randomBytes(32).toString('base64url'), owner,
         pactId: parsed.data.pactId, fingerprint: fingerprint(evidence), revoked: false });
-      res.status(201).json({ token: link.token, consentVersion: RECEIPT_CONSENT_VERSION });
+      res.status(201).json({ token: link.token, sharePath: '/receipt/' + link.token, consentVersion: RECEIPT_CONSENT_VERSION });
     } catch { res.status(503).json({ error: 'RECEIPT_UNAVAILABLE' }); }
   });
   router.get('/:token', async (req, res) => {
