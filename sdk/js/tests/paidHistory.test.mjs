@@ -1,6 +1,6 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { PaidHistoryClient, PaidHistoryError, parsePublicCompletionReceipt } from '../src/paidHistory.ts';
+import { PaidHistoryClient, PaidHistoryError, parsePublicCompletionReceipt } from '../src/paidHistory';
 
 const subject = 'G' + 'A'.repeat(55);
 const profile = {
