@@ -117,9 +117,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
           <div className="commitment-parties">
             {commitment.issuer} &rarr; {commitment.counterparty}
           </div>
-          <div className="commitment-due">
-            {formatDeadline(commitment.due_at)}
-          </div>
+          <div className="commitment-due">{formatDeadline(commitment.due_at)}</div>
         </div>
         <div
           className="commitment-status"
@@ -1024,33 +1022,6 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'delivery'
-                        ? 'Proof of Delivery'
-                        : activePage === 'receipt'
-                          ? 'Receipt & Export'
-                          : activePage === 'attest'
-                          ? 'Attest'
-                          : activePage === 'dispute'
-                            ? 'Raise Dispute'
-                            : activePage === 'resolve'
-                              ? 'Resolve Dispute'
-                              : activePage === 'lookup'
-                                ? 'Get Commitment'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : activePage === 'mobile-flows'
-                                    ? 'Payment Pacts Flows'
-                                    : activePage === 'mesh'
-                                      ? 'BFT Mesh Network'
-                                      : activePage === 'initialize'
-                                        ? 'Initialize'
-                                        : activePage === 'demo'
-                                          ? 'Demo Mode'
-                                          : 'Dashboard'}
                   : activePage === 'seller-profile'
                     ? 'Seller Profile'
                     : activePage === 'commitments'
@@ -1059,25 +1030,27 @@ export default function App() {
                         ? 'Create Commitment'
                         : activePage === 'delivery'
                           ? 'Proof of Delivery'
-                          : activePage === 'attest'
-                            ? 'Attest'
-                            : activePage === 'dispute'
-                              ? 'Raise Dispute'
-                              : activePage === 'resolve'
-                                ? 'Resolve Dispute'
-                                : activePage === 'lookup'
-                                  ? 'Get Commitment'
-                                  : activePage === 'initialize'
-                                    ? 'Initialize'
-                                    : activePage === 'mobile-flows'
-                                      ? 'Payment Pacts Flows'
-                                      : activePage === 'mesh'
-                                        ? 'BFT Mesh Network'
-                                        : activePage === 'initialize'
-                                          ? 'Initialize'
-                                          : activePage === 'demo'
-                                            ? 'Demo Mode'
-                                            : 'Dashboard'}
+                          : activePage === 'receipt'
+                            ? 'Receipt & Export'
+                            : activePage === 'attest'
+                              ? 'Attest'
+                              : activePage === 'dispute'
+                                ? 'Raise Dispute'
+                                : activePage === 'resolve'
+                                  ? 'Resolve Dispute'
+                                  : activePage === 'lookup'
+                                    ? 'Get Commitment'
+                                    : activePage === 'initialize'
+                                      ? 'Initialize'
+                                      : activePage === 'mobile-flows'
+                                        ? 'Payment Pacts Flows'
+                                        : activePage === 'mesh'
+                                          ? 'BFT Mesh Network'
+                                          : activePage === 'initialize'
+                                            ? 'Initialize'
+                                            : activePage === 'demo'
+                                              ? 'Demo Mode'
+                                              : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1493,10 +1466,7 @@ export default function App() {
           {/* ──────────────────────────────────────────────
          PAGE: Private Receipt and Export (PACT-102 / #444)
          ────────────────────────────────────────────── */}
-          <section
-            className={`page ${activePage === 'receipt' ? 'active' : ''}`}
-            id="page-receipt"
-          >
+          <section className={`page ${activePage === 'receipt' ? 'active' : ''}`} id="page-receipt">
             <div className="section-header">
               <div>
                 <div className="section-title">Payment Receipt</div>
@@ -2326,8 +2296,7 @@ export default function App() {
                           <strong>Counterparty:</strong> {lookupResult.counterparty}
                         </div>
                         <div>
-                          <strong>Due:</strong>{' '}
-                          {formatDeadline(lookupResult.due_at)}
+                          <strong>Due:</strong> {formatDeadline(lookupResult.due_at)}
                         </div>
                         {lookupResult.outcome && (
                           <div>
