@@ -6,12 +6,13 @@
   "abiVersion": "1.0.0",
   "sorobanSdkVersion": "22.0.0",
   "source": "contracts/pact_bridge/src/lib.rs",
-  "abiHash": "sha256:bbad6a16ce798d726d3708bb8e74c5990dd063631d23f44c7278eb128bca40fc",
+  "abiHash": "sha256:28096c4155609135d622fc19d89815c83bbdaf39fb0d1e6734924100ccdb7c89",
   "methodCount": 11,
+  "typeCount": 4,
   "errorCount": 16,
   "methods": [
     {
-      "name": "bind_escrow",
+      "name": "bind_escrow_v2",
       "params": [
         {
           "name": "pact_id",
@@ -46,16 +47,8 @@
           "type": "BytesN<32>"
         },
         {
-          "name": "provider",
-          "type": "Address"
-        },
-        {
-          "name": "provider_version",
-          "type": "u32"
-        },
-        {
-          "name": "provider_code_hash",
-          "type": "BytesN<32>"
+          "name": "identity",
+          "type": "ProviderIdentity"
         }
       ],
       "returns": "EscrowBinding"
@@ -223,6 +216,132 @@
         }
       ],
       "returns": "bool"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::BindingStatus",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Bound",
+          "value": 0
+        },
+        {
+          "name": "Funded",
+          "value": 1
+        },
+        {
+          "name": "Finalized",
+          "value": 2
+        },
+        {
+          "name": "Cancelled",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "types::EscrowBinding",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "network",
+          "type": "Symbol"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        },
+        {
+          "name": "buyer",
+          "type": "Address"
+        },
+        {
+          "name": "seller",
+          "type": "Address"
+        },
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "terms_digest",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "provider_version",
+          "type": "u32"
+        },
+        {
+          "name": "provider_code_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "status",
+          "type": "BindingStatus"
+        },
+        {
+          "name": "bound_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "types::ProviderIdentity",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "code_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "name": "types::ProviderSpec",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "code_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "immutable",
+          "type": "bool"
+        },
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ]
     }
   ],
   "errors": [

@@ -6,8 +6,9 @@
   "abiVersion": "1.0.0",
   "sorobanSdkVersion": "22.0.0",
   "source": "contracts/fraud_verifier/src/lib.rs",
-  "abiHash": "sha256:4366bb4e9669105022372c76761cbdf81fdac53dd901e306b33c60d75a72aec1",
+  "abiHash": "sha256:592aa024ec8a6f7e30e3a20d705b360a61d72171096e100de2a883e577501ccd",
   "methodCount": 6,
+  "typeCount": 2,
   "errorCount": 0,
   "methods": [
     {
@@ -87,6 +88,44 @@
         }
       ],
       "returns": "bool"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::CommitmentData",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "types::MerkleProof",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "siblings",
+          "type": "Vec<BytesN<32>>"
+        },
+        {
+          "name": "path_bits",
+          "type": "Vec<u32>"
+        }
+      ]
     }
   ],
   "errors": []

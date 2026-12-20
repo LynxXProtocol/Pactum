@@ -8,7 +8,7 @@
  * Deployed contract address (testnet):
  * CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E
  */
-import { Contract, Keypair, rpc, scValToNative } from '@stellar/stellar-sdk';
+import { Contract, Keypair, StrKey, rpc, scValToNative } from '@stellar/stellar-sdk';
 import { DEFAULT_CONTRACT_ID, resolveDeployment, resolveNetwork } from './networks';
 import { invokeContract, queryContract, type TxOptions } from './transaction';
 import { decodeCommitment, decodeReputation } from './xdr';
@@ -85,11 +85,22 @@ export class PactumClient {
       config?.networkPassphrase,
     );
 
+    // Route every named network (including explicit contractId overrides) through
+    // resolveDeployment so unreviewed or mismatched mainnet IDs always fail closed.
+    // Callers needing an explicitly unverified deployment must use network: 'custom'
+    // with explicit rpcUrl and networkPassphrase.
     const contractId =
-      config?.contractId ??
-      (targetNetwork === 'custom'
-        ? DEFAULT_CONTRACT_ID
-        : resolveDeployment(targetNetwork, 'registry').contractId);
+      targetNetwork === 'custom'
+        ? (config?.contractId ?? DEFAULT_CONTRACT_ID)
+        : resolveDeployment(targetNetwork, 'registry', {
+            overrideContractId: config?.contractId,
+          }).contractId;
+
+    if (!StrKey.isValidContract(contractId)) {
+      throw new Error(
+        `PactumClient: invalid contractId '${contractId}'. Expected a valid checksummed 56-character C... contract StrKey.`,
+      );
+    }
 
     this.opts = {
       rpcServer: new rpc.Server(rpcUrl, { allowHttp: false }),

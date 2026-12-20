@@ -6,8 +6,9 @@
   "abiVersion": "1.0.0",
   "sorobanSdkVersion": "22.0.0",
   "source": "contracts/timelock/src/lib.rs",
-  "abiHash": "sha256:2f9ebb5ed4b23c671e1ae7b63b2923da39d898f6b04c36fedd21ff2bfda36e6e",
+  "abiHash": "sha256:b08c11a73e1e389208cebf6d4d3fa3b3885c70fa0b3857009262bae7b87cc9c0",
   "methodCount": 14,
+  "typeCount": 3,
   "errorCount": 13,
   "methods": [
     {
@@ -152,6 +153,91 @@
         }
       ],
       "returns": "()"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::Proposal",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "target",
+          "type": "Address"
+        },
+        {
+          "name": "action",
+          "type": "ProposalAction"
+        },
+        {
+          "name": "proposer",
+          "type": "Address"
+        },
+        {
+          "name": "admin_epoch",
+          "type": "u32"
+        },
+        {
+          "name": "queued_at",
+          "type": "u64"
+        },
+        {
+          "name": "eta",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "state",
+          "type": "ProposalState"
+        },
+        {
+          "name": "description_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "name": "types::ProposalAction",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Upgrade",
+          "types": [
+            "BytesN<32>",
+            "u32"
+          ]
+        },
+        {
+          "name": "SetUpgradeAdmin",
+          "types": [
+            "Address"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "types::ProposalState",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Queued",
+          "value": 0
+        },
+        {
+          "name": "Executed",
+          "value": 1
+        },
+        {
+          "name": "Cancelled",
+          "value": 2
+        }
+      ]
     }
   ],
   "errors": [

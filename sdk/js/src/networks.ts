@@ -1,4 +1,4 @@
-import { Networks } from '@stellar/stellar-sdk';
+import { Networks, StrKey } from '@stellar/stellar-sdk';
 import localManifest from '../../../config/networks/local.json';
 import futurenetManifest from '../../../config/networks/futurenet.json';
 import testnetManifest from '../../../config/networks/testnet.json';
@@ -52,11 +52,12 @@ export interface ResolvedContractDeployment {
   contract: string;
   contractId: string;
   source: 'manifest' | 'override';
+  manifestVerified: boolean;
   crate: string;
-  crateVersion: string;
+  crateVersion: string | null;
   codeHash: string | null;
-  abiVersion: string;
-  abiHash: string;
+  abiVersion: string | null;
+  abiHash: string | null;
   storageSchemaVersion: number | null;
   artifactReview: {
     status: string;
@@ -83,8 +84,8 @@ export const DEPLOYMENT_MANIFESTS: Readonly<Record<ManifestNetwork, NetworkDeplo
   });
 
 const pinnedTestnetRegistryId = DEPLOYMENT_MANIFESTS.testnet.contracts.registry?.contractId;
-if (!pinnedTestnetRegistryId) {
-  throw new Error('config/networks/testnet.json is missing contracts.registry.contractId.');
+if (!pinnedTestnetRegistryId || !StrKey.isValidContract(pinnedTestnetRegistryId)) {
+  throw new Error('config/networks/testnet.json is missing a valid contracts.registry.contractId.');
 }
 
 /** Canonical Pactum registry contract address on testnet (derived from config/networks/testnet.json). */
@@ -115,6 +116,37 @@ export interface ResolvedNetwork {
   networkPassphrase: string;
 }
 
+const ISO_DATE_OR_TIMESTAMP_REGEX =
+  /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?Z)?$/;
+
+function isValidIsoDateOrTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const match = value.match(ISO_DATE_OR_TIMESTAMP_REGEX);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+
+  const checkDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    checkDate.getUTCFullYear() !== year ||
+    checkDate.getUTCMonth() !== month - 1 ||
+    checkDate.getUTCDate() !== day
+  ) {
+    return false;
+  }
+
+  if (match[4] !== undefined) {
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = Number(match[6]);
+    if (hour > 23 || minute > 59 || second > 59) return false;
+  }
+
+  return true;
+}
+
 function isArtifactReviewSignedOff(entry: ContractManifestEntry): boolean {
   const review = entry.artifactReview;
   return (
@@ -124,8 +156,7 @@ function isArtifactReviewSignedOff(entry: ContractManifestEntry): boolean {
     /^sha256:[0-9a-f]{64}$/.test(entry.codeHash) &&
     typeof review.reviewedBy === 'string' &&
     review.reviewedBy.trim().length > 0 &&
-    typeof review.reviewedAt === 'string' &&
-    review.reviewedAt.trim().length > 0 &&
+    isValidIsoDateOrTimestamp(review.reviewedAt) &&
     typeof review.evidence === 'string' &&
     review.evidence.trim().length > 0
   );
@@ -133,9 +164,14 @@ function isArtifactReviewSignedOff(entry: ContractManifestEntry): boolean {
 
 /**
  * Resolves a pinned contract deployment from `config/networks/`.
- * Fails closed if the requested network has no pinned ID (including mainnet
- * before artifact review sign-off), if ABI/code-hash expectations mismatch, or
- * if `requireSignedOff` is set on an unreviewed artifact.
+ *
+ * Security & provenance guarantees:
+ * - Rejects invalid Soroban contract StrKeys (including checksum failures) for both pinned IDs and overrides.
+ * - Fails closed on `mainnet` unless the manifest entry has a pinned `contractId`, a complete
+ *   signed-off artifact review with verified `codeHash`, AND any `overrideContractId` matches that pin.
+ * - On non-mainnet networks, an `overrideContractId` that differs from the pinned address (or when
+ *   the manifest ID is `null`) cannot satisfy verification expectations (`requireSignedOff`,
+ *   `expectedAbiVersion`, `expectedCodeHash`) and returns explicitly unverified provenance metadata.
  */
 export function resolveDeployment(
   network: ManifestNetwork = 'testnet',
@@ -156,11 +192,73 @@ export function resolveDeployment(
     );
   }
 
-  const signedOff = isArtifactReviewSignedOff(entry);
-  if (network === 'mainnet' && entry.contractId !== null && !signedOff) {
+  if (entry.contractId !== null && !StrKey.isValidContract(entry.contractId)) {
     throw new Error(
-      `PactumClient: mainnet contract '${contractName}' cannot be used from manifest until artifact review is signed off.`,
+      `PactumClient: pinned contract ID for '${contractName}' on '${network}' is not a valid checksummed Soroban contract StrKey.`,
     );
+  }
+
+  const hasOverride = options.overrideContractId !== undefined;
+  if (hasOverride && !StrKey.isValidContract(options.overrideContractId!)) {
+    throw new Error(
+      `PactumClient: invalid contractId override for '${contractName}' on '${network}'. Expected a valid checksummed 56-character C... contract StrKey.`,
+    );
+  }
+
+  const signedOff = isArtifactReviewSignedOff(entry);
+
+  // Mainnet fails closed unless a signed-off pinned ID exists AND any override matches it.
+  if (network === 'mainnet') {
+    if (!entry.contractId || !signedOff) {
+      throw new Error(
+        `PactumClient: mainnet '${contractName}' contract ID is excluded until artifact review is signed off in config/networks/mainnet.json.`,
+      );
+    }
+    if (hasOverride && options.overrideContractId !== entry.contractId) {
+      throw new Error(
+        `PactumClient: mainnet contractId override for '${contractName}' does not match the signed-off pinned contractId in config/networks/mainnet.json.`,
+      );
+    }
+  }
+
+  const overrideMatchesPin =
+    hasOverride && entry.contractId !== null && options.overrideContractId === entry.contractId;
+  const isUnverifiedOverride = hasOverride && !overrideMatchesPin;
+  const hasExpectations = Boolean(
+    options.requireSignedOff || options.expectedAbiVersion || options.expectedCodeHash,
+  );
+
+  // Never satisfy verification expectations using a manifest entry for a different address.
+  if (isUnverifiedOverride) {
+    if (hasExpectations) {
+      throw new Error(
+        `PactumClient: contractId override for '${contractName}' on '${network}' is not covered by the pinned manifest entry, so verification expectations cannot be satisfied.`,
+      );
+    }
+
+    return {
+      environment: manifest.environment,
+      network: manifest.network,
+      networkPassphrase: manifest.networkPassphrase,
+      networkFingerprint: manifest.networkFingerprint,
+      rpcUrl: manifest.rpcUrl,
+      contract: contractName,
+      contractId: options.overrideContractId!,
+      source: 'override',
+      manifestVerified: false,
+      crate: entry.crate,
+      crateVersion: null,
+      codeHash: null,
+      abiVersion: null,
+      abiHash: null,
+      storageSchemaVersion: null,
+      artifactReview: {
+        status: 'unverified',
+        signedOff: false,
+        reviewedBy: null,
+        reviewedAt: null,
+      },
+    };
   }
 
   if (options.requireSignedOff && !signedOff) {
@@ -183,11 +281,9 @@ export function resolveDeployment(
 
   const effectiveContractId = options.overrideContractId ?? entry.contractId;
   if (!effectiveContractId) {
-    const reason =
-      network === 'mainnet'
-        ? `Mainnet '${contractName}' contract ID is excluded until artifact review is signed off in config/networks/mainnet.json.`
-        : `No '${contractName}' contract ID is pinned for '${network}' in config/networks/${network}.json. Pass 'contractId' explicitly to override.`;
-    throw new Error(`PactumClient: ${reason}`);
+    throw new Error(
+      `PactumClient: No '${contractName}' contract ID is pinned for '${network}' in config/networks/${network}.json. Pass 'contractId' explicitly to override.`,
+    );
   }
 
   return {
@@ -198,7 +294,8 @@ export function resolveDeployment(
     rpcUrl: manifest.rpcUrl,
     contract: contractName,
     contractId: effectiveContractId,
-    source: options.overrideContractId ? 'override' : 'manifest',
+    source: 'manifest',
+    manifestVerified: signedOff,
     crate: entry.crate,
     crateVersion: entry.crateVersion,
     codeHash: entry.codeHash,

@@ -6,8 +6,9 @@
   "abiVersion": "1.0.0",
   "sorobanSdkVersion": "22.0.0",
   "source": "contracts/state_channel/src/lib.rs",
-  "abiHash": "sha256:a0577580a572125d0a69c7474fe61398acadf82e9bb9b9961883538e0bf42690",
+  "abiHash": "sha256:e080e7ca0e11686391b24dc35329bf5e4af7e23b5097f290d918f22193f61388",
   "methodCount": 5,
+  "typeCount": 3,
   "errorCount": 13,
   "methods": [
     {
@@ -115,6 +116,118 @@
         }
       ],
       "returns": "()"
+    }
+  ],
+  "types": [
+    {
+      "name": "Channel",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "party_a",
+          "type": "Address"
+        },
+        {
+          "name": "party_b",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "balance_a",
+          "type": "i128"
+        },
+        {
+          "name": "balance_b",
+          "type": "i128"
+        },
+        {
+          "name": "ruleset_contract",
+          "type": "Address"
+        },
+        {
+          "name": "status",
+          "type": "ChannelStatus"
+        },
+        {
+          "name": "dispute_window",
+          "type": "u64"
+        },
+        {
+          "name": "dispute_started_at",
+          "type": "u64"
+        },
+        {
+          "name": "disputer",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "latest_nonce",
+          "type": "u64"
+        },
+        {
+          "name": "latest_balance_a",
+          "type": "i128"
+        },
+        {
+          "name": "latest_balance_b",
+          "type": "i128"
+        },
+        {
+          "name": "latest_state_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "name": "ChannelStatus",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Open",
+          "value": 0
+        },
+        {
+          "name": "Disputed",
+          "value": 1
+        },
+        {
+          "name": "Closed",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "StateProof",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "channel_id",
+          "type": "u64"
+        },
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "balance_a",
+          "type": "i128"
+        },
+        {
+          "name": "balance_b",
+          "type": "i128"
+        },
+        {
+          "name": "state_hash",
+          "type": "BytesN<32>"
+        }
+      ]
     }
   ],
   "errors": [
