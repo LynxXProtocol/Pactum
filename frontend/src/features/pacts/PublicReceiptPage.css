@@ -1,0 +1,13 @@
+.receipt-page { min-height: 100vh; padding: clamp(1rem, 4vw, 4rem); background: #10131e; color: #eef0fa; }
+.receipt-back { color: #b9c1ff; }
+.receipt-card { max-width: 48rem; margin: 2rem auto; padding: clamp(1rem, 4vw, 3rem); border: 1px solid #383e55; border-radius: 1rem; background: #1a1e2d; }
+.receipt-eyebrow { color: #adb8ff; font-size: .85rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.receipt-card h1 { font-size: clamp(1.7rem, 4vw, 2.7rem); line-height: 1.15; }
+.receipt-card p { line-height: 1.6; }
+.receipt-card form, .receipt-card section { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #383e55; }
+.receipt-input-row { display: flex; gap: .7rem; margin-top: .5rem; flex-wrap: wrap; }
+.receipt-input-row input { min-width: 0; flex: 1 1 15rem; padding: .75rem; color: inherit; background: #10131e; border: 1px solid #68718f; border-radius: .5rem; }
+.receipt-card button { padding: .75rem 1rem; background: #a9b5ff; color: #111629; border: 0; border-radius: .5rem; cursor: pointer; font-weight: 600; }
+.receipt-card a { color: #b9c1ff; }
+.receipt-card dt { font-weight: 700; margin-top: .8rem; }
+.receipt-card dd { margin: .25rem 0; overflow-wrap: anywhere; }
