@@ -114,3 +114,9 @@ workflow. Full contract, state, privacy, responsive and screenshot details live 
 - `SellerProfilePanel.interaction.test.tsx` — jsdom interaction tests: wallet
   disconnect/connect, loading, retry, refresh failure, stale, empty, legacy failure,
   and no fetch before an address exists.
+
+## Buyer acceptance and funding (PACT-093 / #501)
+
+See [`buyerFunding/README.md`](./buyerFunding/README.md) for the buyer share-link
+journey: terms review, canonical-intent consent, funding states, invariants and
+rollback.
