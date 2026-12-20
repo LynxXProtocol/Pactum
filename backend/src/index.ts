@@ -1,3 +1,5 @@
+import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
+import { PaidHistoryCorrectionService, PostgresPaidHistoryCorrectionStore, PostgresPaidHistoryProjectorStore } from './reputation/paid-history';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -213,6 +215,10 @@ const sharedPactStore = new PostgresPactStore(pool);
 // Mount the routers
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const publicReceiptsRouter = createPublicReceiptsRouter(sharedAuthService, new PostgresReceiptLinkStore(pool), new PaidHistoryCorrectionService({ projectorStore: new PostgresPaidHistoryProjectorStore(pool), correctionStore: new PostgresPaidHistoryCorrectionStore(pool) }));
+app.use('/pacts/public-receipts', publicReceiptsRouter);
+app.use('/api/pacts/public-receipts', publicReceiptsRouter);
 
 const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
   inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
