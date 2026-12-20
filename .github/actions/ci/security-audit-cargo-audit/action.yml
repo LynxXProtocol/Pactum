@@ -1,0 +1,25 @@
+name: Cargo Security Audit
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+  - name: Cache Cargo registry
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.cargo/registry
+        ~/.cargo/git
+      key: ${{ runner.os }}-cargo-audit-${{ hashFiles('contracts/Cargo.lock') }}
+      restore-keys: |
+        ${{ runner.os }}-cargo-audit-
+  - name: Install cargo-audit
+    run: cargo install --locked --version 0.23.0 cargo-audit
+    shell: bash
+  - name: Run cargo audit
+    working-directory: contracts
+    run: |
+      echo "🔍 Running cargo audit in contracts/..."
+      cargo audit
+    shell: bash

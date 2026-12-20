@@ -1,0 +1,38 @@
+name: CLI Tests (@pactum/cli)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-cli-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-cli-node-
+  - name: Install workspace dependencies
+    run: npm ci -w packages/cli -w sdk/js -w packages/domain --include-workspace-root=false
+    shell: bash
+  - name: Build shared domain dependency
+    shell: bash
+    run: npm run build -w packages/domain
+  - name: Build SDK dependency
+    working-directory: sdk/js
+    run: npm run build
+    shell: bash
+  - name: Typecheck CLI
+    working-directory: packages/cli
+    run: npm run typecheck
+    shell: bash
+  - name: Run CLI tests
+    working-directory: packages/cli
+    run: npm test
+    shell: bash
+  - name: Build CLI
+    working-directory: packages/cli
+    run: npm run build
+    shell: bash

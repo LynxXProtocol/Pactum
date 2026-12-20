@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { createRedisClientFromEnv } from '../cache/reputationCache';
 import { getCorrelationId } from '../logger/correlation';
 import { logger } from '../logger/logger';
+import { SubscriptionHub, type SubscriptionHubOptions, type SubscriberSocket } from '../payments/subscriptionHub';
+import { getSubscriptionSecretFromEnv, extractTokenFromUrl, verifySubscriptionToken } from '../payments/subscriptionAuth';
 
 /**
  * Minimal Redis pub/sub surface used by WebSocketService. Injectable so tests
