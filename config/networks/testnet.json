@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "environment": "testnet",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "rpcUrl": "https://soroban-testnet.stellar.org",
+  "contracts": {
+    "registry": {
+      "contractId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+      "crate": "registry",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
+      "abiManifest": "config/networks/abi/registry.abi.json",
+      "storageSchemaVersion": 2,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "Public Stellar testnet deployment recorded from repository config; Wasm codeHash left null until reproducible build verification (PACT-045/PACT-051) confirms the on-chain executable digest."
+      }
+    },
+    "timelock": {
+      "contractId": null,
+      "crate": "timelock",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:b08c11a73e1e389208cebf6d4d3fa3b3885c70fa0b3857009262bae7b87cc9c0",
+      "abiManifest": "config/networks/abi/timelock.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "No pinned testnet deployment ID recorded in repository."
+      }
+    },
+    "state_channel": {
+      "contractId": null,
+      "crate": "state_channel",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:e080e7ca0e11686391b24dc35329bf5e4af7e23b5097f290d918f22193f61388",
+      "abiManifest": "config/networks/abi/state_channel.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "No pinned testnet deployment ID recorded in repository."
+      }
+    },
+    "fraud_verifier": {
+      "contractId": null,
+      "crate": "pactum-fraud-verifier",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:592aa024ec8a6f7e30e3a20d705b360a61d72171096e100de2a883e577501ccd",
+      "abiManifest": "config/networks/abi/fraud_verifier.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "No pinned testnet deployment ID recorded in repository."
+      }
+    },
+    "pact_bridge": {
+      "contractId": null,
+      "crate": "pact_bridge",
+      "crateVersion": "0.1.0",
+      "codeHash": null,
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:28096c4155609135d622fc19d89815c83bbdaf39fb0d1e6734924100ccdb7c89",
+      "abiManifest": "config/networks/abi/pact_bridge.abi.json",
+      "storageSchemaVersion": null,
+      "artifactReview": {
+        "status": "pending",
+        "signedOff": false,
+        "reviewedBy": null,
+        "reviewedAt": null,
+        "evidence": null,
+        "notes": "No pinned testnet deployment ID recorded in repository."
+      }
+    }
+  },
+  "compatibility": {
+    "requiresPact045": "reproducible build artifact & Wasm code hash pipeline",
+    "requiresPact051": "signed-off artifact review attestation format",
+    "mainnetPolicy": "exclude-contract-id-until-artifact-review-signed-off"
+  }
+}

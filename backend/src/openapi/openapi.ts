@@ -514,27 +514,44 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/pacts/public-receipts': {
         post: {
           summary: 'Publish a consented completion receipt',
-          description: 'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
+          description:
+            'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: {
-              type: 'object', additionalProperties: false,
-              required: ['pactId', 'consentVersion', 'publish'],
-              properties: {
-                pactId: { type: 'string', minLength: 1, maxLength: 128 },
-                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                publish: { type: 'boolean', enum: [true] },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['pactId', 'consentVersion', 'publish'],
+                  properties: {
+                    pactId: { type: 'string', minLength: 1, maxLength: 128 },
+                    consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                    publish: { type: 'boolean', enum: [true] },
+                  },
+                },
               },
-            } } },
+            },
           },
           responses: {
-            '201': { description: 'Existing or newly created consent link', content: { 'application/json': { schema: {
-              type: 'object', required: ['token', 'sharePath', 'consentVersion'],
-              properties: { token: { type: 'string' }, sharePath: { type: 'string' },
-                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] } },
-            } } } },
+            '201': {
+              description: 'Existing or newly created consent link',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['token', 'sharePath', 'consentVersion'],
+                    properties: {
+                      token: { type: 'string' },
+                      sharePath: { type: 'string' },
+                      consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                    },
+                  },
+                },
+              },
+            },
             '400': { description: 'Explicit consent is missing or invalid' },
             '401': { description: 'Authentication required' },
             '404': { description: 'No eligible verified receipt for this subject' },
@@ -547,19 +564,34 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Read a public completion receipt',
           description: 'Returns settlement evidence only. A receipt does not certify work quality.',
           tags: ['Payment Pacts'],
-          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
           responses: {
-            '200': { description: 'Allowlisted public evidence', content: { 'application/json': { schema: {
-              type: 'object', additionalProperties: false,
-              required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
-              properties: {
-                version: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
-                contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
-                outcome: { type: 'string', enum: ['paid', 'late'] },
-                transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+            '200': {
+              description: 'Allowlisted public evidence',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
+                    properties: {
+                      version: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                      network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
+                      contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
+                      outcome: { type: 'string', enum: ['paid', 'late'] },
+                      transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+                    },
+                  },
+                },
               },
-            } } } },
+            },
             '404': { description: 'Unknown, revoked or no longer eligible' },
             '503': { description: 'Receipt service unavailable' },
           },
@@ -568,7 +600,14 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Revoke a public receipt link',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
-          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
           responses: {
             '204': { description: 'Link revoked' },
             '401': { description: 'Authentication required' },
@@ -745,7 +784,8 @@ export function buildOpenApiSpec(): OpenApiSpec {
               description: 'Unexpected pact inbox store failure (sanitized message)',
             },
             '503': {
-              description: 'Injected payment/work projection or ledger freshness metadata is unavailable',
+              description:
+                'Injected payment/work projection or ledger freshness metadata is unavailable',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/PactInboxError' },
@@ -790,8 +830,18 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/reputation/export/certificate': {
         post: {
           summary: 'Export Reputation Certificate (Verifiable Credential)',
-          description: 'Generates a KMS-signed Verifiable Credential token for a DID.',
+          description:
+            'Generates a KMS-signed Verifiable Credential containing verified reputation data. PACT-088: Credentials now derive from verified facts only (on-chain trust score + PACT-005 paid-history evaluation). Requires authentication and ownership of the address.',
           tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match body address)',
+              schema: { type: 'string' },
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -799,26 +849,135 @@ export function buildOpenApiSpec(): OpenApiSpec {
                 schema: {
                   type: 'object',
                   properties: {
-                    did: { type: 'string', example: 'did:pactum:GABC123...' },
-                    trustScore: { type: 'number', minimum: 0, maximum: 100 },
+                    address: {
+                      type: 'string',
+                      pattern: '^G[A-Z2-7]{55}$',
+                      example: 'GABC123...',
+                      description: 'Stellar address to generate certificate for',
+                    },
                   },
-                  required: ['did', 'trustScore'],
+                  required: ['address'],
                 },
               },
             },
           },
           responses: {
             '200': {
-              description: 'Certificate generated successfully',
+              description: 'Certificate generated successfully with verified data',
               content: {
                 'application/json': {
                   schema: {
                     type: 'object',
                     properties: {
                       message: { type: 'string' },
-                      certificate: { type: 'string' },
+                      certificate: {
+                        type: 'string',
+                        description: 'JWT-encoded W3C Verifiable Credential',
+                      },
+                      verifiedData: {
+                        type: 'object',
+                        properties: {
+                          address: { type: 'string' },
+                          trustScore: {
+                            type: 'number',
+                            nullable: true,
+                            description: 'On-chain trust score (null if archived or unavailable)',
+                          },
+                          paidHistoryEligible: { type: 'boolean' },
+                          policyVersion: { type: 'string' },
+                        },
+                      },
                     },
                   },
+                },
+              },
+            },
+            '400': { description: 'Invalid Stellar address format' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested address' },
+            '500': { description: 'Failed to generate certificate' },
+          },
+        },
+      },
+      '/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions',
+          description:
+            'Deterministically compares two pinned pact versions, reporting canonical terms hash equality, field-level material changes (amount, asset, deadline), and party changes. Only pact participants may compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              description: 'Earlier version number (alias: from)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              description: 'Later version number (alias: to)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed version query parameters' },
+            '401': { description: 'Missing authentication' },
+            '403': { description: 'Caller is not a pact participant' },
+            '404': { description: 'Pact or pinned version not found' },
+            '409': { description: 'Stored terms hash integrity mismatch' },
+          },
+        },
+      },
+      '/api/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions (API Alias)',
+          description: 'Alias of /pacts/{pactId}/versions/compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
                 },
               },
             },
