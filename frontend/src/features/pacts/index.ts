@@ -73,6 +73,14 @@ export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
 
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
+export {
+  createBrowserPasskeyCapabilityDetector,
+  type PasskeyCapabilityDetector,
+  type PasskeyCapabilityEnvironment,
+  type PasskeyCapabilityResult,
+  type PasskeyUnavailableReason,
+} from './passkeyOnboarding';
 export { NotificationCenter, type NotificationCenterProps } from './NotificationCenter';
 export {
   buildAuthorizedPactRoute,
