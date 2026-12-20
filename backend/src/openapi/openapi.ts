@@ -511,6 +511,250 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/public-receipts': {
+        post: {
+          summary: 'Publish a consented completion receipt',
+          description: 'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: { 'application/json': { schema: {
+              type: 'object', additionalProperties: false,
+              required: ['pactId', 'consentVersion', 'publish'],
+              properties: {
+                pactId: { type: 'string', minLength: 1, maxLength: 128 },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                publish: { type: 'boolean', enum: [true] },
+              },
+            } } },
+          },
+          responses: {
+            '201': { description: 'Existing or newly created consent link', content: { 'application/json': { schema: {
+              type: 'object', required: ['token', 'sharePath', 'consentVersion'],
+              properties: { token: { type: 'string' }, sharePath: { type: 'string' },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] } },
+            } } } },
+            '400': { description: 'Explicit consent is missing or invalid' },
+            '401': { description: 'Authentication required' },
+            '404': { description: 'No eligible verified receipt for this subject' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+      },
+      '/pacts/public-receipts/{token}': {
+        get: {
+          summary: 'Read a public completion receipt',
+          description: 'Returns settlement evidence only. A receipt does not certify work quality.',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          responses: {
+            '200': { description: 'Allowlisted public evidence', content: { 'application/json': { schema: {
+              type: 'object', additionalProperties: false,
+              required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
+              properties: {
+                version: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
+                contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
+                outcome: { type: 'string', enum: ['paid', 'late'] },
+                transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+              },
+            } } } },
+            '404': { description: 'Unknown, revoked or no longer eligible' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+        delete: {
+          summary: 'Revoke a public receipt link',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          responses: {
+            '204': { description: 'Link revoked' },
+            '401': { description: 'Authentication required' },
+            '404': { description: 'Link not found or not owned by this subject' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+      },
+      '/pacts': {
+        get: {
+          summary: 'List Authenticated User Pact Inbox',
+          description:
+            'Returns a stable cursor-paginated inbox of active and historical pacts where the authenticated subject is buyer, seller, or resolver (including linked addresses). Supports role, payment_status, and work_status filters plus as-of ledger and data-freshness metadata. Mounted at /pacts and /api/pacts. Compatibility: a bare request with no query string keeps the legacy unpaged behavior and reports limit as the returned item count; supplying any query parameter opts into pagination with default limit 20.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'role',
+              in: 'query',
+              required: false,
+              description: 'Filter by the authenticated subject role in the pact.',
+              schema: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+            },
+            {
+              name: 'payment_status',
+              in: 'query',
+              required: false,
+              description:
+                'Filter by canonical funding/payment status. Values are never collapsed or inferred beyond the injected projection boundary.',
+              schema: {
+                type: 'string',
+                enum: [
+                  'draft',
+                  'awaiting_funding',
+                  'funding_pending',
+                  'funded',
+                  'released',
+                  'refunded',
+                  'cancelled',
+                ],
+              },
+            },
+            {
+              name: 'work_status',
+              in: 'query',
+              required: false,
+              description: 'Filter by independent delivery/work approval status.',
+              schema: {
+                type: 'string',
+                enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+              },
+            },
+            {
+              name: 'cursor',
+              in: 'query',
+              required: false,
+              description:
+                'Opaque keyset cursor returned as next_cursor. Legacy unversioned {time,id} cursors are accepted; malformed or unsupported versions fail closed with 400.',
+              schema: { type: 'string', minLength: 1, maxLength: 1024 },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description:
+                'Maximum number of inbox items to return. Omitted on a request with at least one query parameter defaults to 20; a bare request without query parameters remains legacy-unpaged.',
+              schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Stable keyset-paginated pact inbox page with freshness metadata',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: [
+                      'items',
+                      'next_cursor',
+                      'limit',
+                      'has_more',
+                      'filter',
+                      'as_of',
+                      'freshness',
+                    ],
+                    properties: {
+                      items: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PactInboxItem' },
+                      },
+                      next_cursor: { type: 'string', nullable: true },
+                      limit: {
+                        type: 'integer',
+                        minimum: 0,
+                        maximum: 100,
+                        description:
+                          'Applied page size. 1-100 for paged requests; a legacy bare request reports the returned item count, including 0 for an empty legacy response.',
+                      },
+                      has_more: { type: 'boolean' },
+                      filter: {
+                        type: 'object',
+                        properties: {
+                          role: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+                          payment_status: {
+                            type: 'string',
+                            enum: [
+                              'draft',
+                              'awaiting_funding',
+                              'funding_pending',
+                              'funded',
+                              'released',
+                              'refunded',
+                              'cancelled',
+                            ],
+                          },
+                          work_status: {
+                            type: 'string',
+                            enum: [
+                              'no_delivery',
+                              'awaiting_approval',
+                              'approved',
+                              'approval_stale',
+                            ],
+                          },
+                        },
+                      },
+                      as_of: {
+                        type: 'object',
+                        required: [
+                          'ledger_sequence',
+                          'ledger_hash',
+                          'ledger_closed_at',
+                          'observed_at',
+                        ],
+                        properties: {
+                          ledger_sequence: { type: 'integer', nullable: true },
+                          ledger_hash: { type: 'string', nullable: true },
+                          ledger_closed_at: { type: 'string', format: 'date-time', nullable: true },
+                          observed_at: { type: 'string', format: 'date-time' },
+                        },
+                      },
+                      freshness: {
+                        type: 'object',
+                        required: ['status', 'age_seconds', 'max_age_seconds'],
+                        properties: {
+                          status: { type: 'string', enum: ['fresh', 'stale', 'unknown'] },
+                          age_seconds: { type: 'integer', nullable: true },
+                          max_age_seconds: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': {
+              description:
+                'Malformed filter, limit, unknown query parameter, or invalid/unsupported cursor',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      error: { type: 'string' },
+                      message: { type: 'string' },
+                      details: { type: 'array', items: { type: 'object' } },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { description: 'Missing or invalid bearer session token' },
+            '500': {
+              description: 'Unexpected pact inbox store failure (sanitized message)',
+            },
+            '503': {
+              description: 'Injected payment/work projection or ledger freshness metadata is unavailable',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PactInboxError' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/reputation/{address}': {
         get: {
           summary: 'Get Account Reputation',
@@ -1276,9 +1520,74 @@ export function buildOpenApiSpec(): OpenApiSpec {
           name: 'X-Actor-Address',
           description: 'Stellar public key (G...) identifying the acting Buyer or Seller',
         },
+        BearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'Pactum session token',
+          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>',
+        },
       },
       schemas: {
         Commitment: commitmentOpenApiSchema,
+        PactInboxItem: {
+          type: 'object',
+          required: [
+            'id',
+            'seller',
+            'buyer',
+            'resolver',
+            'status',
+            'currentVersion',
+            'acceptedVersion',
+            'termsHash',
+            'terms',
+            'createdAt',
+            'updatedAt',
+            'acceptedAt',
+            'role',
+            'paymentStatus',
+            'workStatus',
+          ],
+          properties: {
+            id: { type: 'string' },
+            seller: { type: 'string' },
+            buyer: { type: 'string', nullable: true },
+            resolver: { type: 'string', nullable: true },
+            status: { type: 'string', enum: ['draft', 'accepted', 'frozen', 'cancelled'] },
+            currentVersion: { type: 'integer' },
+            acceptedVersion: { type: 'integer', nullable: true },
+            termsHash: { type: 'string' },
+            terms: { type: 'object' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+            acceptedAt: { type: 'string', format: 'date-time', nullable: true },
+            role: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+            paymentStatus: {
+              type: 'string',
+              enum: [
+                'draft',
+                'awaiting_funding',
+                'funding_pending',
+                'funded',
+                'released',
+                'refunded',
+                'cancelled',
+              ],
+            },
+            workStatus: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+            },
+          },
+        },
+        PactInboxError: {
+          type: 'object',
+          required: ['error', 'message'],
+          properties: {
+            error: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
         ApiError: {
           type: 'object',
           required: ['error'],

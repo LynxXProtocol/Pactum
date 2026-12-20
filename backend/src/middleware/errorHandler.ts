@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { redactReceiptPath } from './receiptPath';
 import { logger } from '../logger/logger';
 import { generateCorrelationId, getCorrelationId } from '../logger/correlation';
 import { CORRELATION_ID_HEADER } from './correlationId';
@@ -31,7 +32,7 @@ export function errorHandler(
     code: appError.code,
     status: appError.status,
     method: req.method,
-    path: req.originalUrl || req.path,
+    path: redactReceiptPath(req.originalUrl || req.path),
     details: appError.details,
   };
 

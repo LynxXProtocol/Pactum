@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { redactReceiptPath } from './receiptPath';
 import { logger } from '../logger/logger';
 import { getCorrelationId } from '../logger/correlation';
 
@@ -18,7 +19,7 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
     const logData = {
       correlationId,
       method: req.method,
-      path: req.originalUrl || req.path,
+      path: redactReceiptPath(req.originalUrl || req.path),
       statusCode,
       durationMs,
       clientIp,
@@ -27,14 +28,14 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
 
     if (statusCode >= 500) {
       logger.error(
-        `HTTP ${req.method} ${req.path} -> ${statusCode} (${durationMs}ms)`,
+        `HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`,
         undefined,
         logData,
       );
     } else if (statusCode >= 400) {
-      logger.warn(`HTTP ${req.method} ${req.path} -> ${statusCode} (${durationMs}ms)`, logData);
+      logger.warn(`HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`, logData);
     } else {
-      logger.info(`HTTP ${req.method} ${req.path} -> ${statusCode} (${durationMs}ms)`, logData);
+      logger.info(`HTTP ${req.method} ${redactReceiptPath(req.path)} -> ${statusCode} (${durationMs}ms)`, logData);
     }
   });
 
