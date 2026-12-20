@@ -1,3 +1,5 @@
+import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
+import { PaidHistoryCorrectionService, PostgresPaidHistoryCorrectionStore, PostgresPaidHistoryProjectorStore } from './reputation/paid-history';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -32,6 +34,7 @@ import {
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { errorHandler } from './middleware/errorHandler';
+import { redactReceiptPath } from './middleware/receiptPath';
 import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
@@ -191,7 +194,7 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, req.path, res.statusCode.toString()).observe(duration);
+    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
   });
   next();
 });
@@ -213,6 +216,10 @@ const sharedPactStore = new PostgresPactStore(pool);
 // Mount the routers
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const publicReceiptsRouter = createPublicReceiptsRouter(sharedAuthService, new PostgresReceiptLinkStore(pool), new PaidHistoryCorrectionService({ projectorStore: new PostgresPaidHistoryProjectorStore(pool), correctionStore: new PostgresPaidHistoryCorrectionStore(pool) }));
+app.use('/pacts/public-receipts', publicReceiptsRouter);
+app.use('/api/pacts/public-receipts', publicReceiptsRouter);
 
 const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
   inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
