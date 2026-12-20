@@ -11,3 +11,6 @@
 .receipt-card a { color: #b9c1ff; }
 .receipt-card dt { font-weight: 700; margin-top: .8rem; }
 .receipt-card dd { margin: .25rem 0; overflow-wrap: anywhere; }
+.receipt-card p, .receipt-card label, .receipt-card dd { color: #d6d9e8; }
+.receipt-card .receipt-eyebrow { color: #adb8ff; }
+.receipt-page { box-sizing: border-box; }

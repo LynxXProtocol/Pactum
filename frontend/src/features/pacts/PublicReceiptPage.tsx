@@ -53,7 +53,7 @@ export default function PublicReceiptPage() {
     <article className="receipt-card">
       <p className="receipt-eyebrow">Payment Pacts · Public verification</p>
       <h1>Verify a completion receipt</h1>
-      <p>Inspect the public settlement reference shared by its owner. A settlement outcome does not certify work quality.</p>
+      <p>Inspect the public settlement reference shared by its owner. A settlement outcome does not certify work quality. The linked chain transaction is public and may reveal additional information.</p>
       <form onSubmit={submit}>
         <label htmlFor="receipt-token">Receipt token</label>
         <div className="receipt-input-row">
