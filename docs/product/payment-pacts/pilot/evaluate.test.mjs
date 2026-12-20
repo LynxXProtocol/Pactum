@@ -42,3 +42,18 @@ test('counts each session once when a finding is repeated', () => {
   repeated.sessions[1].findings.push({ ...repeated.sessions[1].findings[0] });
   assert.equal(evaluate(repeated).prioritizedFindings[0].affectedSessions, 1);
 });
+
+test('rejects unexpected fields at every level to protect study privacy', () => {
+  const mutations = [
+    data => { data.contactEmail = 'synthetic@example.test'; },
+    data => { data.sessions[0].walletAddress = 'synthetic'; },
+    data => { data.sessions[0].tasks.notes = 'synthetic'; },
+    data => { data.sessions[0].comprehension.raw = 'synthetic'; },
+    data => { data.sessions[1].findings[0].quote = 'synthetic'; },
+  ];
+  for (const mutate of mutations) {
+    const data = structuredClone(fixture);
+    mutate(data);
+    assert.throws(() => evaluate(data));
+  }
+});

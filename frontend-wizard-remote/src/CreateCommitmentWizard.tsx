@@ -26,6 +26,7 @@ import {
   SorobanSimulationError,
 } from './lib/soroban';
 import { decodeSimulationError } from './lib/xdrDecode';
+import { formatDeadline, parseLocalDateTime } from './lib/deadline';
 import { postEncryptedTerms, createCommitment } from './lib/api';
 import UserProfile from './components/UserProfile';
 import EncryptionConsentModal from './components/EncryptionConsentModal';
@@ -66,7 +67,10 @@ const commitmentFormSchema = z.object({
   dueAt: z
     .string()
     .min(1, 'Due date is required')
-    .refine((value) => new Date(value).getTime() > Date.now(), {
+    .refine((value) => {
+      const parsed = parseLocalDateTime(value);
+      return parsed !== null && parsed.getTime() > Date.now();
+    }, {
       message: 'Due date must be set in the future',
     }),
 });
@@ -242,7 +246,7 @@ export default function CreateCommitmentWizard({
   });
 
   const values = watch();
-  const dueAtMs = values.dueAt ? new Date(values.dueAt).getTime() : NaN;
+  const dueAtMs = values.dueAt ? (parseLocalDateTime(values.dueAt)?.getTime() ?? NaN) : NaN;
   const dueAtUnix = Number.isNaN(dueAtMs) ? null : Math.floor(dueAtMs / 1000);
 
   // Compute live SHA-256 hash when terms change (when not encrypting)
@@ -312,7 +316,14 @@ export default function CreateCommitmentWizard({
     setStatusMessage('Validating commitment with WASM contract rules...');
 
     try {
-      const dueAtSeconds = Math.floor(new Date(data.dueAt).getTime() / 1000);
+      const dueAt = parseLocalDateTime(data.dueAt);
+      if (!dueAt) {
+        showErrorToast('Choose a valid local deadline. Times skipped by daylight-saving changes are not accepted.');
+        setSubmitting(false);
+        setStatusMessage(null);
+        return;
+      }
+      const dueAtSeconds = Math.floor(dueAt.getTime() / 1000);
       const nowSeconds = Math.floor(Date.now() / 1000);
 
       console.log('[DEBUG] Starting WASM validation...', { dueAtSeconds, nowSeconds });
@@ -1062,7 +1073,7 @@ export default function CreateCommitmentWizard({
                     <div className="form-error">{errors.dueAt.message}</div>
                   ) : (
                     <div className="form-hint">
-                      Must be a future date. Stored as a Unix timestamp on Stellar.
+                      Choose a future time in your local timezone. The exact timezone is shown below; the chain stores a UTC Unix timestamp.
                     </div>
                   )}
                 </div>
@@ -1083,7 +1094,7 @@ export default function CreateCommitmentWizard({
                     <div className="detail-row">
                       <span className="detail-key">Due Date</span>
                       <span className="detail-val">
-                        {values.dueAt ? new Date(values.dueAt).toLocaleString() : '—'}
+                        {values.dueAt && parseLocalDateTime(values.dueAt) ? formatDeadline(parseLocalDateTime(values.dueAt)!) : '—'}
                       </span>
                     </div>
                     <div className="detail-row">
