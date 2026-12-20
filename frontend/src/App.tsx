@@ -1,6 +1,6 @@
 import { CommitmentSignIn } from '@/components/CommitmentSignIn';
 import { formatOnChainId } from '@pactum/domain';
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense, type FormEvent } from 'react';
 
 import './App.css';
 import LandingPage from './components/LandingPage';
@@ -37,6 +37,9 @@ import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
   PactsDemoMode,
+  SellerProfilePanel,
+  isValidSellerAddress,
+  normalizeSellerAddress,
   parseDemoRoute,
   type DemoRole,
 } from './features/pacts';
@@ -264,6 +267,9 @@ export default function App() {
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
+  const [sellerAddressInput, setSellerAddressInput] = useState('');
+  const [sellerLookupAddress, setSellerLookupAddress] = useState<string | null>(null);
+  const [sellerFormError, setSellerFormError] = useState<string | null>(null);
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -343,6 +349,44 @@ export default function App() {
     window.history.pushState({}, '', `/demo/pacts/${role}`);
   };
 
+  // Seller profile lookup (PACT-123 / #455). An explicit lookup address wins;
+  // otherwise the panel falls back to the connected wallet's public address.
+  const effectiveSellerAddress =
+    sellerLookupAddress ?? (wallet.address ? normalizeSellerAddress(wallet.address) : null);
+
+  const handleNavigateSellerProfile = (address: string) => {
+    const normalized = normalizeSellerAddress(address);
+    setSellerLookupAddress(normalized);
+    setSellerAddressInput(normalized);
+    setSellerFormError(null);
+    setActivePage('seller-profile');
+    setIsMobileMenuOpen(false);
+    window.history.pushState({}, '', `/seller/${encodeURIComponent(normalized)}`);
+  };
+
+  const handleSellerLookupSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalized = normalizeSellerAddress(sellerAddressInput);
+    if (!isValidSellerAddress(normalized)) {
+      setSellerFormError(
+        'Enter a valid Stellar seller address: 56 characters, starting with G (no spaces).',
+      );
+      return;
+    }
+    handleNavigateSellerProfile(normalized);
+  };
+
+  const handleUseConnectedSellerWallet = () => {
+    if (!wallet.address) return;
+    handleNavigateSellerProfile(wallet.address);
+  };
+
+  const handleClearSellerLookup = () => {
+    setSellerLookupAddress(null);
+    setSellerAddressInput(wallet.address ? normalizeSellerAddress(wallet.address) : '');
+    setSellerFormError(null);
+  };
+
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
@@ -358,6 +402,22 @@ export default function App() {
           setReputationAddress(addr);
           setActivePage('reputation');
         }
+      }
+      if (path === '/seller' || path.startsWith('/seller/')) {
+        const rawAddr = path.startsWith('/seller/')
+          ? path.slice('/seller/'.length).split('/')[0]
+          : '';
+        let addr = rawAddr;
+        try {
+          addr = decodeURIComponent(rawAddr);
+        } catch {
+          // Keep the raw segment; the panel rejects malformed addresses explicitly.
+        }
+        addr = addr.trim();
+        setSellerAddressInput(addr);
+        setSellerLookupAddress(addr || null);
+        setSellerFormError(null);
+        setActivePage('seller-profile');
       }
       if (path === '/design/payment-pacts') {
         setActivePage('mobile-flows');
@@ -666,6 +726,30 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'seller-profile' ? 'active' : ''}`}
+              id="nav-seller-profile"
+              onClick={() => {
+                setActivePage('seller-profile');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 1.5l5 2v4c0 3.2-2.1 5.7-5 7-2.9-1.3-5-3.8-5-7v-4l5-2z" />
+                  <path d="M5.8 8l1.6 1.6 3-3" />
+                </svg>
+              </span>
+              Seller Profile
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'lookup' ? 'active' : ''}`}
               id="nav-lookup"
               onClick={() => {
@@ -875,31 +959,33 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'delivery'
-                        ? 'Proof of Delivery'
-                        : activePage === 'attest'
-                          ? 'Attest'
-                          : activePage === 'dispute'
-                            ? 'Raise Dispute'
-                            : activePage === 'resolve'
-                              ? 'Resolve Dispute'
-                              : activePage === 'lookup'
-                                ? 'Get Commitment'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : activePage === 'mobile-flows'
-                                    ? 'Payment Pacts Flows'
-                                    : activePage === 'mesh'
-                                      ? 'BFT Mesh Network'
-                                      : activePage === 'initialize'
-                                        ? 'Initialize'
-                                        : activePage === 'demo'
-                                          ? 'Demo Mode'
-                                          : 'Dashboard'}
+                  : activePage === 'seller-profile'
+                    ? 'Seller Profile'
+                    : activePage === 'commitments'
+                      ? 'Commitments'
+                      : activePage === 'create'
+                        ? 'Create Commitment'
+                        : activePage === 'delivery'
+                          ? 'Proof of Delivery'
+                          : activePage === 'attest'
+                            ? 'Attest'
+                            : activePage === 'dispute'
+                              ? 'Raise Dispute'
+                              : activePage === 'resolve'
+                                ? 'Resolve Dispute'
+                                : activePage === 'lookup'
+                                  ? 'Get Commitment'
+                                  : activePage === 'initialize'
+                                    ? 'Initialize'
+                                    : activePage === 'mobile-flows'
+                                      ? 'Payment Pacts Flows'
+                                      : activePage === 'mesh'
+                                        ? 'BFT Mesh Network'
+                                        : activePage === 'initialize'
+                                          ? 'Initialize'
+                                          : activePage === 'demo'
+                                            ? 'Demo Mode'
+                                            : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1860,6 +1946,122 @@ export default function App() {
             id="page-mobile-flows"
           >
             <PaymentPactFlows />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Profile (PACT-123 / #455)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'seller-profile' ? 'active' : ''}`}
+            id="page-seller-profile"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Seller Profile</div>
+                <div className="section-sub">
+                  Policy-verified paid history, sample-size eligibility, limitations and legacy data
+                </div>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: '16px' }}>
+              <div className="card-body">
+                <form
+                  id="seller-profile-form"
+                  onSubmit={handleSellerLookupSubmit}
+                  noValidate
+                  style={{ display: 'grid', gap: '8px' }}
+                >
+                  <label className="form-label" htmlFor="seller-address-input">
+                    Seller Stellar address
+                  </label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      id="seller-address-input"
+                      className="form-input"
+                      type="text"
+                      value={sellerAddressInput}
+                      onChange={(event) => {
+                        setSellerAddressInput(event.target.value);
+                        if (sellerFormError) setSellerFormError(null);
+                      }}
+                      placeholder="G... (56-character public Stellar address)"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      aria-invalid={sellerFormError ? true : undefined}
+                      aria-describedby={
+                        sellerFormError ? 'seller-address-error' : 'seller-address-help'
+                      }
+                      style={{
+                        flex: '1 1 280px',
+                        minWidth: 0,
+                        fontFamily: 'monospace',
+                      }}
+                    />
+                    <button type="submit" className="btn btn-primary" id="seller-profile-submit">
+                      Load seller profile
+                    </button>
+                    {wallet.address && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        id="seller-profile-use-wallet"
+                        onClick={handleUseConnectedSellerWallet}
+                      >
+                        Use connected wallet
+                      </button>
+                    )}
+                    {sellerLookupAddress && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        id="seller-profile-clear"
+                        onClick={handleClearSellerLookup}
+                      >
+                        Clear lookup
+                      </button>
+                    )}
+                  </div>
+                  {sellerFormError ? (
+                    <div
+                      id="seller-address-error"
+                      className="inline-alert warning"
+                      role="alert"
+                      style={{ marginTop: 0 }}
+                    >
+                      {sellerFormError}
+                    </div>
+                  ) : (
+                    <p
+                      id="seller-address-help"
+                      style={{
+                        margin: 0,
+                        fontSize: '12px',
+                        color: 'var(--text-secondary, #64748b)',
+                      }}
+                    >
+                      Public address lookup only. Private terms, pact IDs, counterparty addresses,
+                      amounts and evidence references are never shown.
+                      {!sellerLookupAddress && wallet.address
+                        ? ' No lookup address entered; showing your connected wallet profile below.'
+                        : ''}
+                    </p>
+                  )}
+                </form>
+              </div>
+            </div>
+
+            {activePage === 'seller-profile' && (
+              <SellerProfilePanel address={effectiveSellerAddress} />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
