@@ -641,11 +641,6 @@ export default function App() {
               aria-label="Funding Prerequisites navigation"
               onClick={() => {
                 setActivePage('funding');
-              className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
-              id="nav-delivery"
-              aria-label="Proof of Delivery navigation"
-              onClick={() => {
-                setActivePage('delivery');
                 setIsMobileMenuOpen(false);
               }}
             >
@@ -663,6 +658,26 @@ export default function App() {
                 </svg>
               </span>
               Funding Prerequisites
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
+              id="nav-delivery"
+              aria-label="Proof of Delivery navigation"
+              onClick={() => {
+                setActivePage('delivery');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M3 8l3 3 7-7" />
                   <rect x="1.5" y="2" width="13" height="12" rx="2" />
                 </svg>
@@ -1008,32 +1023,15 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'funding'
-                        ? 'Funding Prerequisites'
-                      : activePage === 'attest'
-                        ? 'Attest'
-                        : activePage === 'dispute'
-                          ? 'Raise Dispute'
-                          : activePage === 'resolve'
-                            ? 'Resolve Dispute'
-                            : activePage === 'lookup'
-                              ? 'Get Commitment'
-                              : activePage === 'mesh'
-                                ? 'BFT Mesh Network'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : 'Dashboard'}
                   : activePage === 'seller-profile'
                     ? 'Seller Profile'
                     : activePage === 'commitments'
                       ? 'Commitments'
                       : activePage === 'create'
                         ? 'Create Commitment'
-                        : activePage === 'delivery'
+                        : activePage === 'funding'
+                          ? 'Funding Prerequisites'
+                          : activePage === 'delivery'
                           ? 'Proof of Delivery'
                           : activePage === 'attest'
                             ? 'Attest'
