@@ -124,6 +124,7 @@ export function createPactsRouter(
   store: PactStore,
   authService: AuthService,
   configuration: PactsRouterOptions | PactDisputeService = {},
+
 ): Router {
   const router = Router();
   const authenticate = requireAuth(authService);
@@ -167,7 +168,6 @@ export function createPactsRouter(
         message: 'Invalid pact inbox query',
         details: parsed.error.issues,
       });
-
       return;
     }
 
