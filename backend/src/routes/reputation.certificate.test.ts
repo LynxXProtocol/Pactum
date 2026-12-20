@@ -8,76 +8,160 @@
  * 4. Forged score requests cannot obtain a trusted certificate
  */
 
-import { describe, it, beforeEach, mock } from 'node:test';
+import { describe, it, before, after, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import request from 'supertest';
+import http from 'node:http';
 import express, { Application } from 'express';
 import { createReputationRouter } from './reputation';
 import { ReputationCache } from '../cache/reputationCache';
 import {
   PaidHistoryCorrectionService,
-  PaidHistoryProjector,
-  InMemoryPaidHistoryProjectionStore,
-  InMemoryPaidPactRecordRepository,
+  InMemoryPaidHistoryProjectorStore,
+  PostgresPaidHistoryCorrectionStore,
 } from '../reputation/paid-history';
 import { CertificateService } from '../services/CertificateService';
+import type { PaidHistorySummary } from '../reputation/paid-history';
 
 const TEST_ADDRESS = 'GABC1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890ABC';
 const OTHER_ADDRESS = 'GDEF1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890DEF';
 
 // Mock the CertificateService to avoid KMS initialization in tests
-const mockGenerateReputationCertificate = mock.fn(async (did, trustScore, paidHistory) => {
-  // Return a mock JWT token
-  const header = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'JWT' })).toString('base64url');
-  const payload = Buffer.from(
-    JSON.stringify({
-      iss: 'did:pactum:issuer',
-      sub: did,
-      vc: {
-        '@context': ['https://www.w3.org/2018/credentials/v1'],
-        type: ['VerifiableCredential', 'ReputationCredential'],
-        credentialSubject: {
-          id: did,
-          trustScore: trustScore,
-          paidHistory: {
-            policyVersion: paidHistory.policyVersion,
-            eligible: paidHistory.eligible,
-            reasonCodes: paidHistory.reasonCodes,
-            categories: paidHistory.categories,
-            qualifying: paidHistory.qualifying,
+const mockGenerateReputationCertificate = mock.fn(
+  async (did: string, trustScore: number | null, paidHistory: PaidHistorySummary) => {
+    // Return a mock JWT token
+    const header = Buffer.from(JSON.stringify({ alg: 'ES256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(
+      JSON.stringify({
+        iss: 'did:pactum:issuer',
+        sub: did,
+        vc: {
+          '@context': ['https://www.w3.org/2018/credentials/v1'],
+          type: ['VerifiableCredential', 'ReputationCredential'],
+          credentialSubject: {
+            id: did,
+            trustScore: trustScore,
+            paidHistory: {
+              policyVersion: paidHistory.policyVersion,
+              eligible: paidHistory.eligible,
+              reasonCodes: paidHistory.reasonCodes,
+              categories: paidHistory.categories,
+              qualifying: paidHistory.qualifying,
+            },
           },
         },
-      },
-      iat: Math.floor(Date.now() / 1000),
-      exp: Math.floor(Date.now() / 1000) + 3600,
-    }),
-  ).toString('base64url');
-  const signature = 'mock-signature';
-  return `${header}.${payload}.${signature}`;
-});
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + 3600,
+      }),
+    ).toString('base64url');
+    const signature = 'mock-signature';
+    return `${header}.${payload}.${signature}`;
+  },
+);
 
 (CertificateService as any).generateReputationCertificate = mockGenerateReputationCertificate;
 
+// Helper function to make HTTP requests
+function makeRequest(
+  server: http.Server,
+  path: string,
+  options: {
+    method?: string;
+    headers?: Record<string, string>;
+    body?: any;
+  } = {},
+): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: any }> {
+  return new Promise((resolve, reject) => {
+    const addr = server.address() as { port: number };
+    const reqOptions = {
+      hostname: '127.0.0.1',
+      port: addr.port,
+      path,
+      method: options.method || 'GET',
+      headers: options.headers || {},
+    };
+
+    const req = http.request(reqOptions, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () => {
+        const buffer = Buffer.concat(chunks);
+        let body;
+        try {
+          body = JSON.parse(buffer.toString());
+        } catch {
+          body = buffer.toString();
+        }
+        resolve({ status: res.statusCode || 500, headers: res.headers, body });
+      });
+    });
+
+    req.on('error', reject);
+
+    if (options.body) {
+      const bodyStr = JSON.stringify(options.body);
+      req.setHeader('Content-Type', 'application/json');
+      req.setHeader('Content-Length', Buffer.byteLength(bodyStr));
+      req.write(bodyStr);
+    }
+
+    req.end();
+  });
+}
+
 describe('POST /reputation/export/certificate (PACT-088)', () => {
   let app: Application;
+  let server: http.Server;
   let mockCache: ReputationCache;
-  let projectorStore: InMemoryPaidHistoryProjectionStore;
-  let recordRepo: InMemoryPaidPactRecordRepository;
-  let projector: PaidHistoryProjector;
+  let projectorStore: InMemoryPaidHistoryProjectorStore;
   let correctionService: PaidHistoryCorrectionService;
 
-  beforeEach(() => {
+  before(async () => {
     // Reset mock call count
     mockGenerateReputationCertificate.mock.resetCalls();
 
     // Setup in-memory stores
-    projectorStore = new InMemoryPaidHistoryProjectionStore();
-    recordRepo = new InMemoryPaidPactRecordRepository();
-    projector = new PaidHistoryProjector({ projectorStore, recordRepository: recordRepo });
-    correctionService = new PaidHistoryCorrectionService({
-      projectorStore,
-      correctionStore: { listCorrections: async () => [] } as any,
-    });
+    projectorStore = new InMemoryPaidHistoryProjectorStore();
+
+    // Mock correction service
+    correctionService = {
+      rebuildForSubject: async () => ({
+        summary: {
+          policyVersion: 'pact-005.v1',
+          subject: TEST_ADDRESS,
+          eligible: false,
+          reasonCodes: ['insufficient_qualifying_history'],
+          requirements: {
+            minimumQualifyingCompletedPacts: 3,
+            minimumDistinctCounterparties: 2,
+            maxCountedPactsPerCounterparty: 2,
+          },
+          categories: {
+            paid: 0,
+            late: 0,
+            splitResolved: 0,
+            refunded: 0,
+            disputed: 0,
+            cancelled: 0,
+            legacy: 0,
+          },
+          qualifying: {
+            total: 0,
+            paidOnTime: 0,
+            late: 0,
+            splitResolved: 0,
+            distinctCounterparties: 0,
+            repeatedCounterpartyExcluded: 0,
+          },
+          diagnostics: {
+            inputRecords: 0,
+            acceptedRecords: 0,
+            rejectedRecords: 0,
+            duplicateRecordsIgnored: 0,
+            rejectionReasons: {},
+          },
+        },
+      }),
+    } as any;
 
     // Mock cache
     mockCache = {
@@ -91,7 +175,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     // Mock auth service that accepts TEST_ADDRESS
     const mockAuthService = {
       verifyAuthToken: async (token: string) => {
-        if (token === 'valid-token') {
+        if (token === TEST_ADDRESS) {
           return {
             primaryAddress: TEST_ADDRESS,
             addresses: [TEST_ADDRESS],
@@ -106,20 +190,28 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
       '/reputation',
       createReputationRouter(mockCache, undefined, {
         authService: mockAuthService as any,
-        projectorStore,
+        projectorStore: projectorStore as any,
         correctionService,
       }),
     );
+
+    // Start server
+    server = app.listen(0);
+  });
+
+  after(() => {
+    server.close();
   });
 
   it('rejects request with self-reported trustScore parameter', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         did: `did:pactum:${TEST_ADDRESS}`,
         trustScore: 95, // Attempting to forge a high score
-      });
+      },
+    });
 
     assert.equal(response.status, 400);
     assert.ok(response.body.error);
@@ -127,44 +219,50 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   });
 
   it('rejects request with legacy DID parameter', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         did: `did:pactum:${TEST_ADDRESS}`,
-      });
+      },
+    });
 
     assert.equal(response.status, 400);
     assert.ok(response.body.error);
   });
 
   it('rejects unauthenticated requests', async () => {
-    const response = await request(app).post('/reputation/export/certificate').send({
-      address: TEST_ADDRESS,
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      body: {
+        address: TEST_ADDRESS,
+      },
     });
 
     assert.equal(response.status, 401);
   });
 
   it('rejects requests for addresses the caller does not own', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         address: OTHER_ADDRESS, // Trying to export certificate for someone else
-      });
+      },
+    });
 
     assert.equal(response.status, 403);
     assert.ok(response.body.message.includes('address you control'));
   });
 
   it('accepts authenticated request with owned address', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         address: TEST_ADDRESS,
-      });
+      },
+    });
 
     // Should succeed (200) with verified data
     assert.equal(response.status, 200);
@@ -177,36 +275,39 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   });
 
   it('normalizes address to uppercase', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         address: TEST_ADDRESS.toLowerCase(), // Send lowercase
-      });
+      },
+    });
 
     assert.equal(response.status, 200);
     assert.equal(response.body.verifiedData.address, TEST_ADDRESS); // Should be uppercase
   });
 
   it('rejects invalid Stellar address format', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         address: 'not-a-valid-address',
-      });
+      },
+    });
 
     assert.equal(response.status, 400);
     assert.ok(response.body.error);
   });
 
   it('certificate contains only verified data sources', async () => {
-    const response = await request(app)
-      .post('/reputation/export/certificate')
-      .set('X-Pactum-Actor-Address', TEST_ADDRESS)
-      .send({
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
         address: TEST_ADDRESS,
-      });
+      },
+    });
 
     assert.equal(response.status, 200);
 
@@ -215,7 +316,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     const parts = token.split('.');
     assert.equal(parts.length, 3, 'JWT should have 3 parts');
 
-    const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
 
     // Verify structure follows W3C VC spec with verified data only
     assert.equal(payload.iss, 'did:pactum:issuer');
