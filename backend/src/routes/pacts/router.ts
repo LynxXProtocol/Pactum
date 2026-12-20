@@ -8,6 +8,7 @@ import {
   handleAuthError,
   requireAuth,
 } from '../../auth';
+import logger from '../../logger/logger';
 import {
   PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
   PactInboxAsOfProvider,
@@ -16,7 +17,7 @@ import {
   queryPactInbox,
 } from './inbox';
 import { assertRoleChangeAllowed, PactStore } from './store';
-import { PactDisputeService } from './disputes';
+import { PactDisputeService, type ResolverCaseAccessAuditEntry } from './disputes';
 import { PactError, PactTerms, PactValidationError } from './types';
 
 const pactTermsSchema = z.object({
@@ -116,19 +117,25 @@ export interface PactsRouterOptions {
   now?: () => number;
   inboxFreshnessMaxAgeSeconds?: number;
   disputeService?: PactDisputeService;
+  disputeAccessAudit?: (entry: ResolverCaseAccessAuditEntry) => void;
 }
 
 export function createPactsRouter(
   store: PactStore,
   authService: AuthService,
   configuration: PactsRouterOptions | PactDisputeService = {},
-
 ): Router {
   const router = Router();
   const authenticate = requireAuth(authService);
   const options = configuration instanceof PactDisputeService ? {} : configuration;
-  const disputes = (configuration instanceof PactDisputeService
-    ? configuration : options.disputeService) ?? new PactDisputeService({ pactStore: store });
+  const disputes =
+    (configuration instanceof PactDisputeService ? configuration : options.disputeService) ??
+    new PactDisputeService({
+      pactStore: store,
+      onAccessAudit:
+        options.disputeAccessAudit ??
+        ((entry) => logger.info('Resolver case access audit', { ...entry })),
+    });
 
   // POST /pacts - Create a new draft pact as seller
   router.post('/', authenticate, async (req: Request, res: Response): Promise<void> => {
@@ -160,6 +167,7 @@ export function createPactsRouter(
         message: 'Invalid pact inbox query',
         details: parsed.error.issues,
       });
+
       return;
     }
 
@@ -183,6 +191,26 @@ export function createPactsRouter(
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to list pacts' });
     }
   });
+
+  // GET /pacts/disputes/cases - Active disputes assigned to the authenticated resolver
+  router.get(
+    '/disputes/cases',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      try {
+        const cases = await disputes.listResolverCases({
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        res.status(200).json({ cases });
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res
+          .status(500)
+          .json({ error: 'INTERNAL_ERROR', message: 'Failed to query resolver cases' });
+      }
+    },
+  );
 
   // GET /pacts/invitations/:token - Preview pinned version terms for a high-entropy invitation
   router.get(
