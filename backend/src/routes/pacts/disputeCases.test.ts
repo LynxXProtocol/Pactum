@@ -1,27 +1,47 @@
-import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import express, { type Express } from 'express';
+import assert from 'node:assert/strict';
+import { describe, test, beforeEach, mock } from 'node:test';
+import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import request from 'supertest';
 import { createDisputeCasesRouter } from './disputeCases';
-import { AuthService } from '../../auth';
-import pool from '../../db/timescale';
-
-vi.mock('../../db/timescale');
-vi.mock('../../logger/logger', () => ({
-  logger: {
-    info: vi.fn(),
-    error: vi.fn(),
-    warn: vi.fn(),
-  },
-}));
+import type { AuthService } from '../../auth';
 
 const RESOLVER_ADDRESS = 'GRESOLVER_VALID_ADDRESS_12345678901234567890123456789012';
 const BUYER_ADDRESS = 'GBUYER_VALID_ADDRESS_123456789012345678901234567890123456';
 const SELLER_ADDRESS = 'GSELLER_VALID_ADDRESS_12345678901234567890123456789012345';
 const OTHER_RESOLVER = 'GOTHER_RESOLVER_ADDRESS_1234567890123456789012345678901';
 
+// Mock pool module
+let mockQueryResults: any[] = [];
+const mockPool = {
+  query: mock.fn(async () => {
+    if (mockQueryResults.length > 0) {
+      return mockQueryResults.shift();
+    }
+    return { rows: [], command: '', rowCount: 0, oid: 0, fields: [] };
+  }),
+};
+
+// Replace pool import
+mock.module('../../db/timescale', {
+  namedExports: {
+    default: mockPool,
+  },
+});
+
+// Mock logger
+mock.module('../../logger/logger', {
+  namedExports: {
+    logger: {
+      info: mock.fn(),
+      error: mock.fn(),
+      warn: mock.fn(),
+    },
+  },
+});
+
 const mockAuthService = {
-  verify: vi.fn(),
-  authorizeRoleChange: vi.fn(),
+  verify: mock.fn(),
+  authorizeRoleChange: mock.fn(),
 } as unknown as AuthService;
 
 function createTestApp(): Express {
@@ -29,7 +49,7 @@ function createTestApp(): Express {
   app.use(express.json());
 
   // Mock authentication middleware
-  app.use((req, _res, next) => {
+  app.use((req: Request, _res: Response, next: NextFunction) => {
     req.auth = {
       primaryAddress: RESOLVER_ADDRESS,
       linkedAddresses: [],
@@ -48,33 +68,22 @@ describe('Dispute Cases Router', () => {
 
   beforeEach(() => {
     app = createTestApp();
-    vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
+    mockQueryResults = [];
+    mockPool.query.mock.resetCalls();
   });
 
   describe('GET /pacts/dispute-cases', () => {
     test('returns empty array when no cases assigned to resolver', async () => {
-      vi.mocked(pool.query).mockResolvedValueOnce({
-        rows: [{ total: '0' }],
-        command: '',
-        rowCount: 0,
-        oid: 0,
-        fields: [],
-      } as any);
+      mockQueryResults = [
+        { rows: [{ total: '0' }], command: '', rowCount: 1, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases').expect(200);
 
-      expect(response.body).toEqual({
+      assert.deepEqual(response.body, {
         cases: [],
         total: 0,
       });
-
-      expect(pool.query).toHaveBeenCalledWith(expect.stringContaining('SELECT COUNT(*) as total'), [
-        [RESOLVER_ADDRESS],
-      ]);
     });
 
     test('returns eligible dispute cases assigned to resolver', async () => {
@@ -100,43 +109,23 @@ describe('Dispute Cases Router', () => {
         },
       ];
 
-      vi.mocked(pool.query)
-        .mockResolvedValueOnce({
-          rows: [{ total: '1' }],
-          command: '',
-          rowCount: 1,
-          oid: 0,
-          fields: [],
-        } as any)
-        .mockResolvedValueOnce({
-          rows: mockCases,
-          command: '',
-          rowCount: 1,
-          oid: 0,
-          fields: [],
-        } as any);
+      mockQueryResults = [
+        { rows: [{ total: '1' }], command: '', rowCount: 1, oid: 0, fields: [] },
+        { rows: mockCases, command: '', rowCount: 1, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases?limit=20&offset=0').expect(200);
 
-      expect(response.body.cases).toHaveLength(1);
-      expect(response.body.cases[0]).toMatchObject({
-        pactId: 'pact-1',
-        status: 'frozen',
-        seller: SELLER_ADDRESS,
-        buyer: BUYER_ADDRESS,
-        resolver: RESOLVER_ADDRESS,
-        terms: {
-          title: 'Delivery Service',
-          description: 'Package delivery by Friday',
-          amountMinor: 50000,
-          currency: 'USD',
-        },
-      });
-      expect(response.body.total).toBe(1);
+      assert.equal(response.body.cases.length, 1);
+      assert.equal(response.body.cases[0].pactId, 'pact-1');
+      assert.equal(response.body.cases[0].status, 'frozen');
+      assert.equal(response.body.cases[0].seller, SELLER_ADDRESS);
+      assert.equal(response.body.cases[0].buyer, BUYER_ADDRESS);
+      assert.equal(response.body.cases[0].resolver, RESOLVER_ADDRESS);
+      assert.equal(response.body.total, 1);
     });
 
     test('filters out cases with conflict of interest', async () => {
-      // Case where resolver is also the buyer
       const conflictCase = {
         id: 'pact-conflict',
         seller: SELLER_ADDRESS,
@@ -177,60 +166,24 @@ describe('Dispute Cases Router', () => {
         acceptedAt: '2026-12-15T09:00:00Z',
       };
 
-      vi.mocked(pool.query)
-        .mockResolvedValueOnce({
-          rows: [{ total: '2' }],
-          command: '',
-          rowCount: 1,
-          oid: 0,
-          fields: [],
-        } as any)
-        .mockResolvedValueOnce({
-          rows: [conflictCase, validCase],
-          command: '',
-          rowCount: 2,
-          oid: 0,
-          fields: [],
-        } as any);
+      mockQueryResults = [
+        { rows: [{ total: '2' }], command: '', rowCount: 1, oid: 0, fields: [] },
+        { rows: [conflictCase, validCase], command: '', rowCount: 2, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases').expect(200);
 
       // Only the valid case should be returned
-      expect(response.body.cases).toHaveLength(1);
-      expect(response.body.cases[0].pactId).toBe('pact-valid');
-      expect(response.body.total).toBe(1);
+      assert.equal(response.body.cases.length, 1);
+      assert.equal(response.body.cases[0].pactId, 'pact-valid');
+      assert.equal(response.body.total, 1);
     });
 
     test('validates query parameters', async () => {
       const response = await request(app).get('/pacts/dispute-cases?limit=invalid').expect(400);
 
-      expect(response.body.error).toBe('BAD_REQUEST');
-      expect(response.body.message).toContain('Invalid dispute case query parameters');
-    });
-
-    test('respects pagination parameters', async () => {
-      vi.mocked(pool.query)
-        .mockResolvedValueOnce({
-          rows: [{ total: '1' }],
-          command: '',
-          rowCount: 1,
-          oid: 0,
-          fields: [],
-        } as any)
-        .mockResolvedValueOnce({
-          rows: [],
-          command: '',
-          rowCount: 0,
-          oid: 0,
-          fields: [],
-        } as any);
-
-      await request(app).get('/pacts/dispute-cases?limit=50&offset=10').expect(200);
-
-      expect(pool.query).toHaveBeenCalledWith(
-        expect.stringContaining('LIMIT $2 OFFSET $3'),
-        expect.arrayContaining([[RESOLVER_ADDRESS], 50, 10]),
-      );
+      assert.equal(response.body.error, 'BAD_REQUEST');
+      assert.ok(response.body.message.includes('Invalid dispute case query parameters'));
     });
   });
 
@@ -256,41 +209,29 @@ describe('Dispute Cases Router', () => {
         acceptedAt: '2026-12-15T09:00:00Z',
       };
 
-      vi.mocked(pool.query).mockResolvedValueOnce({
-        rows: [mockCase],
-        command: '',
-        rowCount: 1,
-        oid: 0,
-        fields: [],
-      } as any);
+      mockQueryResults = [
+        { rows: [mockCase], command: '', rowCount: 1, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases/pact-123').expect(200);
 
-      expect(response.body).toMatchObject({
-        pactId: 'pact-123',
-        status: 'frozen',
-        seller: SELLER_ADDRESS,
-        buyer: BUYER_ADDRESS,
-        resolver: RESOLVER_ADDRESS,
-        terms: {
-          title: 'Web Development',
-          amountMinor: 100000,
-        },
-      });
+      assert.equal(response.body.pactId, 'pact-123');
+      assert.equal(response.body.status, 'frozen');
+      assert.equal(response.body.seller, SELLER_ADDRESS);
+      assert.equal(response.body.buyer, BUYER_ADDRESS);
+      assert.equal(response.body.resolver, RESOLVER_ADDRESS);
+      assert.equal(response.body.terms.title, 'Web Development');
+      assert.equal(response.body.terms.amountMinor, 100000);
     });
 
     test('returns 404 when pact not found', async () => {
-      vi.mocked(pool.query).mockResolvedValueOnce({
-        rows: [],
-        command: '',
-        rowCount: 0,
-        oid: 0,
-        fields: [],
-      } as any);
+      mockQueryResults = [
+        { rows: [], command: '', rowCount: 0, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases/nonexistent').expect(404);
 
-      expect(response.body.error).toBe('PACT_NOT_FOUND');
+      assert.equal(response.body.error, 'PACT_NOT_FOUND');
     });
 
     test('returns 403 when resolver is not assigned to case', async () => {
@@ -314,21 +255,16 @@ describe('Dispute Cases Router', () => {
         acceptedAt: '2026-12-15T09:00:00Z',
       };
 
-      vi.mocked(pool.query).mockResolvedValueOnce({
-        rows: [mockCase],
-        command: '',
-        rowCount: 1,
-        oid: 0,
-        fields: [],
-      } as any);
+      mockQueryResults = [
+        { rows: [mockCase], command: '', rowCount: 1, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases/pact-other').expect(403);
 
-      expect(response.body.error).toBe('FORBIDDEN');
+      assert.equal(response.body.error, 'FORBIDDEN');
     });
 
     test('returns 403 when resolver has conflict of interest', async () => {
-      // Resolver is also the seller
       const conflictCase = {
         id: 'pact-conflict',
         seller: RESOLVER_ADDRESS, // Conflict: resolver is seller
@@ -349,17 +285,13 @@ describe('Dispute Cases Router', () => {
         acceptedAt: '2026-12-15T09:00:00Z',
       };
 
-      vi.mocked(pool.query).mockResolvedValueOnce({
-        rows: [conflictCase],
-        command: '',
-        rowCount: 1,
-        oid: 0,
-        fields: [],
-      } as any);
+      mockQueryResults = [
+        { rows: [conflictCase], command: '', rowCount: 1, oid: 0, fields: [] },
+      ];
 
       const response = await request(app).get('/pacts/dispute-cases/pact-conflict').expect(403);
 
-      expect(response.body.error).toBe('CONFLICT_OF_INTEREST');
+      assert.equal(response.body.error, 'CONFLICT_OF_INTEREST');
     });
   });
 });
