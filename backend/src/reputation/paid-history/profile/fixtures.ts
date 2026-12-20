@@ -3,9 +3,9 @@
  * for Profile Ownership & Account Linking tests (Issue #509).
  */
 import crypto from 'node:crypto';
-import type { PaidPactRecord } from '../types.ts';
-import { normalizeWallet } from './profileStore.ts';
-import type { Clock, SignedActionProof, WalletSignatureVerifier } from './types.ts';
+import type { PaidPactRecord } from '../types';
+import { normalizeWallet } from './profileStore';
+import type { Clock, SignedActionProof, WalletSignatureVerifier } from './types';
 
 export const WALLET_ALICE_PRIMARY = 'GALICEPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 export const WALLET_ALICE_SECONDARY = 'GALICESECONDARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

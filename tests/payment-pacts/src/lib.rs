@@ -286,7 +286,7 @@ mod tests {
             &0,
         );
 
-        bridge.bind_escrow(
+        bridge.bind_escrow_v2(
             &pact_id,
             &symbol_short!("testnet"),
             &real_escrow,
@@ -295,9 +295,7 @@ mod tests {
             &asset,
             &100_000_000,
             &terms,
-            &provider,
-            &1,
-            &code_hash,
+            &pact_bridge::types::ProviderIdentity { provider: provider.clone(), version: 1, code_hash: code_hash.clone() },
         );
 
         let attacker_id = env.register(MaliciousCallbackContract, ());

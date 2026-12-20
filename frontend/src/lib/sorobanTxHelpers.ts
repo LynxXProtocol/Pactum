@@ -109,6 +109,13 @@ export async function submitGenericSorobanTx({
       methodName,
     );
   }
+  if (readiness) {
+    await assertPaymentReadiness({
+      ...readiness,
+      sourceAddress: signerAddress,
+      feeStroops: BigInt(preparedTx.fee),
+    });
+  }
   const unsignedXdr = preparedTx.toXDR();
 
   // Fail closed: decode and verify canonical transaction intent before any wallet signs.
