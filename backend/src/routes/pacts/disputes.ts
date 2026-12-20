@@ -10,7 +10,7 @@ import {
   PactAccessDirectory,
   ReadToken,
 } from '../../evidence/evidenceService';
-import { PactStore } from './store';
+import { PactStore, resolvePactInboxRole } from './store';
 import {
   PactConflictError,
   PactError,
@@ -77,6 +77,26 @@ export interface ResolverAllocationRecord {
   readonly rationaleDigest: string;
   readonly allocationDigest: string;
   readonly allocatedAt: string;
+}
+
+export interface ResolverCaseRecord {
+  readonly pactId: string;
+  readonly resolverAddress: string;
+  readonly disputeStatus: 'active';
+  readonly openedAt: string;
+  readonly acceptedVersion: number;
+  readonly termsHash: string;
+  readonly rationaleCount: number;
+  readonly latestRationaleDigest: string | null;
+}
+
+export interface ResolverCaseAccessAuditEntry {
+  readonly at: string;
+  readonly actorAddress: string;
+  readonly action: 'list_resolver_cases';
+  readonly outcome: 'success' | 'denied';
+  readonly caseCount: number;
+  readonly conflictCount: number;
 }
 
 export interface CommandExecutionResult<T> {
@@ -575,6 +595,7 @@ export interface PactDisputeServiceOptions {
   evidenceService?: EvidenceService;
   evidenceMasterKey?: Buffer;
   now?: () => Date;
+  onAccessAudit?: (entry: ResolverCaseAccessAuditEntry) => void;
 }
 
 export class PactDisputeService {
@@ -582,11 +603,13 @@ export class PactDisputeService {
   private readonly disputeStore: PactDisputeStore;
   private readonly evidenceService: EvidenceService;
   private readonly now: () => Date;
+  private readonly onAccessAudit?: (entry: ResolverCaseAccessAuditEntry) => void;
 
   constructor(options: PactDisputeServiceOptions) {
     this.pactStore = options.pactStore;
     this.disputeStore = options.disputeStore ?? new InMemoryPactDisputeStore();
     this.now = options.now ?? (() => new Date());
+    this.onAccessAudit = options.onAccessAudit;
 
     if (options.evidenceService) {
       this.evidenceService = options.evidenceService;
@@ -627,6 +650,80 @@ export class PactDisputeService {
       throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
     }
     return pact;
+  }
+
+  private auditCaseAccess(
+    actorAddress: string,
+    outcome: ResolverCaseAccessAuditEntry['outcome'],
+    caseCount: number,
+    conflictCount: number,
+  ): void {
+    this.onAccessAudit?.({
+      at: this.now().toISOString(),
+      actorAddress: normalizeStellarAddress(actorAddress),
+      action: 'list_resolver_cases',
+      outcome,
+      caseCount,
+      conflictCount,
+    });
+  }
+
+  async listResolverCases(input: {
+    actorAddress: string;
+    actorAddresses: readonly string[];
+  }): Promise<readonly ResolverCaseRecord[]> {
+    const actorAddress = normalizeStellarAddress(input.actorAddress);
+    const candidates = await this.pactStore.listPactsForAddresses(input.actorAddresses);
+    const resolverCandidates = candidates.filter((pact) =>
+      hasAnyAddress(pact.resolver, input.actorAddresses),
+    );
+
+    if (resolverCandidates.length === 0) {
+      this.auditCaseAccess(actorAddress, 'denied', 0, 0);
+      throw new PactForbiddenError(
+        'RESOLVER_REQUIRED',
+        'Only a designated pact resolver may query resolver cases',
+      );
+    }
+
+    const cases: ResolverCaseRecord[] = [];
+    let conflictCount = 0;
+
+    for (const pact of resolverCandidates) {
+      const resolverAddress = normalizeStellarAddress(pact.resolver!);
+      const role = resolvePactInboxRole(pact, input.actorAddresses);
+      const hasConflict =
+        role !== 'resolver' ||
+        normalizeStellarAddress(pact.seller) === resolverAddress ||
+        (pact.buyer !== null && normalizeStellarAddress(pact.buyer) === resolverAddress);
+
+      if (hasConflict) {
+        conflictCount += 1;
+        continue;
+      }
+
+      const dispute = await this.disputeStore.getDisputeState(pact.id);
+      if (!dispute || dispute.status !== 'active') continue;
+
+      const rationales = await this.disputeStore.listRationales(pact.id);
+      const latest = rationales[rationales.length - 1];
+      cases.push(
+        Object.freeze({
+          pactId: pact.id,
+          resolverAddress,
+          disputeStatus: 'active',
+          openedAt: dispute.openedAt,
+          acceptedVersion: pact.acceptedVersion ?? pact.currentVersion,
+          termsHash: pact.termsHash,
+          rationaleCount: rationales.length,
+          latestRationaleDigest: latest?.rationaleDigest ?? null,
+        }),
+      );
+    }
+
+    cases.sort((a, b) => b.openedAt.localeCompare(a.openedAt) || a.pactId.localeCompare(b.pactId));
+    this.auditCaseAccess(actorAddress, 'success', cases.length, conflictCount);
+    return cases;
   }
 
   private async checkIdempotency<T>(

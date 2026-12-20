@@ -81,6 +81,27 @@ export {
   type PasskeyCapabilityResult,
   type PasskeyUnavailableReason,
 } from './passkeyOnboarding';
+export { NotificationCenter, type NotificationCenterProps } from './NotificationCenter';
+export {
+  buildAuthorizedPactRoute,
+  createLocalNotificationReadStateStore,
+  dedupeNotifications,
+  deriveNotificationCenterItems,
+  selectVisibleNotifications,
+} from './notificationCenterLogic';
+export {
+  createHttpNotificationCenterDataSource,
+  type HttpNotificationCenterDataSourceOptions,
+} from './notificationCenterApi';
+export type {
+  NotificationCenterDataSource,
+  NotificationCenterFetchRequest,
+  NotificationCenterItem,
+  NotificationCenterKind,
+  NotificationPreferences,
+  NotificationPreferencesInput,
+  NotificationReadStateStore,
+} from './notificationCenterTypes';
 export {
   DEFAULT_INBOX_PAGE_SIZE,
   MAX_INBOX_PAGE_SIZE,

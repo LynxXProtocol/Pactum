@@ -21,13 +21,13 @@ import { useWallet } from '@/context/WalletContext';
 export function useCommitments(filters: CommitmentFilters = {}) {
   const { mode } = useIndexerMode();
   const isLocal = mode === 'local';
-  const { address, authToken, getAuthHeaders } = useWallet();
+  const { address, authToken, networkPassphrase, sessionEpoch, getAuthHeaders } = useWallet();
 
   return useQuery({
     queryKey: isLocal
       ? commitmentKeys.localList(filters)
       : authToken
-        ? [...commitmentKeys.list(filters), address, true]
+        ? [...commitmentKeys.list(filters), address, networkPassphrase, sessionEpoch, true]
         : commitmentKeys.list(filters),
     queryFn: ({ signal }) =>
       isLocal ? listCommitments(filters) : fetchCommitments(filters, signal, getAuthHeaders()),

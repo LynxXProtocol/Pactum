@@ -1,4 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
+import { invalidatePrivateQueries as invalidatePrivateQueriesOnClient } from '../../../packages/wallet/src/index.ts';
 import { OptimisticConflictEngine } from './optimisticEngine';
 
 // This module is exposed to remotes over Module Federation (see vite.config.ts `exposes`) so the
@@ -16,6 +17,15 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+/**
+ * Cancels and removes account/network-scoped queries on the shared host
+ * `queryClient` singleton so remotes and host never expose another account's
+ * cached data after a wallet switch or disconnect (PACT-064).
+ */
+export function invalidatePrivateQueries(): Promise<void> {
+  return invalidatePrivateQueriesOnClient(queryClient);
+}
 
 /** Reconciles optimistic mutations against incoming Soroban chain events, per query key. */
 export const conflictEngine = new OptimisticConflictEngine(queryClient);

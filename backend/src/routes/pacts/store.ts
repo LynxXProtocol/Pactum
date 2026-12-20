@@ -15,6 +15,7 @@ import {
   PactInvitationRecord,
   PactInboxStoreQuery,
   PactNotFoundError,
+  PactPartySnapshot,
   PactRecord,
   PactStatus,
   PactTerms,
@@ -22,27 +23,115 @@ import {
   PactVersionRecord,
   PublicPactInvitation,
 } from './types';
+import {
+  assertTermsHash,
+  canonicalizePactTerms,
+  computeTermsHash,
+  PACT_TERMS_HASH_VERSION,
+} from './terms';
+import {
+  comparePactTerms,
+  comparePactVersions,
+  type PactVersionComparison,
+} from './versionComparison';
 
-function canonicalize(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(canonicalize);
-  }
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      const v = (value as Record<string, unknown>)[key];
-      if (v !== undefined) {
-        out[key] = canonicalize(v);
-      }
-    }
-    return out;
-  }
-  return value;
+function partiesOf(record: {
+  seller: string;
+  buyer: string | null;
+  resolver: string | null;
+}): PactPartySnapshot {
+  return {
+    seller: record.seller,
+    buyer: record.buyer,
+    resolver: record.resolver,
+  };
 }
 
-export function computeTermsHash(terms: PactTerms): string {
-  const canonical = JSON.stringify(canonicalize(terms));
-  return crypto.createHash('sha256').update(canonical).digest('hex');
+function sameParties(
+  left: PactPartySnapshot | undefined,
+  right: PactPartySnapshot | undefined,
+): boolean {
+  if (!left || !right) return true;
+  return (
+    left.seller === right.seller &&
+    left.buyer === right.buyer &&
+    left.resolver === right.resolver
+  );
+}
+
+function assertPactTermsIntegrity(pact: {
+  terms: PactTerms;
+  termsHash: string;
+  termsHashVersion?: string;
+}): void {
+  assertTermsHash(pact.terms, pact.termsHash, {
+    version: pact.termsHashVersion ?? null,
+  });
+}
+
+function assertVersionIntegrity(version: PactVersionRecord): void {
+  assertTermsHash(version.terms, version.termsHash, {
+    version: version.termsHashVersion ?? null,
+  });
+}
+
+/**
+ * Verifies that the document a buyer is accepting is the exact version pinned
+ * by the invitation and that amount, parties and deadline were not changed
+ * after acceptance data was snapshotted.
+ */
+function assertPinnedDocumentIntegrity(
+  pact: PactRecord,
+  version: PactVersionRecord,
+  invitation?: Pick<PactInvitationRecord, 'termsHash' | 'parties'>,
+): void {
+  assertVersionIntegrity(version);
+  assertPactTermsIntegrity(pact);
+
+  if (invitation && invitation.termsHash !== version.termsHash) {
+    throw new PactConflictError(
+      'TERMS_HASH_MISMATCH',
+      'Invitation terms do not match the pinned pact version',
+    );
+  }
+  if (pact.termsHash !== version.termsHash) {
+    throw new PactConflictError(
+      'TERMS_HASH_MISMATCH',
+      'Current pact terms do not match the pinned version hash',
+    );
+  }
+
+  const comparison = comparePactTerms(pact.terms, version.terms);
+  if (!comparison.identical) {
+    throw new PactConflictError(
+      'TERMS_HASH_MISMATCH',
+      'Current pact terms differ from the pinned version',
+    );
+  }
+
+  const currentParties = partiesOf(pact);
+  if (version.parties && !sameParties(version.parties, currentParties)) {
+    throw new PactConflictError(
+      'PARTIES_CHANGED',
+      'Pact parties changed after this version was pinned',
+    );
+  }
+  if (invitation?.parties && !sameParties(invitation.parties, currentParties)) {
+    throw new PactConflictError(
+      'PARTIES_CHANGED',
+      'Pact parties changed after this invitation was issued',
+    );
+  }
+  if (
+    invitation?.parties &&
+    version.parties &&
+    !sameParties(invitation.parties, version.parties)
+  ) {
+    throw new PactConflictError(
+      'PARTIES_CHANGED',
+      'Pact parties changed after this invitation was issued',
+    );
+  }
 }
 
 export function generateInvitationToken(): string {
@@ -72,6 +161,13 @@ export interface PactStore {
     query?: PactInboxStoreQuery,
   ): Promise<PactRecord[]>;
   listVersions(pactId: string): Promise<PactVersionRecord[]>;
+
+  compareVersions(input: {
+    pactId: string;
+    fromVersion: number;
+    toVersion: number;
+    actorAddresses?: readonly string[];
+  }): Promise<PactVersionComparison>;
 
   updateDraft(input: {
     pactId: string;
@@ -213,7 +309,8 @@ export class InMemoryPactStore implements PactStore {
     }
 
     const id = crypto.randomUUID();
-    const termsHash = computeTermsHash(input.terms);
+    const terms = canonicalizePactTerms(input.terms);
+    const termsHash = computeTermsHash(terms);
     const pact: PactRecord = {
       id,
       seller,
@@ -223,7 +320,8 @@ export class InMemoryPactStore implements PactStore {
       currentVersion: 1,
       acceptedVersion: null,
       termsHash,
-      terms: structuredClone(input.terms),
+      termsHashVersion: PACT_TERMS_HASH_VERSION,
+      terms: structuredClone(terms),
       createdAt: nowIso,
       updatedAt: nowIso,
       acceptedAt: null,
@@ -232,8 +330,10 @@ export class InMemoryPactStore implements PactStore {
     const version: PactVersionRecord = {
       pactId: id,
       version: 1,
-      terms: structuredClone(input.terms),
+      terms: structuredClone(terms),
       termsHash,
+      termsHashVersion: PACT_TERMS_HASH_VERSION,
+      parties: partiesOf(pact),
       createdBy: seller,
       createdAt: nowIso,
       frozen: false,
@@ -282,6 +382,45 @@ export class InMemoryPactStore implements PactStore {
     return structuredClone(list);
   }
 
+  async compareVersions(input: {
+    pactId: string;
+    fromVersion: number;
+    toVersion: number;
+    actorAddresses?: readonly string[];
+  }): Promise<PactVersionComparison> {
+    if (!Number.isInteger(input.fromVersion) || input.fromVersion < 1) {
+      throw new PactValidationError('INVALID_VERSION', 'fromVersion must be a positive integer');
+    }
+    if (!Number.isInteger(input.toVersion) || input.toVersion < 1) {
+      throw new PactValidationError('INVALID_VERSION', 'toVersion must be a positive integer');
+    }
+
+    const pact = this.pacts.get(input.pactId);
+    if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    if (input.actorAddresses && !this.isParticipant(pact, input.actorAddresses)) {
+      throw new PactForbiddenError(
+        'PACT_ACCESS_DENIED',
+        'Authenticated wallet is not authorized to compare this pact',
+      );
+    }
+
+    const list = this.versions.get(pact.id) ?? [];
+    const from = list.find((entry) => entry.version === input.fromVersion);
+    const to = list.find((entry) => entry.version === input.toVersion);
+    if (!from || !to) {
+      throw new PactNotFoundError('VERSION_NOT_FOUND', 'Pact version not found');
+    }
+    return comparePactVersions(structuredClone(from), structuredClone(to));
+  }
+
+  private isParticipant(pact: PactRecord, actorAddresses: readonly string[]): boolean {
+    return (
+      hasAnyAddress(pact.seller, actorAddresses) ||
+      hasAnyAddress(pact.buyer, actorAddresses) ||
+      hasAnyAddress(pact.resolver, actorAddresses)
+    );
+  }
+
   async updateDraft(input: {
     pactId: string;
     actorAddresses: readonly string[];
@@ -312,21 +451,25 @@ export class InMemoryPactStore implements PactStore {
 
     const nowIso = new Date(input.nowMs ?? Date.now()).toISOString();
     const nextVersion = pact.currentVersion + 1;
-    const termsHash = computeTermsHash(input.terms);
+    const terms = canonicalizePactTerms(input.terms);
+    const termsHash = computeTermsHash(terms);
 
     const updated: PactRecord = {
       ...pact,
       currentVersion: nextVersion,
       termsHash,
-      terms: structuredClone(input.terms),
+      termsHashVersion: PACT_TERMS_HASH_VERSION,
+      terms: structuredClone(terms),
       updatedAt: nowIso,
     };
 
     const versionRecord: PactVersionRecord = {
       pactId: pact.id,
       version: nextVersion,
-      terms: structuredClone(input.terms),
+      terms: structuredClone(terms),
       termsHash,
+      termsHashVersion: PACT_TERMS_HASH_VERSION,
+      parties: partiesOf(updated),
       createdBy: pact.seller,
       createdAt: nowIso,
       frozen: false,
@@ -377,6 +520,8 @@ export class InMemoryPactStore implements PactStore {
       pactId: pact.id,
       version: pact.currentVersion,
       termsHash: pact.termsHash,
+      termsHashVersion: pact.termsHashVersion ?? PACT_TERMS_HASH_VERSION,
+      parties: partiesOf(pact),
       tokenHash,
       tokenPrefix: rawToken.slice(0, 8),
       createdBy: normalizeStellarAddress(input.createdBy),
@@ -491,6 +636,14 @@ export class InMemoryPactStore implements PactStore {
       throw new PactNotFoundError('VERSION_NOT_FOUND', 'Pinned pact version not found');
     }
 
+    assertVersionIntegrity(versionRecord);
+    if (inv.termsHash !== versionRecord.termsHash) {
+      throw new PactConflictError(
+        'TERMS_HASH_MISMATCH',
+        'Invitation terms do not match the pinned pact version',
+      );
+    }
+
     return { invitation: inv, pact, versionRecord };
   }
 
@@ -510,13 +663,29 @@ export class InMemoryPactStore implements PactStore {
       throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Invitation has already been accepted');
     }
 
+    const currentParties = partiesOf(pact);
+    if (versionRecord.parties && !sameParties(versionRecord.parties, currentParties)) {
+      throw new PactConflictError(
+        'PARTIES_CHANGED',
+        'Pact parties changed after this version was pinned',
+      );
+    }
+    if (invitation.parties && !sameParties(invitation.parties, currentParties)) {
+      throw new PactConflictError(
+        'PARTIES_CHANGED',
+        'Pact parties changed after this invitation was issued',
+      );
+    }
+
     return {
       invitationId: invitation.id,
       pactId: pact.id,
       version: versionRecord.version,
       termsHash: versionRecord.termsHash,
+      termsHashVersion: versionRecord.termsHashVersion ?? PACT_TERMS_HASH_VERSION,
       seller: pact.seller,
       resolver: pact.resolver,
+      parties: versionRecord.parties ?? partiesOf(pact),
       intendedBuyer: invitation.intendedBuyer,
       terms: structuredClone(versionRecord.terms),
       expiresAt: invitation.expiresAt,
@@ -574,12 +743,19 @@ export class InMemoryPactStore implements PactStore {
       );
     }
 
+    assertPinnedDocumentIntegrity(pact, versionRecord, invitation);
+
     const nowIso = new Date(nowMs).toISOString();
     invitation.acceptedAt = nowIso;
     invitation.acceptedBy = buyer;
     this.invitations.set(invitation.id, invitation);
 
     versionRecord.frozen = true;
+    versionRecord.parties = {
+      seller: pact.seller,
+      buyer,
+      resolver: pact.resolver,
+    };
 
     const updatedPact: PactRecord = {
       ...pact,
@@ -587,6 +763,7 @@ export class InMemoryPactStore implements PactStore {
       status: 'accepted',
       acceptedVersion: versionRecord.version,
       termsHash: versionRecord.termsHash,
+      termsHashVersion: versionRecord.termsHashVersion ?? PACT_TERMS_HASH_VERSION,
       terms: structuredClone(versionRecord.terms),
       updatedAt: nowIso,
       acceptedAt: nowIso,
@@ -608,6 +785,12 @@ export class InMemoryPactStore implements PactStore {
     assertRoleChangeAllowed(pact, input.targetRole, input.actorAddresses);
 
     const normalized = normalizeStellarAddress(input.newAddress);
+    const currentHolder =
+      input.targetRole === 'seller' ? pact.seller : input.targetRole === 'buyer' ? pact.buyer : pact.resolver;
+    if (currentHolder === normalized) {
+      return structuredClone(pact);
+    }
+
     const updated: PactRecord = {
       ...pact,
       seller: input.targetRole === 'seller' ? normalized : pact.seller,
@@ -624,6 +807,14 @@ export class InMemoryPactStore implements PactStore {
     }
 
     this.pacts.set(pact.id, updated);
+    // Keep the current version snapshot aligned so a previously issued
+    // invitation can detect that a party changed before acceptance.
+    const currentVersion = this.versions
+      .get(pact.id)
+      ?.find((version) => version.version === pact.currentVersion);
+    if (currentVersion) {
+      currentVersion.parties = partiesOf(updated);
+    }
     return structuredClone(updated);
   }
 }
@@ -641,6 +832,7 @@ export class PostgresPactStore implements PactStore {
       currentVersion: Number(row.current_version),
       acceptedVersion: row.accepted_version !== null ? Number(row.accepted_version) : null,
       termsHash: row.terms_hash,
+      ...(row.terms_hash_version ? { termsHashVersion: row.terms_hash_version } : {}),
       terms: typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms,
       createdAt: new Date(row.created_at).toISOString(),
       updatedAt: new Date(row.updated_at).toISOString(),
@@ -648,12 +840,42 @@ export class PostgresPactStore implements PactStore {
     };
   }
 
+  private mapVersionRow(row: any): PactVersionRecord {
+    const parties = row.seller
+      ? {
+          seller: row.seller,
+          buyer: row.buyer ?? null,
+          resolver: row.resolver ?? null,
+        }
+      : undefined;
+    return {
+      pactId: row.pact_id,
+      version: Number(row.version),
+      terms: typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms,
+      termsHash: row.terms_hash,
+      ...(row.terms_hash_version ? { termsHashVersion: row.terms_hash_version } : {}),
+      ...(parties ? { parties } : {}),
+      createdBy: row.created_by,
+      createdAt: new Date(row.created_at).toISOString(),
+      frozen: Boolean(row.frozen),
+    };
+  }
+
   private mapInvitationRow(row: any): PactInvitationRecord {
+    const parties = row.seller
+      ? {
+          seller: row.seller,
+          buyer: row.buyer ?? null,
+          resolver: row.resolver ?? null,
+        }
+      : undefined;
     return {
       id: row.id,
       pactId: row.pact_id,
       version: Number(row.version),
       termsHash: row.terms_hash,
+      ...(row.terms_hash_version ? { termsHashVersion: row.terms_hash_version } : {}),
+      ...(parties ? { parties } : {}),
       tokenHash: row.token_hash,
       tokenPrefix: row.token_prefix,
       createdBy: row.created_by,
@@ -680,22 +902,23 @@ export class PostgresPactStore implements PactStore {
     }
 
     const id = crypto.randomUUID();
-    const termsHash = computeTermsHash(input.terms);
+    const terms = canonicalizePactTerms(input.terms);
+    const termsHash = computeTermsHash(terms);
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const res = await client.query(
         `INSERT INTO pacts
-           (id, seller, buyer, resolver, status, current_version, accepted_version, terms_hash, terms, created_at, updated_at)
-         VALUES ($1, $2, NULL, $3, 'draft', 1, NULL, $4, $5::jsonb, $6, $6)
+           (id, seller, buyer, resolver, status, current_version, accepted_version, terms_hash, terms_hash_version, terms, created_at, updated_at)
+         VALUES ($1, $2, NULL, $3, 'draft', 1, NULL, $4, $5, $6::jsonb, $7, $7)
          RETURNING *`,
-        [id, seller, resolver, termsHash, JSON.stringify(input.terms), nowIso],
+        [id, seller, resolver, termsHash, PACT_TERMS_HASH_VERSION, JSON.stringify(terms), nowIso],
       );
       await client.query(
         `INSERT INTO pact_versions
-           (pact_id, version, terms, terms_hash, created_by, created_at, frozen)
-         VALUES ($1, 1, $2::jsonb, $3, $4, $5, FALSE)`,
-        [id, JSON.stringify(input.terms), termsHash, seller, nowIso],
+           (pact_id, version, terms, terms_hash, terms_hash_version, created_by, created_at, frozen, seller, buyer, resolver)
+         VALUES ($1, 1, $2::jsonb, $3, $4, $5, $6, FALSE, $5, NULL, $7)`,
+        [id, JSON.stringify(terms), termsHash, PACT_TERMS_HASH_VERSION, seller, nowIso, resolver],
       );
       await client.query('COMMIT');
       return this.mapPactRow(res.rows[0]);
@@ -775,15 +998,49 @@ export class PostgresPactStore implements PactStore {
     if (res.rows.length === 0) {
       throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
     }
-    return res.rows.map((row) => ({
-      pactId: row.pact_id,
-      version: Number(row.version),
-      terms: typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms,
-      termsHash: row.terms_hash,
-      createdBy: row.created_by,
-      createdAt: new Date(row.created_at).toISOString(),
-      frozen: Boolean(row.frozen),
-    }));
+    return res.rows.map((row) => this.mapVersionRow(row));
+  }
+
+  async compareVersions(input: {
+    pactId: string;
+    fromVersion: number;
+    toVersion: number;
+    actorAddresses?: readonly string[];
+  }): Promise<PactVersionComparison> {
+    if (!Number.isInteger(input.fromVersion) || input.fromVersion < 1) {
+      throw new PactValidationError('INVALID_VERSION', 'fromVersion must be a positive integer');
+    }
+    if (!Number.isInteger(input.toVersion) || input.toVersion < 1) {
+      throw new PactValidationError('INVALID_VERSION', 'toVersion must be a positive integer');
+    }
+
+    const pact = await this.getPact(input.pactId);
+    if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    if (
+      input.actorAddresses &&
+      !hasAnyAddress(pact.seller, input.actorAddresses) &&
+      !hasAnyAddress(pact.buyer, input.actorAddresses) &&
+      !hasAnyAddress(pact.resolver, input.actorAddresses)
+    ) {
+      throw new PactForbiddenError(
+        'PACT_ACCESS_DENIED',
+        'Authenticated wallet is not authorized to compare this pact',
+      );
+    }
+
+    const res = await this.pool.query(
+      `SELECT * FROM pact_versions
+       WHERE pact_id = $1 AND version = ANY($2::int[])
+       ORDER BY version ASC`,
+      [pact.id, [input.fromVersion, input.toVersion]],
+    );
+    const versions = res.rows.map((row) => this.mapVersionRow(row));
+    const from = versions.find((version) => version.version === input.fromVersion);
+    const to = versions.find((version) => version.version === input.toVersion);
+    if (!from || !to) {
+      throw new PactNotFoundError('VERSION_NOT_FOUND', 'Pact version not found');
+    }
+    return comparePactVersions(from, to);
   }
 
   async updateDraft(input: {
@@ -804,7 +1061,8 @@ export class PostgresPactStore implements PactStore {
 
     const nowIso = new Date(input.nowMs ?? Date.now()).toISOString();
     const nextVersion = input.expectedVersion + 1;
-    const termsHash = computeTermsHash(input.terms);
+    const terms = canonicalizePactTerms(input.terms);
+    const termsHash = computeTermsHash(terms);
 
     const client = await this.pool.connect();
     try {
@@ -813,13 +1071,22 @@ export class PostgresPactStore implements PactStore {
         `UPDATE pacts
          SET current_version = $3,
              terms_hash = $4,
-             terms = $5::jsonb,
-             updated_at = $6
+             terms_hash_version = $5,
+             terms = $6::jsonb,
+             updated_at = $7
          WHERE id = $1
            AND current_version = $2
            AND status = 'draft'
          RETURNING *`,
-        [input.pactId, input.expectedVersion, nextVersion, termsHash, JSON.stringify(input.terms), nowIso],
+        [
+          input.pactId,
+          input.expectedVersion,
+          nextVersion,
+          termsHash,
+          PACT_TERMS_HASH_VERSION,
+          JSON.stringify(terms),
+          nowIso,
+        ],
       );
       if (res.rows.length === 0) {
         throw new PactConflictError(
@@ -829,9 +1096,20 @@ export class PostgresPactStore implements PactStore {
       }
       await client.query(
         `INSERT INTO pact_versions
-           (pact_id, version, terms, terms_hash, created_by, created_at, frozen)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, FALSE)`,
-        [input.pactId, nextVersion, JSON.stringify(input.terms), termsHash, existing.seller, nowIso],
+           (pact_id, version, terms, terms_hash, terms_hash_version, created_by, created_at, frozen, seller, buyer, resolver)
+         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, FALSE, $8, $9, $10)`,
+        [
+          input.pactId,
+          nextVersion,
+          JSON.stringify(terms),
+          termsHash,
+          PACT_TERMS_HASH_VERSION,
+          existing.seller,
+          nowIso,
+          existing.seller,
+          existing.buyer,
+          existing.resolver,
+        ],
       );
       await client.query('COMMIT');
       return this.mapPactRow(res.rows[0]);
@@ -876,20 +1154,24 @@ export class PostgresPactStore implements PactStore {
 
     const res = await this.pool.query(
       `INSERT INTO pact_invitations
-         (id, pact_id, version, terms_hash, token_hash, token_prefix, created_by, intended_buyer, expires_at, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         (id, pact_id, version, terms_hash, terms_hash_version, token_hash, token_prefix, created_by, intended_buyer, expires_at, created_at, seller, buyer, resolver)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
        RETURNING *`,
       [
         id,
         pact.id,
         pact.currentVersion,
         pact.termsHash,
+        pact.termsHashVersion ?? PACT_TERMS_HASH_VERSION,
         tokenHash,
         rawToken.slice(0, 8),
         normalizeStellarAddress(input.createdBy),
         intendedBuyer,
         expiresAt,
         nowIso,
+        pact.seller,
+        pact.buyer,
+        pact.resolver,
       ],
     );
 
@@ -959,7 +1241,17 @@ export class PostgresPactStore implements PactStore {
     const nowMs = input.nowMs ?? Date.now();
     const tokenHash = hashInvitationToken(input.rawToken);
     const res = await this.pool.query(
-      `SELECT i.*, p.seller, p.resolver, p.status AS pact_status, v.terms
+      `SELECT i.*,
+              p.seller AS pact_seller,
+              p.buyer AS pact_buyer,
+              p.resolver AS pact_resolver,
+              p.status AS pact_status,
+              v.terms,
+              v.terms_hash AS version_terms_hash,
+              v.terms_hash_version AS version_terms_hash_version,
+              v.seller AS version_seller,
+              v.buyer AS version_buyer,
+              v.resolver AS version_resolver
        FROM pact_invitations i
        JOIN pacts p ON p.id = i.pact_id
        JOIN pact_versions v ON v.pact_id = i.pact_id AND v.version = i.version
@@ -980,15 +1272,59 @@ export class PostgresPactStore implements PactStore {
       throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Invitation has already been accepted');
     }
 
+    const terms = typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms;
+    assertTermsHash(terms, row.version_terms_hash, {
+      version: row.version_terms_hash_version ?? null,
+    });
+    if (row.terms_hash !== row.version_terms_hash) {
+      throw new PactConflictError(
+        'TERMS_HASH_MISMATCH',
+        'Invitation terms do not match the pinned pact version',
+      );
+    }
+    const versionParties = row.version_seller
+      ? {
+          seller: row.version_seller,
+          buyer: row.version_buyer ?? null,
+          resolver: row.version_resolver ?? null,
+        }
+      : undefined;
+    const invitationParties = row.seller
+      ? {
+          seller: row.seller,
+          buyer: row.buyer ?? null,
+          resolver: row.resolver ?? null,
+        }
+      : undefined;
+    const currentParties = {
+      seller: row.pact_seller,
+      buyer: row.pact_buyer ?? null,
+      resolver: row.pact_resolver ?? null,
+    };
+    if (versionParties && !sameParties(versionParties, currentParties)) {
+      throw new PactConflictError(
+        'PARTIES_CHANGED',
+        'Pact parties changed after this version was pinned',
+      );
+    }
+    if (invitationParties && !sameParties(invitationParties, currentParties)) {
+      throw new PactConflictError(
+        'PARTIES_CHANGED',
+        'Pact parties changed after this invitation was issued',
+      );
+    }
+
     return {
       invitationId: row.id,
       pactId: row.pact_id,
       version: Number(row.version),
-      termsHash: row.terms_hash,
-      seller: row.seller,
-      resolver: row.resolver,
+      termsHash: row.version_terms_hash,
+      termsHashVersion: row.version_terms_hash_version ?? undefined,
+      seller: row.pact_seller,
+      resolver: row.pact_resolver,
+      ...(versionParties ? { parties: versionParties } : {}),
       intendedBuyer: row.intended_buyer,
-      terms: typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms,
+      terms,
       expiresAt: new Date(row.expires_at).toISOString(),
       pactStatus: row.pact_status as PactStatus,
     };
@@ -1051,9 +1387,40 @@ export class PostgresPactStore implements PactStore {
         throw new PactConflictError('STALE_VERSION', 'Pact draft was updated after this invitation was issued');
       }
 
-      const versionRes = await client.query(
-        `UPDATE pact_versions SET frozen = TRUE WHERE pact_id = $1 AND version = $2 RETURNING *`,
+      const versionSelectRes = await client.query(
+        `SELECT * FROM pact_versions WHERE pact_id = $1 AND version = $2 FOR UPDATE`,
         [pact.id, inv.version],
+      );
+      const existingVersionRow = versionSelectRes.rows[0];
+      if (!existingVersionRow) {
+        throw new PactNotFoundError('VERSION_NOT_FOUND', 'Pinned pact version not found');
+      }
+
+      const versionRecord = this.mapVersionRow(existingVersionRow);
+      const pactRecord = this.mapPactRow(pact);
+      const invitationRecord: Pick<PactInvitationRecord, 'termsHash' | 'parties'> = {
+        termsHash: inv.terms_hash,
+        ...(inv.seller
+          ? {
+              parties: {
+                seller: inv.seller,
+                buyer: inv.buyer ?? null,
+                resolver: inv.resolver ?? null,
+              },
+            }
+          : {}),
+      };
+      assertPinnedDocumentIntegrity(pactRecord, versionRecord, invitationRecord);
+
+      const versionRes = await client.query(
+        `UPDATE pact_versions
+         SET frozen = TRUE,
+             seller = $3,
+             buyer = $4,
+             resolver = $5
+         WHERE pact_id = $1 AND version = $2
+         RETURNING *`,
+        [pact.id, inv.version, pact.seller, buyer, pact.resolver],
       );
       const versionRow = versionRes.rows[0];
 
@@ -1068,9 +1435,10 @@ export class PostgresPactStore implements PactStore {
              status = 'accepted',
              accepted_version = $3,
              terms_hash = $4,
-             terms = $5::jsonb,
-             updated_at = $6,
-             accepted_at = $6
+             terms_hash_version = $5,
+             terms = $6::jsonb,
+             updated_at = $7,
+             accepted_at = $7
          WHERE id = $1
          RETURNING *`,
         [
@@ -1078,6 +1446,7 @@ export class PostgresPactStore implements PactStore {
           buyer,
           inv.version,
           versionRow.terms_hash,
+          versionRow.terms_hash_version ?? PACT_TERMS_HASH_VERSION,
           typeof versionRow.terms === 'string' ? versionRow.terms : JSON.stringify(versionRow.terms),
           nowIso,
         ],
@@ -1109,6 +1478,11 @@ export class PostgresPactStore implements PactStore {
     const nextSeller = input.targetRole === 'seller' ? normalized : pact.seller;
     const nextBuyer = input.targetRole === 'buyer' ? normalized : pact.buyer;
     const nextResolver = input.targetRole === 'resolver' ? normalized : pact.resolver;
+    const currentHolder =
+      input.targetRole === 'seller' ? pact.seller : input.targetRole === 'buyer' ? pact.buyer : pact.resolver;
+    if (currentHolder === normalized) {
+      return structuredClone(pact);
+    }
 
     if (nextBuyer && nextSeller === nextBuyer) {
       throw new PactValidationError('SELF_DEALING', 'Seller and buyer must be distinct addresses');
@@ -1124,7 +1498,16 @@ export class PostgresPactStore implements PactStore {
        RETURNING *`,
       [input.pactId, nextSeller, nextBuyer, nextResolver, new Date(input.nowMs ?? Date.now()).toISOString()],
     );
-    if (res.rows[0]) return this.mapPactRow(res.rows[0]);
+    if (res.rows[0]) {
+      const updated = this.mapPactRow(res.rows[0]);
+      await this.pool.query(
+        `UPDATE pact_versions
+         SET seller = $2, buyer = $3, resolver = $4
+         WHERE pact_id = $1 AND version = $5`,
+        [input.pactId, nextSeller, nextBuyer, nextResolver, updated.currentVersion],
+      );
+      return updated;
+    }
 
     const latest = await this.getPact(input.pactId);
     if (!latest) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
