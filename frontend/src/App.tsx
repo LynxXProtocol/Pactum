@@ -32,6 +32,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
@@ -390,6 +391,10 @@ export default function App() {
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      if (path === '/receipt' || path.startsWith('/receipt/')) {
+        setActivePage('public-receipt');
+        return;
+      }
       const demoRoleFromPath = parseDemoRoute(path);
       if (demoRoleFromPath) {
         setDemoRole(demoRoleFromPath);
@@ -446,6 +451,8 @@ export default function App() {
       console.warn('[mesh] Failed to retire existing mesh service worker:', err);
     });
   }, []);
+
+  if (activePage === 'public-receipt') return <PublicReceiptPage />;
 
   if (activePage === 'landing') {
     return (
