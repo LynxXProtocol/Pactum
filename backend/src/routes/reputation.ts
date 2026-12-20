@@ -36,8 +36,8 @@ const MAX_HISTORY_DAYS = 365;
 const exportCertificateSchema = z.object({
   address: z
     .string()
-    .regex(/^G[A-Z2-7]{55}$/, 'Must be a valid Stellar address')
-    .transform((addr) => addr.toUpperCase()),
+    .transform((addr) => addr.trim().toUpperCase())
+    .refine((addr) => /^G[A-Z2-7]{55}$/.test(addr), 'Must be a valid Stellar address'),
 });
 
 const validateExportRequest = (req: Request, res: Response, next: NextFunction): void => {
@@ -173,11 +173,15 @@ export function createReputationRouter(
           }
         }
 
-        // Fetch verified paid-history evaluation per PACT-005
+        // Fetch verified paid-history evaluation per PACT-005. Served through the
+        // versioned cache-aware read model so certificates carry the same
+        // freshness envelope as public paid-history reads (PACT-126 / #458).
         let paidHistorySummary;
+        let paidHistoryFreshness;
         try {
-          const rebuilt = await correctionService.rebuildForSubject(address);
-          paidHistorySummary = toPublicPaidHistory(rebuilt.summary);
+          const read = await readModel.read(address);
+          paidHistorySummary = read.summary;
+          paidHistoryFreshness = read.freshness;
         } catch (error) {
           console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
           res.status(500).json({
@@ -204,6 +208,8 @@ export function createReputationRouter(
             trustScore,
             paidHistoryEligible: paidHistorySummary.eligible,
             policyVersion: paidHistorySummary.policyVersion,
+            freshnessStatus: paidHistoryFreshness.status,
+            freshnessReasons: paidHistoryFreshness.reasons,
           },
         });
       } catch (error) {

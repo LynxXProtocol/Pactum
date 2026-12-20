@@ -1,5 +1,4 @@
 import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
-import { PaidHistoryCorrectionService, PostgresPaidHistoryCorrectionStore, PostgresPaidHistoryProjectorStore } from './reputation/paid-history';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -227,10 +226,6 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const publicReceiptsRouter = createPublicReceiptsRouter(sharedAuthService, new PostgresReceiptLinkStore(pool), new PaidHistoryCorrectionService({ projectorStore: new PostgresPaidHistoryProjectorStore(pool), correctionStore: new PostgresPaidHistoryCorrectionStore(pool) }));
-app.use('/pacts/public-receipts', publicReceiptsRouter);
-app.use('/api/pacts/public-receipts', publicReceiptsRouter);
-
 const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
   inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
   inboxFreshnessMaxAgeSeconds: Number(
@@ -259,7 +254,9 @@ const reputationCache = new ReputationCache(redis, new PostgresReputationReposit
 // ── Paid-history read model: versioned cache + freshness (PACT-126 / #458) ──
 // The cache key embeds the policy version, every projected final fact deletes the
 // subject's entry, and reads carry an explicit fresh/stale envelope derived from
-// the deterministic indexer watermark.
+// the deterministic indexer watermark. The correction service backs the reputation
+// router, the public-receipts router, and the read model so every paid-history
+// consumer reconciles the same versioned cache.
 const paidHistoryCache = new PaidHistoryCache(redis, {
   ttlSeconds: Number(process.env.PAID_HISTORY_CACHE_TTL_SECONDS ?? 60),
 });
@@ -276,6 +273,14 @@ const paidHistoryReadModel = new PaidHistoryReadModel(
   paidHistoryCorrectionService,
   new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
 );
+
+const publicReceiptsRouter = createPublicReceiptsRouter(
+  sharedAuthService,
+  new PostgresReceiptLinkStore(pool),
+  paidHistoryCorrectionService,
+);
+app.use('/pacts/public-receipts', publicReceiptsRouter);
+app.use('/api/pacts/public-receipts', publicReceiptsRouter);
 
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the

@@ -249,6 +249,12 @@ behaviors were added without changing the `pact-005.v1` summary semantics:
      correction, so an idempotent correction replay cannot republish pre-correction
      counts. A missed delete is bounded by `PAID_HISTORY_CACHE_TTL_SECONDS`
      (default 60s).
+   - One shared correction service (backed by the invalidating projector store) serves
+     the reputation router, the PACT-127 public-receipts router, and the read model, so
+     every paid-history consumer reconciles the same versioned cache.
+   - The PACT-088 certificate export evaluates paid history through the read model and
+     reports `verifiedData.freshnessStatus` / `verifiedData.freshnessReasons`
+     alongside its existing verified fields.
    - The legacy trust-score cache key is versioned the same way
      (`trust_score:v1:<address>` via `REPUTATION_CACHE_KEY_VERSION` in
      `backend/src/cache/reputationCache.ts`).
@@ -284,7 +290,10 @@ Tests live in
 [`freshness-cache.test.ts`](../backend/src/reputation/paid-history/freshness-cache.test.ts)
 and cover cache-aside reuse, invalidation after final facts, correction
 reconciliation plus idempotent replay, foreign-version/subject/digest misses, Redis
-read/write failures, and every stale reason code.
+read/write failures, and every stale reason code. The certificate route suite
+(`backend/src/routes/reputation.certificate.test.ts`) asserts that exported
+certificates carry the freshness envelope and that a self-declared actor header cannot
+authenticate; it runs as part of `npm test` from `backend/`.
 
 ## 8. Validation commands
 

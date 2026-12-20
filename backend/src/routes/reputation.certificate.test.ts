@@ -22,8 +22,8 @@ import {
 import { CertificateService } from '../services/CertificateService';
 import type { PaidHistorySummary } from '../reputation/paid-history';
 
-const TEST_ADDRESS = 'GABC1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890ABC';
-const OTHER_ADDRESS = 'GDEF1234567890ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890DEF';
+const TEST_ADDRESS = `G${'A'.repeat(55)}`;
+const OTHER_ADDRESS = `G${'B'.repeat(55)}`;
 
 // Mock the CertificateService to avoid KMS initialization in tests
 const mockGenerateReputationCertificate = mock.fn(
@@ -122,7 +122,8 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     // Setup in-memory stores
     projectorStore = new InMemoryPaidHistoryProjectorStore();
 
-    // Mock correction service
+    // Mock correction service: returns a rebuild result shaped like
+    // RebuiltPaidHistoryResult so the read model can derive freshness evidence.
     correctionService = {
       rebuildForSubject: async () => ({
         summary: {
@@ -160,6 +161,8 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
             rejectionReasons: {},
           },
         },
+        facts: [],
+        correctionsCount: 0,
       }),
     } as any;
 
@@ -172,17 +175,21 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     app = express();
     app.use(express.json());
 
-    // Mock auth service that accepts TEST_ADDRESS
+    // Mock auth service against the real bearer-token boundary used by
+    // `requireAuth` (`authenticateToken`), so these tests exercise the same
+    // authentication contract as production instead of a stale header shape.
     const mockAuthService = {
-      verifyAuthToken: async (token: string) => {
-        if (token === TEST_ADDRESS) {
+      authenticateToken: async (token: string) => {
+        if (token === `session-${TEST_ADDRESS}`) {
           return {
             primaryAddress: TEST_ADDRESS,
-            addresses: [TEST_ADDRESS],
-            expiresAt: Date.now() + 3600000,
+            linkedAddresses: [TEST_ADDRESS],
+            sessionId: 'certificate-test-session',
+            issuedAt: Math.floor(Date.now() / 1000),
+            expiresAt: Math.floor(Date.now() / 1000) + 3600,
           };
         }
-        throw new Error('Invalid token');
+        throw new Error('Invalid session token');
       },
     };
 
@@ -206,7 +213,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   it('rejects request with self-reported trustScore parameter', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         did: `did:pactum:${TEST_ADDRESS}`,
         trustScore: 95, // Attempting to forge a high score
@@ -221,7 +228,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   it('rejects request with legacy DID parameter', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         did: `did:pactum:${TEST_ADDRESS}`,
       },
@@ -242,10 +249,22 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     assert.equal(response.status, 401);
   });
 
-  it('rejects requests for addresses the caller does not own', async () => {
+  it('rejects a self-declared actor-address header without a bearer session', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
       headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      body: {
+        address: TEST_ADDRESS,
+      },
+    });
+
+    assert.equal(response.status, 401);
+  });
+
+  it('rejects requests for addresses the caller does not own', async () => {
+    const response = await makeRequest(server, '/reputation/export/certificate', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         address: OTHER_ADDRESS, // Trying to export certificate for someone else
       },
@@ -258,7 +277,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   it('accepts authenticated request with owned address', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         address: TEST_ADDRESS,
       },
@@ -272,12 +291,16 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
     assert.ok('trustScore' in response.body.verifiedData); // null is acceptable
     assert.equal(typeof response.body.verifiedData.paidHistoryEligible, 'boolean');
     assert.ok(response.body.verifiedData.policyVersion);
+    // PACT-126: certificates expose the same explicit freshness envelope as
+    // public paid-history reads instead of implying the indexed state is current.
+    assert.ok(['fresh', 'stale'].includes(response.body.verifiedData.freshnessStatus));
+    assert.ok(Array.isArray(response.body.verifiedData.freshnessReasons));
   });
 
   it('normalizes address to uppercase', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         address: TEST_ADDRESS.toLowerCase(), // Send lowercase
       },
@@ -290,7 +313,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   it('rejects invalid Stellar address format', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         address: 'not-a-valid-address',
       },
@@ -303,7 +326,7 @@ describe('POST /reputation/export/certificate (PACT-088)', () => {
   it('certificate contains only verified data sources', async () => {
     const response = await makeRequest(server, '/reputation/export/certificate', {
       method: 'POST',
-      headers: { 'X-Pactum-Actor-Address': TEST_ADDRESS },
+      headers: { Authorization: 'Bearer session-' + TEST_ADDRESS },
       body: {
         address: TEST_ADDRESS,
       },
