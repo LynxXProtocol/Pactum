@@ -104,7 +104,7 @@ export function useMoneyAction({
     recovery: 'retry-action' as const,
     title: failedOnChain ? 'Transaction failed on-chain' : 'Transaction did not go through',
     message: failedOnChain
-      ? 'The network included the transaction and it failed. No funds moved.'
+      ? 'The network included the transaction and it failed. The action was not applied; only the network fee was charged.'
       : 'The transaction was never included and can no longer be. No funds moved.',
     nextStep: 'You can try again.',
   });
@@ -134,10 +134,13 @@ export function useMoneyAction({
 
   const acknowledgeNotApplied = useCallback(() => {
     const current = stateRef.current;
-    // Only when there is no way to look the transaction up.
+    // Only when the transaction cannot be looked up: no hash, no lookup, or
+    // the node no longer holds the ledgers it could have landed in.
     if (
       current.phase !== 'uncertain' ||
-      (current.descriptor.txHash !== null && lookupTransaction !== undefined)
+      (current.descriptor.txHash !== null &&
+        lookupTransaction !== undefined &&
+        current.lastCheck !== 'unverifiable')
     ) {
       return;
     }
@@ -159,7 +162,8 @@ export function useMoneyAction({
     canSubmit: canSubmitMoneyAction(state),
     canLookUp:
       lookupTransaction !== undefined &&
-      (state.phase === 'uncertain' || state.phase === 'reconciling') &&
+      (state.phase === 'reconciling' ||
+        (state.phase === 'uncertain' && state.lastCheck !== 'unverifiable')) &&
       state.descriptor.txHash !== null,
     run,
     reconcile,

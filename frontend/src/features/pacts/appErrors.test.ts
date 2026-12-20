@@ -56,6 +56,19 @@ describe('categorizeError', () => {
     expect(categorizeError(new Error('something odd'))).toBe('unavailable');
   });
 
+  it('does not call a simulation that failed on the network a contract error', () => {
+    const wrapped = Object.assign(new Error('Transaction simulation failed: Failed to fetch'), {
+      name: 'SorobanSimulationError',
+      decodedXdrError: { rawError: 'Failed to fetch' },
+    });
+    expect(categorizeError(wrapped)).toBe('unavailable');
+    const contract = Object.assign(new Error('Dispute window expired'), {
+      name: 'SorobanSimulationError',
+      decodedXdrError: { rawError: 'HostError: Error(Contract, #8)' },
+    });
+    expect(categorizeError(contract)).toBe('contract');
+  });
+
   it('accepts non-Error values', () => {
     expect(categorizeError('Failed to fetch')).toBe('unavailable');
     expect(categorizeError(null)).toBe('unknown');
@@ -151,7 +164,7 @@ describe('money-action failures', () => {
     expect(classifyAppError(new Error('Error(Contract, #8)'), money)).toMatchObject({
       recovery: 'none',
       message:
-        'The Pactum contract rejected this action. No funds moved. Reason: Dispute window expired.',
+        'The Pactum contract rejected this action. It was not applied. Reason: Dispute window expired.',
     });
   });
 

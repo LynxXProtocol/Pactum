@@ -61,8 +61,37 @@ describe('reconcileMoneyAction', () => {
     await expect(reconcileMoneyAction(target, lookup, 1_000)).resolves.toEqual({
       status: 'pending',
     });
-    await expect(reconcileMoneyAction(target, lookup, 1_001)).resolves.toEqual({
+    await expect(reconcileMoneyAction(target, lookup, 10_000)).resolves.toEqual({
       status: 'expired',
+    });
+  });
+
+  it('judges expiry by ledger close time, not the browser clock', async () => {
+    // The browser clock is ahead: by its time the transaction expired, but
+    // the ledger has not reached maxTime, so it can still be included.
+    const lookup = async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 990 });
+    await expect(reconcileMoneyAction(target, lookup, 1_040)).resolves.toEqual({
+      status: 'pending',
+    });
+    const later = async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 1_001 });
+    await expect(reconcileMoneyAction(target, later, 900)).resolves.toEqual({ status: 'expired' });
+  });
+
+  it('allows for clock skew when the node gives no ledger time', async () => {
+    const lookup = async () => ({ status: 'NOT_FOUND' });
+    await expect(reconcileMoneyAction(target, lookup, 1_060)).resolves.toEqual({
+      status: 'pending',
+    });
+  });
+
+  it('cannot settle NOT_FOUND when the node no longer holds the window', async () => {
+    const lookup = async () => ({
+      status: 'NOT_FOUND',
+      latestLedgerCloseTime: 900_000,
+      oldestLedgerCloseTime: 1_001,
+    });
+    await expect(reconcileMoneyAction(target, lookup, 900_000)).resolves.toEqual({
+      status: 'unverifiable',
     });
   });
 

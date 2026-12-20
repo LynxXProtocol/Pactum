@@ -278,10 +278,18 @@ export async function submitGenericSorobanTx({
 export async function lookupSorobanTransaction(
   hash: string,
   options: { rpcUrls?: string[]; rpcUrl?: string } = {},
-): Promise<{ status: string }> {
+): Promise<{ status: string; latestLedgerCloseTime?: number; oldestLedgerCloseTime?: number }> {
   const pool = getOrCreatePool(resolveSorobanRpcUrls(options.rpcUrls, options.rpcUrl));
   const result = await pool.getTransaction(hash);
-  return { status: String(result.status) };
+  const seconds = (value: unknown) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  return {
+    status: String(result.status),
+    latestLedgerCloseTime: seconds(result.latestLedgerCloseTime),
+    oldestLedgerCloseTime: seconds(result.oldestLedgerCloseTime),
+  };
 }
 
 /**
@@ -307,42 +315,56 @@ export async function submitAuthorizedSorobanTx({
   credentialId?: string;
 }) {
   txParams.onStatusUpdate?.('Verifying device authority...');
-  if (
-    txParams.session &&
-    (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
-  ) {
-    txParams.session.assertSessionMatches({
-      epoch: txParams.expectedSessionEpoch,
-      address: txParams.signerAddress,
-      provider: txParams.walletProvider,
-      networkPassphrase: txParams.networkPassphrase,
-      assetId: txParams.assetId,
-      allowedAssets: txParams.allowedAssets,
-    });
-  }
-  const grant = await authorizeProtectedAction(
-    txParams.signerAddress,
-    action,
-    payload,
-    credentialId,
-  );
-  if (
-    txParams.session &&
-    (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
-  ) {
-    txParams.session.assertSessionMatches({
-      epoch: txParams.expectedSessionEpoch,
-      address: txParams.signerAddress,
-      provider: txParams.walletProvider,
-      networkPassphrase: txParams.networkPassphrase,
-      assetId: txParams.assetId,
-      allowedAssets: txParams.allowedAssets,
-    });
-  }
+  // Nothing has been signed or sent yet, so any failure here is tagged
+  // `prepare` (PACT-111): the session checks (PACT-064) and the grant.
+  const grant = await beforeSubmission(async () => {
+    if (
+      txParams.session &&
+      (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
+    ) {
+      txParams.session.assertSessionMatches({
+        epoch: txParams.expectedSessionEpoch,
+        address: txParams.signerAddress,
+        provider: txParams.walletProvider,
+        networkPassphrase: txParams.networkPassphrase,
+        assetId: txParams.assetId,
+        allowedAssets: txParams.allowedAssets,
+      });
+    }
+    const granted = await authorizeProtectedAction(
+      txParams.signerAddress,
+      action,
+      payload,
+      credentialId,
+    );
+    if (
+      txParams.session &&
+      (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
+    ) {
+      txParams.session.assertSessionMatches({
+        epoch: txParams.expectedSessionEpoch,
+        address: txParams.signerAddress,
+        provider: txParams.walletProvider,
+        networkPassphrase: txParams.networkPassphrase,
+        assetId: txParams.assetId,
+        allowedAssets: txParams.allowedAssets,
+      });
+    }
+    return granted;
+  });
   txParams.onStatusUpdate?.(
     `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
   );
   return submitGenericSorobanTx(txParams);
+}
+
+/** Runs work done before a transaction exists, tagging any failure `prepare`. */
+async function beforeSubmission<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    throw tagMoneyActionError(error, { stage: 'prepare', txHash: null, validUntil: null });
+  }
 }
 
 export async function submitAttest(
@@ -352,10 +374,10 @@ export async function submitAttest(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
-  const args = [
+  const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ];
+  ]);
   return submitGenericSorobanTx({
     methodName: 'attest',
     args,
@@ -372,10 +394,10 @@ export async function submitDispute(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
-  const args = [
+  const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvString(reason),
-  ];
+  ]);
   return submitGenericSorobanTx({
     methodName: 'dispute',
     args,
@@ -392,10 +414,10 @@ export async function submitResolve(
   provider: WalletProvider,
   onStatusUpdate?: (msg: string) => void,
 ) {
-  const args = [
+  const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ];
+  ]);
   return submitGenericSorobanTx({
     methodName: 'resolve_dispute',
     args,

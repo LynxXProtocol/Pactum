@@ -223,13 +223,21 @@ message checks keep working.
 | `submit`, `confirm` | The send threw, the status lookup failed, or confirmation timed out. It may be on the network. | **Check transaction status** only |
 
 The transaction hash and `maxTime` are computed before sending, so even a
-send that throws can be looked up. Checking the status (`reconcileMoneyAction`)
+send that throws can be looked up. Argument building and device-authority
+checks are tagged `prepare` too. Checking the status (`reconcileMoneyAction`)
 gives one of these results:
 
-- `SUCCESS`: treated as done, with no second submission.
-- `FAILED`: trying again is allowed.
-- `NOT_FOUND` after `maxTime`: the transaction expired, so trying again is allowed.
+- `SUCCESS`: shown as "Confirmed: the transaction went through", with no
+  second submission.
+- `FAILED`: trying again is allowed. Only the network fee was charged.
+- `NOT_FOUND` after `maxTime`: the transaction expired, so trying again is
+  allowed. Expiry is judged by the node's `latestLedgerCloseTime`, not the
+  browser clock. Without a ledger time, the browser clock must be 300 s past
+  `maxTime`.
 - `NOT_FOUND` before `maxTime`, or no expiry: still pending, and stays locked.
+- `NOT_FOUND`, but the node's history no longer reaches back to `maxTime`
+  (`unverifiable`): the user must check the agreement and confirm before
+  trying again.
 - The lookup itself failed: stays locked.
 
 While an outcome is unknown, every money action on that surface is disabled.
@@ -269,7 +277,9 @@ while rendering.
   (`demoIsolation.test.ts`).
 - The remotes keep their own submission code. They are contained by
   `RemoteErrorBoundary`, and their reads use the shared `host/queryClient`
-  retry policy.
+  retry policy. The wizard's `create_commitment` send-and-poll loop is not yet
+  guarded by reconciliation. That is left as a follow-up, because sharing
+  these modules with a remote means changing the federation `exposes` list.
 
 ## Tests
 

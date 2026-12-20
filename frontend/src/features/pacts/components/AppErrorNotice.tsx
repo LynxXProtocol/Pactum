@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppErrorDescriptor } from '../appErrors';
 
 export interface AppErrorNoticeProps {
@@ -10,7 +10,7 @@ export interface AppErrorNoticeProps {
   /** True while the status lookup runs. */
   reconciling?: boolean;
   /** Result of the last status lookup that did not settle the outcome. */
-  lastCheck?: 'pending' | 'unreachable' | null;
+  lastCheck?: 'pending' | 'unreachable' | 'unverifiable' | null;
   /**
    * Unknown outcome with no hash to look up: the user confirms the action is
    * not on the agreement, which re-enables trying again.
@@ -41,6 +41,15 @@ export function AppErrorNotice({
 }: AppErrorNoticeProps) {
   const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   const reconcile = descriptor.recovery === 'reconcile';
+  // Settled by the user when Pactum cannot look the transaction up itself.
+  const manualCheck =
+    reconcile && (!descriptor.txHash || !onReconcile || lastCheck === 'unverifiable');
+
+  useEffect(() => {
+    if (copied === 'idle') return;
+    const timer = setTimeout(() => setCopied('idle'), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const retryLabel = RETRY_LABEL[descriptor.recovery];
 
   const copyReference = async () => {
@@ -74,10 +83,10 @@ export function AppErrorNotice({
             The status could not be checked. Try the check again in a moment.
           </p>
         )}
-        {reconcile && (!descriptor.txHash || !onReconcile) && (
+        {manualCheck && (
           <p style={{ margin: '4px 0 0' }}>
-            Pactum cannot look this transaction up here. Open the agreement and check whether this
-            action appears in its activity before you try again.
+            Pactum cannot confirm this transaction from here. Open the agreement and check whether
+            this action appears in its activity before you try again.
           </p>
         )}
         {descriptor.txHash && (
@@ -95,7 +104,7 @@ export function AppErrorNotice({
           )}
         </p>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '8px' }}>
-          {reconcile && (!descriptor.txHash || !onReconcile) && onAcknowledgeNotApplied && (
+          {manualCheck && onAcknowledgeNotApplied && (
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -104,7 +113,7 @@ export function AppErrorNotice({
               I checked: it is not on the agreement
             </button>
           )}
-          {reconcile && descriptor.txHash && onReconcile && (
+          {reconcile && !manualCheck && onReconcile && (
             <button
               type="button"
               className="btn btn-primary btn-sm"

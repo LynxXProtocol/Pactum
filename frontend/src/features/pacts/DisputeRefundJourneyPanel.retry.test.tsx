@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisputeRefundJourneyPanel } from './DisputeRefundJourneyPanel';
+import { tagMoneyActionError } from './moneyAction';
 
 const BUYER = 'GBUYER7FIXTURE2345678901234567890123456789012345678901';
 const HASH = 'a'.repeat(64);
@@ -69,6 +70,7 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     });
     expect(lookupTransaction).toHaveBeenCalledWith(HASH);
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('went through');
     expect(onRaiseDispute).toHaveBeenCalledTimes(1);
     expect(disputeButton().disabled).toBe(false);
   });
@@ -86,6 +88,34 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     });
     expect(screen.getByRole('alert').textContent).toContain('Not confirmed yet');
     expect(disputeButton().disabled).toBe(true);
+  });
+
+  it('asks the user to check the agreement when the node no longer holds that history', async () => {
+    const onRaiseDispute = vi.fn(async () => {
+      throw tagMoneyActionError(new Error('Transaction confirmation timed out.'), {
+        stage: 'confirm',
+        txHash: HASH,
+        validUntil: 1_000,
+      });
+    });
+    const lookupTransaction = vi.fn(async () => ({
+      status: 'NOT_FOUND',
+      latestLedgerCloseTime: 9_999_999_999,
+      oldestLedgerCloseTime: 9_999_999_000,
+    }));
+    mount({ onRaiseDispute, lookupTransaction });
+    await raiseDispute();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
+    });
+    expect(disputeButton().disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Check transaction status' })).toBeNull();
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'I checked: it is not on the agreement' }),
+      );
+    });
+    expect(disputeButton().disabled).toBe(false);
   });
 
   it('offers trying again when the wallet declined, since nothing was sent', async () => {

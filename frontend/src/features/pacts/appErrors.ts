@@ -107,6 +107,8 @@ const RPC =
 
 type ErrorFields = {
   message: string;
+  /** Underlying error text carried by a wrapper such as SorobanSimulationError. */
+  raw: string;
   name: string;
   status: number | null;
   code: string | null;
@@ -115,10 +117,10 @@ type ErrorFields = {
 
 function readFields(error: unknown): ErrorFields {
   if (typeof error === 'string') {
-    return { message: error, name: 'Error', status: null, code: null, retryable: null };
+    return { message: error, raw: '', name: 'Error', status: null, code: null, retryable: null };
   }
   if (typeof error !== 'object' || error === null) {
-    return { message: '', name: 'Error', status: null, code: null, retryable: null };
+    return { message: '', raw: '', name: 'Error', status: null, code: null, retryable: null };
   }
   const record = error as Record<string, unknown>;
   const status =
@@ -127,8 +129,15 @@ function readFields(error: unknown): ErrorFields {
       : typeof record.statusCode === 'number'
         ? record.statusCode
         : null;
+  const decoded = record.decodedXdrError as Record<string, unknown> | undefined;
   return {
     message: typeof record.message === 'string' ? record.message : '',
+    raw:
+      typeof record.rawError === 'string'
+        ? record.rawError
+        : typeof decoded?.rawError === 'string'
+          ? decoded.rawError
+          : '',
     name: typeof record.name === 'string' ? record.name : 'Error',
     status,
     code: typeof record.code === 'string' ? record.code : null,
@@ -148,8 +157,12 @@ export function categorizeError(error: unknown): AppErrorCategory {
   // A request the app itself cancelled says nothing about the wallet.
   if (fields.code === 'ABORTED') return 'unknown';
   if (SIGNATURE_DECLINED.test(text) || WALLET_UNREACHABLE.test(text)) return 'provider';
-  if (fields.name === 'SorobanSimulationError' || CONTRACT_ERROR_PATTERN.test(text)) {
-    return 'contract';
+  if (CONTRACT_ERROR_PATTERN.test(text)) return 'contract';
+  if (fields.name === 'SorobanSimulationError') {
+    // Any failure during simulation is wrapped in this class. Only a contract
+    // or host error is the contract's answer; a network failure is not.
+    const raw = `${fields.raw} ${fields.message}`;
+    if (!UNAVAILABLE.test(raw) && !RPC.test(raw)) return 'contract';
   }
   if (fields.code === 'VALIDATION' || fields.status === 400 || fields.status === 422) {
     return 'validation';
@@ -267,7 +280,7 @@ function moneyCopy(category: AppErrorCategory, recovery: RecoveryAction): Copy {
     case 'contract':
       return {
         title: 'The contract refused the transaction',
-        message: 'The Pactum contract rejected this action. No funds moved.',
+        message: 'The Pactum contract rejected this action. It was not applied.',
         nextStep: 'Check the agreement state and details before trying again.',
       };
     case 'validation':

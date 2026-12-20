@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   sign: vi.fn(async () => 'signed-xdr'),
   send: vi.fn(),
   getTransaction: vi.fn(),
+  authorize: vi.fn(),
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
@@ -39,6 +40,19 @@ vi.mock('@stellar/stellar-sdk', () => ({
       return {};
     }
   },
+  xdr: {
+    ScVal: {
+      scvU64: (v: unknown) => v,
+      scvSymbol: (v: unknown) => v,
+      scvString: (v: unknown) => v,
+    },
+    Uint64: {
+      fromString: (v: string) => {
+        if (!/^\d+$/.test(v)) throw new Error(`Invalid uint64: ${v}`);
+        return v;
+      },
+    },
+  },
   rpc: {
     Api: { GetTransactionStatus: { SUCCESS: 'SUCCESS', FAILED: 'FAILED', NOT_FOUND: 'NOT_FOUND' } },
   },
@@ -63,9 +77,14 @@ vi.mock('./soroban', () => ({
   })),
 }));
 vi.mock('./xdrDecode', () => ({ decodeSimulationError: vi.fn(() => ({ message: 'decoded' })) }));
-vi.mock('./walletAuthority', () => ({ authorizeProtectedAction: vi.fn() }));
+vi.mock('./walletAuthority', () => ({ authorizeProtectedAction: mocks.authorize }));
 
-import { lookupSorobanTransaction, submitGenericSorobanTx } from './sorobanTxHelpers';
+import {
+  lookupSorobanTransaction,
+  submitAttest,
+  submitAuthorizedSorobanTx,
+  submitGenericSorobanTx,
+} from './sorobanTxHelpers';
 
 const submit = () =>
   submitGenericSorobanTx({
@@ -167,6 +186,37 @@ describe('submitGenericSorobanTx failure stages', () => {
     const pending = submit();
     await vi.advanceTimersByTimeAsync(1_200);
     await expect(pending).resolves.toEqual({ hash: HASH, status: 'SUCCESS' });
+  });
+});
+
+describe('work before submitGenericSorobanTx', () => {
+  it('tags a failure while building arguments as prepare', async () => {
+    let caught: unknown;
+    try {
+      await submitAttest(1.5, 'Fulfilled', 'GSIGNER', 'freighter');
+    } catch (error) {
+      caught = error;
+    }
+    expect(moneyActionInfo(caught)?.stage).toBe('prepare');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('tags a refused device authority as prepare', async () => {
+    mocks.authorize.mockRejectedValueOnce(new Error('credential revoked'));
+    let caught: unknown;
+    try {
+      await submitAuthorizedSorobanTx({
+        action: 'commitment.resolve',
+        payload: {},
+        methodName: 'resolve',
+        args: [],
+        signerAddress: 'GSIGNER',
+      });
+    } catch (error) {
+      caught = error;
+    }
+    expect(moneyActionInfo(caught)?.stage).toBe('prepare');
+    expect(mocks.sign).not.toHaveBeenCalled();
   });
 });
 

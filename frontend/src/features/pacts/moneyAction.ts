@@ -50,7 +50,17 @@ export function moneyActionInfo(error: unknown): MoneyActionInfo | null {
 /** The parts of an RPC `getTransaction` response reconciliation reads. */
 export interface TransactionLookup {
   status: 'SUCCESS' | 'FAILED' | 'NOT_FOUND' | string;
+  /** Close time (Unix seconds) of the newest ledger the node has seen. */
+  latestLedgerCloseTime?: number;
+  /** Close time (Unix seconds) of the oldest ledger the node still holds. */
+  oldestLedgerCloseTime?: number;
 }
+
+/**
+ * How far the browser clock may run ahead of the ledger when the node gives
+ * no ledger time. Expiry is only assumed this long after `maxTime`.
+ */
+export const CLOCK_SKEW_MARGIN_SECONDS = 300;
 
 export type ReconcileOutcome =
   /** The transaction was applied. Do not send it again. */
@@ -59,6 +69,11 @@ export type ReconcileOutcome =
   | { status: 'failed' }
   /** It was never included and can no longer be. The user may try again. */
   | { status: 'expired' }
+  /**
+   * NOT_FOUND, but the node no longer holds the ledgers in which it could
+   * have landed. Only the agreement's own state can settle it.
+   */
+  | { status: 'unverifiable' }
   /** Not seen yet, and it could still be included. Check again later. */
   | { status: 'pending' }
   /** The status could not be read. Check again later. */
@@ -66,8 +81,10 @@ export type ReconcileOutcome =
 
 /**
  * Looks up an unconfirmed transaction and says whether another attempt is
- * safe. `NOT_FOUND` only counts as expired after `validUntil` has passed; a
- * transaction without an expiry stays pending, never safe to repeat.
+ * safe. `NOT_FOUND` only counts as expired once the ledger, not the browser,
+ * has passed `validUntil`: the node's `latestLedgerCloseTime` decides, and
+ * without it the browser clock must be {@link CLOCK_SKEW_MARGIN_SECONDS}
+ * past. A transaction without an expiry stays pending, never safe to repeat.
  */
 export async function reconcileMoneyAction(
   target: { txHash: string; validUntil: number | null },
@@ -82,10 +99,22 @@ export async function reconcileMoneyAction(
   }
   if (lookup.status === 'SUCCESS') return { status: 'confirmed' };
   if (lookup.status === 'FAILED') return { status: 'failed' };
-  if (target.validUntil !== null && target.validUntil > 0 && nowSeconds > target.validUntil) {
-    return { status: 'expired' };
+  const validUntil = target.validUntil;
+  if (validUntil === null || validUntil <= 0) return { status: 'pending' };
+  const ledgerNow =
+    typeof lookup.latestLedgerCloseTime === 'number'
+      ? lookup.latestLedgerCloseTime
+      : nowSeconds - CLOCK_SKEW_MARGIN_SECONDS;
+  if (ledgerNow <= validUntil) return { status: 'pending' };
+  // Expired by ledger time, but NOT_FOUND only means "never included" if the
+  // node still holds the ledgers up to the expiry.
+  if (
+    typeof lookup.oldestLedgerCloseTime === 'number' &&
+    lookup.oldestLedgerCloseTime > validUntil
+  ) {
+    return { status: 'unverifiable' };
   }
-  return { status: 'pending' };
+  return { status: 'expired' };
 }
 
 /** UI state of one money action. */
@@ -140,6 +169,7 @@ export function moneyActionReducer<D>(
           return { phase: 'failed', descriptor: event.retryDescriptor };
         case 'pending':
         case 'unreachable':
+        case 'unverifiable':
           return {
             phase: 'uncertain',
             descriptor: state.descriptor,
