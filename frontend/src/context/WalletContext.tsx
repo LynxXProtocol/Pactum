@@ -35,6 +35,7 @@ import {
   getWalletCapabilities,
   type WalletCapabilities,
 } from '../lib/wallet-adapters/capability-adapter';
+import { clearPrivateDataOnLogout } from '../features/pacts/sessionRecovery';
 
 export interface WalletContextType {
   address: string | null;
@@ -459,6 +460,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setProvider(null);
     clearPersistedState();
     clearAuthSession();
+    // PACT-106: clear private session material on logout while owner-bound
+    // safe drafts stay on this device for the same account.
+    try {
+      clearPrivateDataOnLogout(
+        typeof localStorage !== 'undefined' ? localStorage : undefined,
+        typeof sessionStorage !== 'undefined' ? sessionStorage : undefined,
+      );
+    } catch {
+      // Logout must still complete if storage is unavailable.
+    }
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }

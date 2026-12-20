@@ -51,3 +51,49 @@ export type {
   ResolutionRuleSummary,
   ResolvedAllocationView,
 } from './disputeTypes';
+export {
+  authorizeProtectedAction,
+  clearPrivateDataOnLogout,
+  decodeSessionToken,
+  deleteSafeDraft,
+  evaluateSession,
+  listSafeDrafts,
+  loadSafeDraft,
+  runProtectedAction,
+  saveSafeDraft,
+  SessionRecoveryError,
+} from './sessionRecovery';
+export type {
+  ActiveSession,
+  InactiveSession,
+  ProtectedActionDecision,
+  ProtectedActionInput,
+  Reauthenticate,
+  ReauthenticationResult,
+  RoleEligibility,
+  RoleEligibilityChecker,
+  RoleEligibilityReason,
+  SafeDraftStep,
+  SafePactDraft,
+  SafePactDraftInput,
+  SessionEvaluation,
+  SessionRecoveryErrorCode,
+  SessionRole,
+  SessionState,
+  SessionTokenClaims,
+} from './sessionRecovery';
+export {
+  createHttpRoleEligibilityChecker,
+  SessionRoleApiError,
+} from './sessionRecoveryApi';
+export type {
+  HttpRoleEligibilityCheckerOptions,
+  SessionRoleApiErrorCode,
+} from './sessionRecoveryApi';
+export {
+  default as SessionRecoveryPanel,
+  SessionRecoveryView,
+  type SafeDraftFormValues,
+  type SessionRecoveryPanelProps,
+  type SessionRecoveryViewProps,
+} from './SessionRecoveryPanel';
