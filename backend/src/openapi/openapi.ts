@@ -514,44 +514,27 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/pacts/public-receipts': {
         post: {
           summary: 'Publish a consented completion receipt',
-          description:
-            'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
+          description: 'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
           requestBody: {
             required: true,
-            content: {
-              'application/json': {
-                schema: {
-                  type: 'object',
-                  additionalProperties: false,
-                  required: ['pactId', 'consentVersion', 'publish'],
-                  properties: {
-                    pactId: { type: 'string', minLength: 1, maxLength: 128 },
-                    consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                    publish: { type: 'boolean', enum: [true] },
-                  },
-                },
+            content: { 'application/json': { schema: {
+              type: 'object', additionalProperties: false,
+              required: ['pactId', 'consentVersion', 'publish'],
+              properties: {
+                pactId: { type: 'string', minLength: 1, maxLength: 128 },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                publish: { type: 'boolean', enum: [true] },
               },
-            },
+            } } },
           },
           responses: {
-            '201': {
-              description: 'Existing or newly created consent link',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    required: ['token', 'sharePath', 'consentVersion'],
-                    properties: {
-                      token: { type: 'string' },
-                      sharePath: { type: 'string' },
-                      consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                    },
-                  },
-                },
-              },
-            },
+            '201': { description: 'Existing or newly created consent link', content: { 'application/json': { schema: {
+              type: 'object', required: ['token', 'sharePath', 'consentVersion'],
+              properties: { token: { type: 'string' }, sharePath: { type: 'string' },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] } },
+            } } } },
             '400': { description: 'Explicit consent is missing or invalid' },
             '401': { description: 'Authentication required' },
             '404': { description: 'No eligible verified receipt for this subject' },
@@ -564,34 +547,19 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Read a public completion receipt',
           description: 'Returns settlement evidence only. A receipt does not certify work quality.',
           tags: ['Payment Pacts'],
-          parameters: [
-            {
-              name: 'token',
-              in: 'path',
-              required: true,
-              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
-            },
-          ],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
           responses: {
-            '200': {
-              description: 'Allowlisted public evidence',
-              content: {
-                'application/json': {
-                  schema: {
-                    type: 'object',
-                    additionalProperties: false,
-                    required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
-                    properties: {
-                      version: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                      network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
-                      contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
-                      outcome: { type: 'string', enum: ['paid', 'late'] },
-                      transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-                    },
-                  },
-                },
+            '200': { description: 'Allowlisted public evidence', content: { 'application/json': { schema: {
+              type: 'object', additionalProperties: false,
+              required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
+              properties: {
+                version: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
+                contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
+                outcome: { type: 'string', enum: ['paid', 'late'] },
+                transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
               },
-            },
+            } } } },
             '404': { description: 'Unknown, revoked or no longer eligible' },
             '503': { description: 'Receipt service unavailable' },
           },
@@ -600,14 +568,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Revoke a public receipt link',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
-          parameters: [
-            {
-              name: 'token',
-              in: 'path',
-              required: true,
-              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
-            },
-          ],
+          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
           responses: {
             '204': { description: 'Link revoked' },
             '401': { description: 'Authentication required' },
@@ -784,8 +745,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
               description: 'Unexpected pact inbox store failure (sanitized message)',
             },
             '503': {
-              description:
-                'Injected payment/work projection or ledger freshness metadata is unavailable',
+              description: 'Injected payment/work projection or ledger freshness metadata is unavailable',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/PactInboxError' },
