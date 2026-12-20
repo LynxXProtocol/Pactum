@@ -16,27 +16,69 @@ export function encodeAddress(address: string): xdr.ScVal {
 
 /** Encode a u64 bigint as a ScVal u64. */
 export function encodeU64(value: bigint): xdr.ScVal {
+  if (value < 0n || value > 0xffff_ffff_ffff_ffffn) {
+    throw new RangeError('encodeU64: value must be between 0 and 2^64 - 1.');
+  }
   return nativeToScVal(value, { type: 'u64' });
 }
 
 /** Encode a u32 number as a ScVal u32. */
 export function encodeU32(value: number): xdr.ScVal {
+  if (!Number.isInteger(value) || value < 0 || value > 0xffff_ffff) {
+    throw new RangeError('encodeU32: value must be an integer between 0 and 2^32 - 1.');
+  }
   return nativeToScVal(value, { type: 'u32' });
 }
 
 /**
- * Encode a CommitmentStatus enum value as a ScVal u32.
- * The Soroban contract uses `#[contracttype]` which serialises enums as
- * ScvLedgerKeyContractInstance variant with a u32 discriminant.
+ * Encode a CommitmentStatus contract enum as its Soroban symbolic unit variant.
  */
 export function encodeCommitmentStatus(status: CommitmentStatus): xdr.ScVal {
-  // Soroban enum variants are encoded as ScVal with type xdr.ScValType.scvLedgerKeyContractInstance
-  // when using #[contracttype], but for simple C-like enums the SDK nativeToScVal handles them
-  // as u32 discriminants inside an ScvMap with an "0" key, i.e. a Soroban enum ScVal.
-  // The Stellar SDK encodes Rust contracttype enums as ScvVec([ScvSymbol(variant_name)]) for
-  // unit variants, which is what we need here.
-  const variantName = CommitmentStatus[status] as string;
+  const variantName = CommitmentStatus[status];
+  if (typeof variantName !== 'string') {
+    throw new RangeError(`encodeCommitmentStatus: unknown status value ${status}.`);
+  }
   return xdr.ScVal.scvVec([xdr.ScVal.scvSymbol(variantName)]);
+}
+
+/** Encode a signed i128 integer as a ScVal i128. */
+export function encodeI128(value: bigint): xdr.ScVal {
+  const min = -(1n << 127n);
+  const max = (1n << 127n) - 1n;
+  if (value < min || value > max) {
+    throw new RangeError('encodeI128: value is outside the signed 128-bit range.');
+  }
+  return nativeToScVal(value, { type: 'i128' });
+}
+
+/** Encode a Soroban symbol argument. */
+export function encodeSymbol(value: string): xdr.ScVal {
+  if (
+    value.length < 1 ||
+    value.length > 32 ||
+    Array.from(value).some((char) => char.charCodeAt(0) > 127)
+  ) {
+    throw new Error('encodeSymbol: expected a 1-32 character ASCII symbol.');
+  }
+  return xdr.ScVal.scvSymbol(value);
+}
+
+/** Encode the V2 provider identity as a Soroban contract struct. */
+export function encodeProviderIdentity(identity: {
+  provider: string;
+  version: number;
+  code_hash: string;
+}): xdr.ScVal {
+  return xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: encodeSymbol('code_hash'), val: encodeBytes32(identity.code_hash) }),
+    new xdr.ScMapEntry({ key: encodeSymbol('provider'), val: encodeAddress(identity.provider) }),
+    new xdr.ScMapEntry({ key: encodeSymbol('version'), val: encodeU32(identity.version) }),
+  ]);
+}
+
+/** Encode a boolean argument. */
+export function encodeBool(value: boolean): xdr.ScVal {
+  return xdr.ScVal.scvBool(value);
 }
 
 /**
@@ -44,10 +86,8 @@ export function encodeCommitmentStatus(status: CommitmentStatus): xdr.ScVal {
  */
 export function encodeBytes32(hex: string): xdr.ScVal {
   const normalized = hex.startsWith('0x') ? hex.slice(2) : hex;
-  if (normalized.length !== 64) {
-    throw new Error(
-      `encodeBytes32: expected 32-byte hex string (64 chars), got ${normalized.length} chars.`,
-    );
+  if (!/^[0-9a-fA-F]{64}$/.test(normalized)) {
+    throw new Error('encodeBytes32: expected a 32-byte hexadecimal string (64 hex characters).');
   }
   const buf = Buffer.from(normalized, 'hex');
   return xdr.ScVal.scvBytes(buf);
@@ -92,6 +132,10 @@ export function decodeCommitment(val: xdr.ScVal): Commitment {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const raw: any = scValToNative(val);
 
+  const counters = raw.counters == null ? undefined : BigInt(raw.counters);
+  const counterLane = (packed: bigint, lane: number): number =>
+    Number((packed >> (BigInt(lane) * 16n)) & 0xffffn);
+
   return {
     id: BigInt(raw.id),
     issuer: raw.issuer.toString(),
@@ -101,8 +145,20 @@ export function decodeCommitment(val: xdr.ScVal): Commitment {
     status: decodeCommitmentStatus(raw.status),
     createdAt: BigInt(raw.created_at),
     attestedAt: raw.attested_at != null ? BigInt(raw.attested_at) : null,
+    resolverAddress: raw.resolver_address?.toString(),
+    oracle: raw.oracle != null ? raw.oracle.toString() : null,
+    schemaId: raw.schema_id != null ? Number(raw.schema_id) : null,
     attestors: Array.isArray(raw.attestors) ? raw.attestors.map((a: unknown) => String(a)) : [],
-    threshold: Number(raw.threshold),
+    counters,
+    milestoneCount: counters === undefined ? undefined : counterLane(counters, 0),
+    milestonesAttested: counters === undefined ? undefined : counterLane(counters, 1),
+    lateMilestones: counters === undefined ? undefined : counterLane(counters, 2),
+    threshold:
+      raw.threshold == null
+        ? counters === undefined
+          ? 0
+          : counterLane(counters, 3)
+        : Number(raw.threshold),
   };
 }
 
@@ -121,26 +177,36 @@ export function decodeReputation(val: xdr.ScVal): Reputation {
 
 /**
  * Decode a raw ScVal into a CommitmentStatus enum value.
- * Soroban unit-variant enums are returned as { variant_name: void } maps by
- * scValToNative.  We map the string key back to the numeric enum.
+ * Soroban unit-variant ScVals become one-element arrays or variant maps through
+ * `scValToNative`. We map the symbolic variant back to the public numeric enum.
  */
 export function decodeCommitmentStatus(raw: unknown): CommitmentStatus {
-  if (typeof raw === 'object' && raw !== null) {
-    const key = Object.keys(raw as object)[0];
-    if (key !== undefined) {
+  if (Array.isArray(raw) && raw.length === 1 && typeof raw[0] === 'string') {
+    const idx = (CommitmentStatus as Record<string, unknown>)[raw[0]];
+    if (typeof idx === 'number') return idx;
+  }
+  if (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {
+    const keys = Object.keys(raw);
+    if (keys.length === 1) {
+      const key = keys[0];
       const idx = (CommitmentStatus as Record<string, unknown>)[key];
       if (typeof idx === 'number') return idx;
     }
   }
-  // Fallback: handle plain numeric values (e.g. from scValToNative on u32)
-  if (typeof raw === 'number' || typeof raw === 'bigint') {
-    return Number(raw) as CommitmentStatus;
+  if (typeof raw === 'number' && Number.isInteger(raw) && CommitmentStatus[raw] !== undefined) {
+    return raw as CommitmentStatus;
+  }
+  if (typeof raw === 'bigint') {
+    const asNumber = Number(raw);
+    if (Number.isSafeInteger(asNumber) && CommitmentStatus[asNumber] !== undefined) {
+      return asNumber as CommitmentStatus;
+    }
   }
   if (typeof raw === 'string') {
     const idx = (CommitmentStatus as Record<string, unknown>)[raw];
     if (typeof idx === 'number') return idx;
   }
-  return CommitmentStatus.Pending;
+  throw new Error(`decodeCommitmentStatus: unrecognized contract enum value ${String(raw)}.`);
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────

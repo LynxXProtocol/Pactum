@@ -1,9 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { formatOnChainId } from '@pactum/domain';
 
 import type { Commitment, CommitmentFilters } from '@/lib/api';
 
 const DB_NAME = 'pactum-local-indexer';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const COMMITMENTS_STORE = 'commitments';
 const META_STORE = 'meta';
 const META_KEY = 'poller';
@@ -20,7 +21,7 @@ const DEFAULT_META: LocalIndexerMeta = { cursor: null, lastLedgerSeq: null, last
 
 interface PactumLocalIndexerDB extends DBSchema {
   [COMMITMENTS_STORE]: {
-    key: number;
+    key: string;
     value: Commitment;
     indexes: { 'by-issuer': string; 'by-counterparty': string };
   };
@@ -34,11 +35,28 @@ let dbPromise: Promise<IDBPDatabase<PactumLocalIndexerDB>> | null = null;
 
 function getDb(): Promise<IDBPDatabase<PactumLocalIndexerDB>> {
   dbPromise ??= openDB<PactumLocalIndexerDB>(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      const commitments = db.createObjectStore(COMMITMENTS_STORE, { keyPath: 'id' });
-      commitments.createIndex('by-issuer', 'issuer');
-      commitments.createIndex('by-counterparty', 'counterparty');
-      db.createObjectStore(META_STORE);
+    upgrade(db, oldVersion, _newVersion, transaction) {
+      if (oldVersion === 0) {
+        const commitments = db.createObjectStore(COMMITMENTS_STORE, { keyPath: 'id' });
+        commitments.createIndex('by-issuer', 'issuer');
+        commitments.createIndex('by-counterparty', 'counterparty');
+        db.createObjectStore(META_STORE);
+      } else if (oldVersion === 1) {
+        // Preserve existing cached records while replacing numeric IndexedDB keys
+        // with canonical decimal strings. The cursor remains valid during the upgrade transaction.
+        const store = transaction.objectStore(COMMITMENTS_STORE);
+        void (async () => {
+          let cursor = await store.openCursor();
+          while (cursor) {
+            if (typeof cursor.key === 'number') {
+              const value = { ...cursor.value, id: formatOnChainId(cursor.key) };
+              await cursor.delete();
+              await store.put(value);
+            }
+            cursor = await cursor.continue();
+          }
+        })();
+      }
     },
   });
   return dbPromise;
@@ -63,11 +81,11 @@ export async function upsertCommitment(commitment: Commitment): Promise<void> {
  * commitment straight from the contract.
  */
 export async function patchCommitmentStatus(
-  id: number,
+  id: number | string,
   updates: { status: Commitment['status']; outcome?: Commitment['outcome'] },
 ): Promise<void> {
   const db = await getDb();
-  const existing = await db.get(COMMITMENTS_STORE, id);
+  const existing = await db.get(COMMITMENTS_STORE, formatOnChainId(id));
   if (!existing) return;
   await db.put(COMMITMENTS_STORE, {
     ...existing,
@@ -92,7 +110,7 @@ function matchesFilters(commitment: Commitment, filters: CommitmentFilters): boo
 export async function listCommitments(filters: CommitmentFilters = {}): Promise<Commitment[]> {
   const db = await getDb();
   const all = await db.getAll(COMMITMENTS_STORE);
-  const filtered = all.filter((c) => matchesFilters(c, filters)).sort((a, b) => b.id - a.id);
+  const filtered = all.filter((c) => matchesFilters(c, filters)).sort((a, b) => { const left = BigInt(a.id); const right = BigInt(b.id); return left === right ? 0 : left > right ? -1 : 1; });
 
   if (!filters.limit) return filtered;
   const page = filters.page && filters.page > 0 ? filters.page : 1;

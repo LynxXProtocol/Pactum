@@ -166,10 +166,13 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
     await expect(page.locator('#page-commitments')).toHaveClass(/active/, { timeout: 15_000 });
     // An empty list can have zero height until indexing completes; wait for
     // the actual card rather than requiring the empty container to be visible.
+    await page.getByRole('button', { name: 'Sign in to view commitments' }).click();
+    await expect(page.getByRole('button', { name: 'Sign in to view commitments' })).toBeHidden();
+
     const commitmentCard = page.locator('#commitments-list-page .commitment-item', {
       hasText: `Commitment #${commitmentId}`,
     });
-    await expect(commitmentCard).toBeVisible({ timeout: 25_000 }); // indexer poll latency
+    await expect(commitmentCard).toBeVisible({ timeout: 60_000 }); // indexer poll latency
     await expect(commitmentCard.locator('.badge')).toHaveText(/Pending/i);
     // The in-app "Dashboard" nav item (#nav-dashboard) is also wired to the
     // commitments view, and the Dashboard page's "Recent Commitments" widget is

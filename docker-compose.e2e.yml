@@ -11,7 +11,7 @@
 #
 services:
   soroban:
-    image: stellar/quickstart:testing
+    image: stellar/quickstart:v696-b1691.1-testing
     container_name: pactum-e2e-soroban
     command: ['--local', '--enable-soroban-rpc']
     ports:
@@ -25,6 +25,10 @@ services:
 
   backend:
     environment:
+      # The disposable local Soroban sandbox uses the standalone passphrase.
+      PACTUM_NETWORK: local
+      # Disposable sandbox credential, never use outside the E2E stack.
+      AUTH_SESSION_SECRET: pactum-e2e-sandbox-session-only
       SOROBAN_RPC_URL: http://soroban:8000/soroban/rpc
       SOROBAN_NETWORK_PASSPHRASE: 'Standalone Network ; February 2017'
       # SOROBAN_CONTRACT_ID is injected at deploy time by
@@ -43,6 +47,8 @@ services:
 
   indexer:
     environment:
+      PACTUM_NETWORK: local
+      SOROBAN_NETWORK_PASSPHRASE: 'Standalone Network ; February 2017'
       SOROBAN_RPC_URL: http://soroban:8000/soroban/rpc
       INDEXER_POLL_INTERVAL_MS: '250' # faster polling so E2E tests don't wait on the default 1s cadence
     env_file:

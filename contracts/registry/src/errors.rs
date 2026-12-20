@@ -1,7 +1,7 @@
 use soroban_sdk::contracterror;
 
 /// Custom errors for the Pactum registry contract.
-#[contracterror]
+#[contracterror(export = false)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
@@ -106,4 +106,119 @@ pub enum Error {
     AdminAlreadySet = 46,
     /// The submitted zero-knowledge range proof did not verify.
     InvalidRangeProof = 47,
+    /// New risk intake (commitments, bindings, batch roots) is currently paused.
+    IntakePaused = 48,
+    /// Money-exit / settlement finalization paths are currently paused.
+    ExitPaused = 49,
+    /// The caller is neither the contract admin nor the designated pause guardian.
+    NotPauseGuardian = 50,
+    /// No authorized pact bridge contract has been configured.
+    PactBridgeNotSet = 51,
+    /// The caller is not the authorized pact bridge contract.
+    NotPactBridge = 52,
+    /// Settlement evidence is invalid, unverified, or violates amount/kind invariants.
+    InvalidSettlementEvidence = 53,
+    /// A conflicting paid outcome has already been finalized for this commitment.
+    PaidOutcomeAlreadyFinalized = 54,
+    /// Seller/issuer self-attestation cannot create paid-completion history.
+    SelfAttestationForbidden = 55,
+    /// The settlement lifecycle event schema version is not understood by this
+    /// executable; the event must be rejected rather than guessed at.
+    UnsupportedEventVersion = 56,
+    /// A settlement lifecycle event payload is malformed, truncated, or its
+    /// fields do not match the canonical pact binding / operation identity.
+    InvalidEventPayload = 57,
+    /// The event schema version does not match the version pinned for the
+    /// pact binding, so the event cannot be attributed to the accepted pact.
+    EventVersionMismatch = 58,
+    /// No implementation identity (wasm hash) has been pinned for the provider,
+    /// so its code cannot be verified and the operation fails closed.
+    ProviderImplementationNotPinned = 59,
+    /// The provider's current implementation identity differs from the pinned
+    /// hash (code drift detected); the deployment is rejected.
+    ProviderImplementationMismatch = 60,
+    /// The requested provider upgrade is incompatible with the pinned
+    /// implementation identity or upgrade powers and is rejected.
+    UnsupportedProviderUpgrade = 61,
+    /// The provider deployment has been quarantined after an incompatible
+    /// upgrade; new bindings are refused while existing exit procedures remain
+    /// available.
+    ProviderQuarantined = 62,
+}
+
+// Soroban limits exported error enums to 50 cases. These specification
+// groups retain the original runtime error numbers and behavior.
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum RegistryErrorCodes {
+    DueAtInPast = 1,
+    CommitmentNotFound = 2,
+    AlreadyResolved = 3,
+    Unauthorized = 4,
+    InvalidOutcome = 5,
+    AlreadyInitialized = 6,
+    NotArbitrator = 7,
+    DisputeWindowExpired = 8,
+    InvalidTransition = 9,
+    NotInitialized = 10,
+    NotAuthorized = 11,
+    Overflow = 12,
+    ReentrantCall = 13,
+    UpgradeAdminNotSet = 14,
+    UpgradeAdminAlreadySet = 15,
+    SchemaDowngrade = 16,
+    UnsupportedSchemaVersion = 17,
+    MigrationNotEnabled = 18,
+    BatchTooLarge = 19,
+    InvalidMilestoneCount = 20,
+    InvalidMilestoneIndex = 21,
+    MilestoneAlreadyAttested = 22,
+    MilestoneOutOfOrder = 23,
+    EmptyArbitratorSet = 24,
+    AlreadyVoted = 25,
+    InsufficientStake = 26,
+    UnbondingPending = 27,
+    UnbondingNotElapsed = 28,
+    DisputeActive = 29,
+    StakingTokenNotSet = 30,
+    ZeroAmount = 31,
+    NotAttestor = 32,
+    AttestorAlreadyVoted = 33,
+    ThresholdInvalid = 34,
+    VotingClosed = 35,
+    VotesNotMet = 36,
+    UseVotingResolution = 37,
+    ProtocolPaused = 38,
+    ReputationArchived = 39,
+    DisputeTokenNotSet = 40,
+    InvalidDisputeStakeAmount = 41,
+    RollupChallengePending = 42,
+    RollupProofInvalid = 43,
+    OracleNotInitialized = 44,
+    NotAdmin = 45,
+    AdminAlreadySet = 46,
+    InvalidRangeProof = 47,
+    IntakePaused = 48,
+    ExitPaused = 49,
+    NotPauseGuardian = 50,
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum SettlementErrorCodes {
+    PactBridgeNotSet = 51,
+    NotPactBridge = 52,
+    InvalidSettlementEvidence = 53,
+    PaidOutcomeAlreadyFinalized = 54,
+    SelfAttestationForbidden = 55,
+    UnsupportedEventVersion = 56,
+    InvalidEventPayload = 57,
+    EventVersionMismatch = 58,
+    ProviderImplementationNotPinned = 59,
+    ProviderImplementationMismatch = 60,
+    UnsupportedProviderUpgrade = 61,
+    ProviderQuarantined = 62,
 }
