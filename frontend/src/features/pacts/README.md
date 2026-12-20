@@ -75,6 +75,7 @@ cd frontend
 npm run test -- src/features/pacts
 npm run build
 ```
+
 # Seller proof of delivery and revisions (PACT-100 / #442)
 
 Primary module: `frontend/src/features/pacts/`.
@@ -99,12 +100,12 @@ Primary module: `frontend/src/features/pacts/`.
 
 The HTTP transport (`deliveryApi.ts`) assumes these backend endpoints:
 
-| Method | Path | Body / headers | Response |
-| --- | --- | --- | --- |
-| `GET` | `/commitments/:pactId/proof-of-delivery` | `X-Pactum-Address` | `DeliverySubmission`, or `404` when empty |
-| `POST` | `/commitments/:pactId/proof-of-delivery/revisions` | multipart `file`, `note`, `sellerAddress`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` |
-| `POST` | `/commitments/:pactId/proof-of-delivery/confirm` | JSON `{ revisionId, sellerAddress, confirmed: true }`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` with `confirmationReceipt` |
-| `GET` | `/commitments/:pactId/proof-of-delivery/revisions/:revisionId/evidence/:evidenceId` | `X-Pactum-Address` | authenticated binary body |
+| Method | Path                                                                                | Body / headers                                                                                 | Response                                                |
+| ------ | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `GET`  | `/commitments/:pactId/proof-of-delivery`                                            | `X-Pactum-Address`                                                                             | `DeliverySubmission`, or `404` when empty               |
+| `POST` | `/commitments/:pactId/proof-of-delivery/revisions`                                  | multipart `file`, `note`, `sellerAddress`; `X-Pactum-Address`, `X-Idempotency-Key`             | updated `DeliverySubmission`                            |
+| `POST` | `/commitments/:pactId/proof-of-delivery/confirm`                                    | JSON `{ revisionId, sellerAddress, confirmed: true }`; `X-Pactum-Address`, `X-Idempotency-Key` | updated `DeliverySubmission` with `confirmationReceipt` |
+| `GET`  | `/commitments/:pactId/proof-of-delivery/revisions/:revisionId/evidence/:evidenceId` | `X-Pactum-Address`                                                                             | authenticated binary body                               |
 
 The server must authorize `X-Pactum-Address` as the pact seller on every call.
 Error response bodies may include `{ "code": "STALE" }` to trigger the stale
@@ -197,3 +198,93 @@ workflow. Full contract, state, privacy, responsive and screenshot details live 
 See [`buyerFunding/README.md`](./buyerFunding/README.md) for the buyer share-link
 journey: terms review, canonical-intent consent, funding states, invariants and
 rollback.
+
+# Application error and retry boundaries (PACT-111 / #453)
+
+Primary module: `frontend/src/features/pacts/` (`appErrors.ts`, `moneyAction.ts`,
+`useMoneyAction.ts`, `components/AppErrorNotice.tsx`, `components/MoneyActionNotice.tsx`,
+`components/FeatureErrorBoundary.tsx`).
+
+## Two kinds of failure
+
+| Kind         | Examples                                                            | May it be repeated?                                                                                                            |
+| ------------ | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Read         | agreement lists, seller profile, proof of delivery, a remote module | Yes. Transient failures (RPC, unavailable) retry automatically, at most twice, after 1 s and then 2 s. "Try again" is offered. |
+| Money action | attest, raise dispute, resolve dispute, initialise registry         | Never automatically. The answer depends on how far the transaction got.                                                        |
+
+`submitGenericSorobanTx` records the stage on the error it throws. It tags
+the original error object without wrapping it, so existing `instanceof` and
+message checks keep working.
+
+| Stage               | Meaning                                                                                        | Offered next                      |
+| ------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------- |
+| `prepare`, `sign`   | Never left the browser (simulation, readiness, intent check, declined or failed signature)     | Try again                         |
+| `rejected`          | The node refused it, or it was included and failed. Nothing moved.                             | Try again                         |
+| `submit`, `confirm` | The send threw, the status lookup failed, or confirmation timed out. It may be on the network. | **Check transaction status** only |
+
+The transaction hash and `maxTime` are computed before sending, so even a
+send that throws can be looked up. Checking the status (`reconcileMoneyAction`)
+gives one of these results:
+
+- `SUCCESS`: treated as done, with no second submission.
+- `FAILED`: trying again is allowed.
+- `NOT_FOUND` after `maxTime`: the transaction expired, so trying again is allowed.
+- `NOT_FOUND` before `maxTime`, or no expiry: still pending, and stays locked.
+- The lookup itself failed: stays locked.
+
+While an outcome is unknown, every money action on that surface is disabled.
+That covers both buttons in the dispute panel, and every on-chain button in
+the app that goes through `handleGenericSubmit`.
+
+If a caller supplies no lookup, or there is no hash, the notice asks the user
+to check the agreement's activity. It re-enables trying again only after they
+confirm the action is not there.
+
+## Messages and support references
+
+`classifyAppError` maps any error to one of `rpc`, `provider`, `unavailable`,
+`contract`, `validation` or `unknown`. From that it builds a title, a message
+and a next step. The user never sees the raw error text, which can hold
+agreement terms.
+
+Each failure gets a support reference such as `PCT-7K2Q-9XMD`, drawn from a
+Crockford base32 alphabet with no I, L, O or U. Reporters registered through
+`lib/errorReporting` receive that reference together with
+`toSupportDiagnostic`: the category, operation, stage and public transaction
+hash, plus the error text with secret keys, account addresses and long hex
+redacted and capped at 300 characters.
+
+## Containment
+
+`FeatureErrorBoundary` wraps the proof-of-delivery, seller-profile and
+dispute panels in `App.tsx`, so a crash in one of them leaves active
+agreements and the rest of the app working. `RemoteErrorBoundary` uses the
+same notice, and tells an unreachable remote apart from one that crashed
+while rendering.
+
+## Interface assumptions
+
+- `lookupTransaction` is injected by the host (`lookupSorobanTransaction`),
+  because this feature folder must not import wallet or Soroban modules
+  (`demoIsolation.test.ts`).
+- The remotes keep their own submission code. They are contained by
+  `RemoteErrorBoundary`, and their reads use the shared `host/queryClient`
+  retry policy.
+
+## Tests
+
+- `appErrors.test.ts`: categories, recovery per kind and stage, references,
+  redaction, and the read retry policy.
+- `moneyAction.test.ts`: stage tagging, every reconcile result, and the state
+  machine's guards.
+- `../../lib/sorobanTxHelpers.stages.test.ts`: the stage each failure point of
+  `submitGenericSorobanTx` records.
+- `../../lib/queryClient.test.ts`: transient reads retry, permanent ones and
+  mutations do not.
+- `DisputeRefundJourneyPanel.retry.test.tsx`: an unknown outcome blocks
+  resubmission. A confirmed status settles the action without a resend, a
+  pending one keeps the lock, a declined signature can be tried again, and
+  raw error text is never shown. These tests fail against the previous panel.
+- `components/FeatureErrorBoundary.test.tsx`: containment, reporting under the
+  reference without the raw text, reset, and remote load versus render
+  failures.

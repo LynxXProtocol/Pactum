@@ -27,6 +27,7 @@ import {
   submitDispute,
   submitResolve,
   submitInitRegistry,
+  lookupSorobanTransaction,
 } from './lib/sorobanTxHelpers';
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
@@ -35,6 +36,9 @@ import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import { FeatureErrorBoundary } from './features/pacts/components/FeatureErrorBoundary';
+import { MoneyActionNotice } from './features/pacts/components/MoneyActionNotice';
+import { useMoneyAction } from './features/pacts/useMoneyAction';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -317,18 +321,25 @@ export default function App() {
     }
   };
 
+  // PACT-111: on-chain actions run through one guard. A failure is classified
+  // (shown by <MoneyActionNotice>), never retried automatically, and an unknown
+  // outcome blocks every new submission until its status has been checked.
+  const onChainAction = useMoneyAction({
+    operation: 'On-chain action',
+    lookupTransaction: lookupSorobanTransaction,
+  });
+  const actionsLocked = isSubmitting || !onChainAction.canSubmit;
+
   const handleGenericSubmit = async (actionName: string, actionFn: () => Promise<any>) => {
     if (!wallet.address || !wallet.provider) {
       alert('Please connect your wallet first.');
       return;
     }
+    if (actionsLocked) return;
     setIsSubmitting(true);
     try {
-      await actionFn();
-      alert(`${actionName} successful!`);
-    } catch (e: any) {
-      console.error(e);
-      alert(`Error during ${actionName}: ${e.message}`);
+      const ok = await onChainAction.run(actionFn, actionName);
+      if (ok) alert(`${actionName} successful!`);
     } finally {
       setIsSubmitting(false);
     }
@@ -997,6 +1008,7 @@ export default function App() {
 
         {/* ── Main Content ── */}
         <main className="main-content">
+          <MoneyActionNotice action={onChainAction} />
           {/* Topbar */}
           <header
             className="topbar"
@@ -1452,11 +1464,16 @@ export default function App() {
             </div>
             {activePage === 'delivery' &&
               (deliveryPactId ? (
-                <SellerDeliveryPanel
-                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
-                  pactId={deliveryPactId}
-                  sellerAddress={wallet.address}
-                />
+                <FeatureErrorBoundary
+                  feature="Proof of delivery"
+                  resetKeys={[deliveryPactId, wallet.address]}
+                >
+                  <SellerDeliveryPanel
+                    key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                    pactId={deliveryPactId}
+                    sellerAddress={wallet.address}
+                  />
+                </FeatureErrorBoundary>
               ) : (
                 <div className="inline-alert warning">
                   Enter a pact ID to manage proof of delivery.
@@ -1620,7 +1637,7 @@ export default function App() {
                         submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!),
                       );
                     }}
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                   >
                     {isSubmitting && <div className="spinner"></div>}
                     <span className="btn-text">
@@ -1758,7 +1775,7 @@ export default function App() {
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('dispute-id') as HTMLInputElement)
                         ?.value;
@@ -1853,15 +1870,18 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              viewerAddress={wallet.address}
-              onRaiseDispute={async (commitmentId, reason) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect a Stellar wallet to raise a dispute.');
-                }
-                await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                viewerAddress={wallet.address}
+                lookupTransaction={lookupSorobanTransaction}
+                onRaiseDispute={async (commitmentId, reason) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect a Stellar wallet to raise a dispute.');
+                  }
+                  await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1939,7 +1959,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-resolve"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('resolve-id') as HTMLInputElement)
                         ?.value;
@@ -2020,17 +2040,20 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              commitmentStatus="Disputed"
-              viewerAddress={wallet.address}
-              resolverAddress={wallet.address ?? ''}
-              onResolveDispute={async (commitmentId, outcome) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect the designated resolver wallet to execute.');
-                }
-                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                commitmentStatus="Disputed"
+                lookupTransaction={lookupSorobanTransaction}
+                viewerAddress={wallet.address}
+                resolverAddress={wallet.address ?? ''}
+                onResolveDispute={async (commitmentId, outcome) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect the designated resolver wallet to execute.');
+                  }
+                  await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2155,7 +2178,9 @@ export default function App() {
             </div>
 
             {activePage === 'seller-profile' && (
-              <SellerProfilePanel address={effectiveSellerAddress} />
+              <FeatureErrorBoundary feature="Seller profile" resetKeys={[effectiveSellerAddress]}>
+                <SellerProfilePanel address={effectiveSellerAddress} />
+              </FeatureErrorBoundary>
             )}
           </section>
 
@@ -2369,7 +2394,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-init"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
                         submitInitRegistry(wallet.address!, wallet.provider!),

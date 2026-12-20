@@ -1,0 +1,181 @@
+/**
+ * PACT-111 / #453: every failure of a money action records how far the
+ * transaction got, so the UI can tell "nothing was sent" from "it may be on
+ * the network".
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { moneyActionInfo } from '../features/pacts/moneyAction';
+
+const HASH = 'd'.repeat(64);
+
+const mocks = vi.hoisted(() => ({
+  getAccount: vi.fn(async () => ({})),
+  prepare: vi.fn(async () => ({ fee: '200', toXDR: () => 'unsigned' })),
+  sign: vi.fn(async () => 'signed-xdr'),
+  send: vi.fn(),
+  getTransaction: vi.fn(),
+}));
+
+vi.mock('@stellar/stellar-sdk', () => ({
+  Contract: class {
+    call() {
+      return {};
+    }
+  },
+  TransactionBuilder: class {
+    static fromXDR() {
+      return {
+        hash: () => ({ toString: () => 'd'.repeat(64) }),
+        timeBounds: { minTime: '0', maxTime: '1900000000' },
+      };
+    }
+    addOperation() {
+      return this;
+    }
+    setTimeout() {
+      return this;
+    }
+    build() {
+      return {};
+    }
+  },
+  rpc: {
+    Api: { GetTransactionStatus: { SUCCESS: 'SUCCESS', FAILED: 'FAILED', NOT_FOUND: 'NOT_FOUND' } },
+  },
+}));
+vi.mock('./walletReadiness', () => ({ assertPaymentReadiness: vi.fn() }));
+vi.mock('./wallet-adapters/capability-adapter', () => ({ signTransactionWithWallet: mocks.sign }));
+vi.mock('./wallet-adapters/transaction-explanation', () => ({
+  assertExplanationMatchesIntent: vi.fn(),
+  explainTransactionEnvelope: vi.fn(() => ({ txHash: 'hash' })),
+}));
+vi.mock('./soroban', () => ({
+  SorobanSimulationError: class extends Error {},
+  extractDiagnosticEventBlobs: vi.fn(() => []),
+  resolveSorobanRpcUrls: vi.fn(() => []),
+  DEFAULT_NETWORK_PASSPHRASE: 'test-network',
+  DEFAULT_CONTRACT_ID: 'test-contract',
+  getOrCreatePool: vi.fn(() => ({
+    getAccount: mocks.getAccount,
+    prepareTransaction: mocks.prepare,
+    sendTransaction: mocks.send,
+    getTransaction: mocks.getTransaction,
+  })),
+}));
+vi.mock('./xdrDecode', () => ({ decodeSimulationError: vi.fn(() => ({ message: 'decoded' })) }));
+vi.mock('./walletAuthority', () => ({ authorizeProtectedAction: vi.fn() }));
+
+import { lookupSorobanTransaction, submitGenericSorobanTx } from './sorobanTxHelpers';
+
+const submit = () =>
+  submitGenericSorobanTx({
+    methodName: 'resolve',
+    args: [],
+    signerAddress: 'GSIGNER',
+    contractId: 'test-contract',
+    networkPassphrase: 'test-network',
+  });
+
+async function failure(): Promise<unknown> {
+  try {
+    await submit();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected submitGenericSorobanTx to fail');
+}
+
+beforeEach(() => {
+  mocks.getAccount.mockResolvedValue({});
+  mocks.prepare.mockResolvedValue({ fee: '200', toXDR: () => 'unsigned' });
+  mocks.sign.mockResolvedValue('signed-xdr');
+  mocks.send.mockResolvedValue({ status: 'PENDING', hash: HASH });
+  mocks.getTransaction.mockResolvedValue({ status: 'SUCCESS' });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+describe('submitGenericSorobanTx failure stages', () => {
+  it('tags an unfunded account or failed simulation as prepare, with no hash', async () => {
+    mocks.getAccount.mockRejectedValueOnce(new Error('not found'));
+    expect(moneyActionInfo(await failure())).toEqual({
+      stage: 'prepare',
+      txHash: null,
+      validUntil: null,
+    });
+    mocks.prepare.mockRejectedValueOnce(new Error('HostError'));
+    expect(moneyActionInfo(await failure())?.stage).toBe('prepare');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('tags a declined signature as sign, and keeps the original error', async () => {
+    const declined = new Error('User declined access');
+    mocks.sign.mockRejectedValueOnce(declined);
+    const error = await failure();
+    expect(error).toBe(declined);
+    expect(moneyActionInfo(error)?.stage).toBe('sign');
+    mocks.sign.mockResolvedValueOnce('');
+    expect(moneyActionInfo(await failure())?.stage).toBe('sign');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('tags a send that throws as submit, with the hash and expiry known before sending', async () => {
+    mocks.send.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(moneyActionInfo(await failure())).toEqual({
+      stage: 'submit',
+      txHash: HASH,
+      validUntil: 1_900_000_000,
+    });
+  });
+
+  it('tags a send the node refused as rejected', async () => {
+    mocks.send.mockResolvedValueOnce({ status: 'ERROR', hash: HASH, errorResult: 'txBadSeq' });
+    expect(moneyActionInfo(await failure())?.stage).toBe('rejected');
+  });
+
+  it('tags a failed status lookup during confirmation as confirm', async () => {
+    vi.useFakeTimers();
+    mocks.getTransaction.mockRejectedValueOnce(new Error('Failed to fetch'));
+    const pending = failure();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(moneyActionInfo(await pending)).toMatchObject({ stage: 'confirm', txHash: HASH });
+  });
+
+  it('tags a confirmation timeout as confirm', async () => {
+    vi.useFakeTimers();
+    mocks.getTransaction.mockResolvedValue({ status: 'NOT_FOUND' });
+    const pending = failure();
+    await vi.advanceTimersByTimeAsync(25 * 1_200);
+    const error = await pending;
+    expect((error as Error).message).toContain('timed out');
+    expect(moneyActionInfo(error)).toMatchObject({ stage: 'confirm', txHash: HASH });
+  });
+
+  it('tags a transaction that failed on-chain as rejected', async () => {
+    vi.useFakeTimers();
+    mocks.getTransaction.mockResolvedValueOnce({ status: 'FAILED' });
+    const pending = failure();
+    await vi.advanceTimersByTimeAsync(1_200);
+    expect(moneyActionInfo(await pending)?.stage).toBe('rejected');
+  });
+
+  it('still returns the hash on success', async () => {
+    vi.useFakeTimers();
+    const pending = submit();
+    await vi.advanceTimersByTimeAsync(1_200);
+    await expect(pending).resolves.toEqual({ hash: HASH, status: 'SUCCESS' });
+  });
+});
+
+describe('lookupSorobanTransaction', () => {
+  it('reads the status by hash without signing or sending', async () => {
+    mocks.getTransaction.mockResolvedValueOnce({ status: 'NOT_FOUND' });
+    await expect(lookupSorobanTransaction(HASH)).resolves.toEqual({ status: 'NOT_FOUND' });
+    expect(mocks.getTransaction).toHaveBeenCalledWith(HASH);
+    expect(mocks.sign).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+});

@@ -7,10 +7,7 @@ import {
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import {
-  assertPaymentReadiness,
-  type WalletReadinessCheckInput,
-} from './walletReadiness';
+import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -21,6 +18,7 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
+import { tagMoneyActionError, type MoneyActionStage } from '../features/pacts/moneyAction';
 
 const BASE_FEE = '100000';
 
@@ -110,143 +108,180 @@ export async function submitGenericSorobanTx({
     void phase;
   };
 
-  const guardHandle =
-    session && (requireActiveSession || session.getSnapshot().epoch > 0)
-      ? session.beginProtectedOperation(
-          operationKey ?? `${contractId}:${methodName}:${signerAddress}`,
-          {
-            epoch: expectedSessionEpoch,
-            address: signerAddress,
-            provider: walletProvider,
-            networkPassphrase,
-            assetId,
-            allowedAssets,
-          },
-        )
-      : null;
-
+  // Every failure is tagged with how far the transaction got (PACT-111), so
+  // the UI can tell "nothing was sent" from "it may be on the network".
+  let stage: MoneyActionStage = 'prepare';
+  let txHash: string | null = null;
+  let validUntil: number | null = null;
+  let guardHandle: ReturnType<WalletSessionCoordinator['beginProtectedOperation']> | null = null;
   try {
+    guardHandle =
+      session && (requireActiveSession || session.getSnapshot().epoch > 0)
+        ? session.beginProtectedOperation(
+            operationKey ?? `${contractId}:${methodName}:${signerAddress}`,
+            {
+              epoch: expectedSessionEpoch,
+              address: signerAddress,
+              provider: walletProvider,
+              networkPassphrase,
+              assetId,
+              allowedAssets,
+            },
+          )
+        : null;
+    return await runSorobanTx();
+  } catch (error) {
+    throw tagMoneyActionError(error, { stage, txHash, validUntil });
+  } finally {
+    guardHandle?.release();
+  }
+
+  async function runSorobanTx(): Promise<{ hash: string; status: 'SUCCESS' }> {
     assertTxSession('preflight');
     onStatusUpdate?.('Initializing Soroban RPC connection pool...');
-  const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
+    const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
 
-  onStatusUpdate?.('Fetching sequence number for account...');
-  let account: any = null;
-  try {
-    account = await pool.getAccount(signerAddress);
-  } catch {
-    throw new Error(
-      `Connected account (${signerAddress.substring(0, 8)}...) is not funded on Stellar Testnet.`,
-    );
-  }
+    onStatusUpdate?.('Fetching sequence number for account...');
+    let account: any = null;
+    try {
+      account = await pool.getAccount(signerAddress);
+    } catch {
+      throw new Error(
+        `Connected account (${signerAddress.substring(0, 8)}...) is not funded on Stellar Testnet.`,
+      );
+    }
 
-  const contract = new Contract(contractId);
-  const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase })
-    .addOperation(contract.call(methodName, ...args))
-    .setTimeout(60)
-    .build();
+    const contract = new Contract(contractId);
+    const tx = new TransactionBuilder(account, { fee: BASE_FEE, networkPassphrase })
+      .addOperation(contract.call(methodName, ...args))
+      .setTimeout(60)
+      .build();
 
-  onStatusUpdate?.('Simulating transaction on Soroban RPC...');
-  let preparedTx: Awaited<ReturnType<typeof pool.prepareTransaction>>;
-  try {
-    preparedTx = await pool.prepareTransaction(tx);
-  } catch (prepareErr: unknown) {
-    const errMsg = prepareErr instanceof Error ? prepareErr.message : String(prepareErr);
-    const diagBlobs = extractDiagnosticEventBlobs({ error: errMsg });
-    const decoded = decodeSimulationError(errMsg, diagBlobs, methodName);
-    throw new SorobanSimulationError(
-      decoded.message ?? `Transaction simulation failed: ${errMsg}`,
-      errMsg,
-      diagBlobs,
-      methodName,
-    );
-  }
-  if (readiness) {
-    await assertPaymentReadiness({
-      ...readiness,
-      sourceAddress: signerAddress,
-      feeStroops: BigInt(preparedTx.fee),
-    });
-  }
-  const unsignedXdr = preparedTx.toXDR();
-
-  // Fail closed: decode and verify canonical transaction intent before any wallet signs.
-  const explanation = explainTransactionEnvelope(unsignedXdr, {
-    networkPassphrase,
-    signerAddress,
-    expectedContractIds: [contractId],
-  });
-  assertExplanationMatchesIntent(explanation, {
-    txHash: explanation.txHash,
-    networkPassphrase,
-    contractId,
-    functionName: methodName,
-    signerAddress,
-  });
-  onExplain?.(explanation);
-
-  assertTxSession('pre-sign');
-  onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
-  const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
-    address: signerAddress,
-    networkPassphrase,
-  });
-
-  if (!signedXdr) throw new Error('Transaction signing was cancelled.');
-
-  // Guard against wallet/network changes that occurred while the signing popup was open.
-  assertTxSession('pre-submit');
-  onStatusUpdate?.('Submitting transaction to Stellar Testnet...');
-  const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
-  const sendResult = await pool.sendTransaction(signedTx);
-  if (sendResult.status === 'ERROR' || sendResult.errorResult) {
-    throw new Error(`RPC submission error: ${sendResult.errorResult || sendResult.status}`);
-  }
-
-  const txHash = sendResult.hash;
-  onStatusUpdate?.(`Transaction submitted! Confirming hash ${txHash.substring(0, 10)}...`);
-
-  let txStatus: rpc.Api.GetTransactionStatus = rpc.Api.GetTransactionStatus.NOT_FOUND;
-  let txResult: rpc.Api.GetTransactionResponse | null = null;
-  let attempts = 0;
-  while (attempts < 25) {
-    attempts++;
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    txResult = await pool.getTransaction(txHash);
-    txStatus = txResult.status;
-    if (txStatus === rpc.Api.GetTransactionStatus.SUCCESS) break;
-    else if (txStatus === rpc.Api.GetTransactionStatus.FAILED) {
-      const failedTx = txResult as rpc.Api.GetFailedTransactionResponse | null;
-      let diagBlobs: string[] = [];
-      if (failedTx?.diagnosticEventsXdr) {
-        diagBlobs = failedTx.diagnosticEventsXdr
-          .map((e: any) => {
-            try {
-              return (e as any).toXDR?.('base64') ?? String(e);
-            } catch {
-              return null;
-            }
-          })
-          .filter((b: string | null): b is string => b !== null);
-      }
+    onStatusUpdate?.('Simulating transaction on Soroban RPC...');
+    let preparedTx: Awaited<ReturnType<typeof pool.prepareTransaction>>;
+    try {
+      preparedTx = await pool.prepareTransaction(tx);
+    } catch (prepareErr: unknown) {
+      const errMsg = prepareErr instanceof Error ? prepareErr.message : String(prepareErr);
+      const diagBlobs = extractDiagnosticEventBlobs({ error: errMsg });
+      const decoded = decodeSimulationError(errMsg, diagBlobs, methodName);
       throw new SorobanSimulationError(
-        `Transaction execution failed on Stellar Testnet. Hash: ${txHash}`,
-        `Transaction execution failed on Stellar Testnet. Hash: ${txHash}`,
+        decoded.message ?? `Transaction simulation failed: ${errMsg}`,
+        errMsg,
         diagBlobs,
         methodName,
       );
     }
-  }
+    if (readiness) {
+      await assertPaymentReadiness({
+        ...readiness,
+        sourceAddress: signerAddress,
+        feeStroops: BigInt(preparedTx.fee),
+      });
+    }
+    const unsignedXdr = preparedTx.toXDR();
 
-  if (txStatus !== rpc.Api.GetTransactionStatus.SUCCESS) {
-    throw new Error(`Transaction confirmation timed out. Hash: ${txHash}`);
-  }
+    // Fail closed: decode and verify canonical transaction intent before any wallet signs.
+    const explanation = explainTransactionEnvelope(unsignedXdr, {
+      networkPassphrase,
+      signerAddress,
+      expectedContractIds: [contractId],
+    });
+    assertExplanationMatchesIntent(explanation, {
+      txHash: explanation.txHash,
+      networkPassphrase,
+      contractId,
+      functionName: methodName,
+      signerAddress,
+    });
+    onExplain?.(explanation);
 
-  onStatusUpdate?.('Transaction confirmed successfully on-chain!');
-  return { hash: txHash, status: 'SUCCESS' };
-  } finally {
-    guardHandle?.release();
+    assertTxSession('pre-sign');
+    stage = 'sign';
+    onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
+    const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
+      address: signerAddress,
+      networkPassphrase,
+    });
+
+    if (!signedXdr) throw new Error('Transaction signing was cancelled.');
+
+    // Guard against wallet/network changes that occurred while the signing popup was open.
+    assertTxSession('pre-submit');
+    onStatusUpdate?.('Submitting transaction to Stellar Testnet...');
+    const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
+    // Known before sending, so a send that throws can still be looked up.
+    txHash = signedTx.hash().toString('hex');
+    const bounds =
+      'innerTransaction' in signedTx ? signedTx.innerTransaction.timeBounds : signedTx.timeBounds;
+    const maxTime = Number(bounds?.maxTime ?? 0);
+    validUntil = Number.isFinite(maxTime) && maxTime > 0 ? maxTime : null;
+    stage = 'submit';
+    const sendResult = await pool.sendTransaction(signedTx);
+    if (sendResult.status === 'ERROR' || sendResult.errorResult) {
+      // The node answered and refused the transaction: it was not applied.
+      stage = 'rejected';
+      throw new Error(`RPC submission error: ${sendResult.errorResult || sendResult.status}`);
+    }
+
+    txHash = sendResult.hash;
+    stage = 'confirm';
+    onStatusUpdate?.(`Transaction submitted! Confirming hash ${txHash.substring(0, 10)}...`);
+
+    let txStatus: rpc.Api.GetTransactionStatus = rpc.Api.GetTransactionStatus.NOT_FOUND;
+    let txResult: rpc.Api.GetTransactionResponse | null = null;
+    let attempts = 0;
+    while (attempts < 25) {
+      attempts++;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      txResult = await pool.getTransaction(txHash);
+      txStatus = txResult.status;
+      if (txStatus === rpc.Api.GetTransactionStatus.SUCCESS) break;
+      else if (txStatus === rpc.Api.GetTransactionStatus.FAILED) {
+        // Included and failed on-chain: final, and nothing moved.
+        stage = 'rejected';
+        const failedTx = txResult as rpc.Api.GetFailedTransactionResponse | null;
+        let diagBlobs: string[] = [];
+        if (failedTx?.diagnosticEventsXdr) {
+          diagBlobs = failedTx.diagnosticEventsXdr
+            .map((e: any) => {
+              try {
+                return (e as any).toXDR?.('base64') ?? String(e);
+              } catch {
+                return null;
+              }
+            })
+            .filter((b: string | null): b is string => b !== null);
+        }
+        throw new SorobanSimulationError(
+          `Transaction execution failed on Stellar Testnet. Hash: ${txHash}`,
+          `Transaction execution failed on Stellar Testnet. Hash: ${txHash}`,
+          diagBlobs,
+          methodName,
+        );
+      }
+    }
+
+    if (txStatus !== rpc.Api.GetTransactionStatus.SUCCESS) {
+      throw new Error(`Transaction confirmation timed out. Hash: ${txHash}`);
+    }
+
+    onStatusUpdate?.('Transaction confirmed successfully on-chain!');
+    return { hash: txHash, status: 'SUCCESS' };
   }
+}
+
+/**
+ * Reads a transaction's status by hash, for reconciling a money action whose
+ * outcome is unknown (PACT-111). Read-only: it never signs or sends.
+ */
+export async function lookupSorobanTransaction(
+  hash: string,
+  options: { rpcUrls?: string[]; rpcUrl?: string } = {},
+): Promise<{ status: string }> {
+  const pool = getOrCreatePool(resolveSorobanRpcUrls(options.rpcUrls, options.rpcUrl));
+  const result = await pool.getTransaction(hash);
+  return { status: String(result.status) };
 }
 
 /**
@@ -272,7 +307,10 @@ export async function submitAuthorizedSorobanTx({
   credentialId?: string;
 }) {
   txParams.onStatusUpdate?.('Verifying device authority...');
-  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+  if (
+    txParams.session &&
+    (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
+  ) {
     txParams.session.assertSessionMatches({
       epoch: txParams.expectedSessionEpoch,
       address: txParams.signerAddress,
@@ -282,8 +320,16 @@ export async function submitAuthorizedSorobanTx({
       allowedAssets: txParams.allowedAssets,
     });
   }
-  const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
-  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+  const grant = await authorizeProtectedAction(
+    txParams.signerAddress,
+    action,
+    payload,
+    credentialId,
+  );
+  if (
+    txParams.session &&
+    (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)
+  ) {
     txParams.session.assertSessionMatches({
       epoch: txParams.expectedSessionEpoch,
       address: txParams.signerAddress,
