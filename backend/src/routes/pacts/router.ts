@@ -19,7 +19,6 @@ import {
 import { assertRoleChangeAllowed, PactStore } from './store';
 import { PactDisputeService, type ResolverCaseAccessAuditEntry } from './disputes';
 import { pactTermsSchema } from './terms';
-import { PactDisputeService } from './disputes';
 import { PactError, PactTerms, PactValidationError } from './types';
 
 const createDraftSchema = z.object({
