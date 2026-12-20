@@ -24,6 +24,8 @@ and understanding. It cannot establish market fit.
 Use the synthetic fixture as the schema example. Save only anonymized coded
 observations in a JSON file with version 1 and source "observed". Do not include
 wallet addresses, names, private terms, secrets, or raw interview notes.
+The evaluator rejects unknown fields at every level. Remove identifying data
+before creating the file; use only coded findings.
 Use one record per session. Dropout reasons are confusion, technical, time, or
 other. Set each task and comprehension item to true, false, or null.
 

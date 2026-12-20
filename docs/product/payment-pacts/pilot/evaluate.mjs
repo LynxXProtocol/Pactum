@@ -6,8 +6,14 @@ const tasks = ['onboarding', 'payment', 'dispute'];
 const concepts = ['heldFunds', 'fees', 'disputes'];
 const severity = ['blocker', 'major', 'minor'];
 
+// Reject unexpected fields so raw notes and identifiers cannot enter study files.
+function hasOnlyFields(value, fields) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => fields.includes(key));
+}
+
 export function evaluate(input) {
-  if (!input || input.version !== 1 || !['observed', 'synthetic'].includes(input.source) ||
+  if (!hasOnlyFields(input, ['version', 'source', 'sessions']) || input.version !== 1 || !['observed', 'synthetic'].includes(input.source) ||
       !Array.isArray(input.sessions)) throw new Error('Invalid study envelope');
   const seen = new Set();
   const result = Object.fromEntries(roles.map(role => [role, {
@@ -17,8 +23,9 @@ export function evaluate(input) {
   }]));
   const findings = [];
   for (const s of input.sessions) {
-    if (!s || typeof s.id !== 'string' || !/^P[0-9]{2,4}$/.test(s.id) || seen.has(s.id) || !roles.includes(s.role) ||
-        !['completed', 'dropped'].includes(s.status) || !s.tasks || !s.comprehension ||
+    if (!hasOnlyFields(s, ['id', 'role', 'status', 'dropoutReason', 'tasks', 'comprehension', 'findings']) || typeof s.id !== 'string' || !/^P[0-9]{2,4}$/.test(s.id) || seen.has(s.id) || !roles.includes(s.role) ||
+        !['completed', 'dropped'].includes(s.status) || !hasOnlyFields(s.tasks, tasks) ||
+        !hasOnlyFields(s.comprehension, concepts) ||
         !Array.isArray(s.findings)) throw new Error('Invalid or duplicate session');
     seen.add(s.id);
     const r = result[s.role];
@@ -43,7 +50,7 @@ export function evaluate(input) {
       if (value === true) r.comprehension[concept].correct++;
     }
     for (const f of s.findings) {
-      if (!f || !severity.includes(f.severity) || !tasks.includes(f.task) ||
+      if (!hasOnlyFields(f, ['severity', 'task', 'code']) || !severity.includes(f.severity) || !tasks.includes(f.task) ||
           typeof f.code !== 'string' || !/^[a-z0-9_]{1,60}$/.test(f.code))
         throw new Error('Invalid finding');
       findings.push({ session: s.id, role: s.role, task: f.task, code: f.code, severity: f.severity });
