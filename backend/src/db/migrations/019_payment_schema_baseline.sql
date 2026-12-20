@@ -9,7 +9,7 @@
 --
 -- The migration runner (`timescale.ts`) applies this file in one transaction
 -- and records its checksum in `schema_migrations`. Rollback is manual, from
--- `src/db/rollbacks/015_payment_schema_baseline_rollback.sql`, after the
+-- `src/db/rollbacks/019_payment_schema_baseline_rollback.sql`, after the
 -- recovery checks in docs/payment-pacts/payment-schema-migrations.md.
 
 CREATE TABLE IF NOT EXISTS payment_pacts (

@@ -1,6 +1,6 @@
 # Additive payment-schema migration baseline (PACT-020 / #399)
 
-Migration `015_payment_schema_baseline.sql` introduces the payment-domain
+Migration `019_payment_schema_baseline.sql` introduces the payment-domain
 tables without editing any historical migration. Historical files
 `001`..`014` keep their original bytes and recorded SHA-256 checksums.
 
@@ -24,11 +24,11 @@ tables without editing any historical migration. Historical files
 
 ## Tables and legacy-read compatibility
 
-| Object | Purpose | Legacy compatibility |
-| --- | --- | --- |
-| `payment_pacts` | Payment-domain aggregate keyed by `pact_id` with separate agreement, funding, and lifecycle states. | Legacy tables are untouched. Old readers keep using their existing tables. |
-| `payment_events` | Append-only public event projection, unique per `(source_transaction_hash, source_event_index)` for idempotent indexing. | Never stores private terms, evidence, signed envelopes, or secrets. |
-| `payment_pact_legacy_projection` | Read-only mapping of `funding_state` to legacy `Pending`/`Fulfilled`/`Late`/`NULL`. | Mirrors `status-mapping.md`: `refunded` and `cancelled` map to `NULL`, never a completion. |
+| Object                           | Purpose                                                                                                                  | Legacy compatibility                                                                       |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| `payment_pacts`                  | Payment-domain aggregate keyed by `pact_id` with separate agreement, funding, and lifecycle states.                      | Legacy tables are untouched. Old readers keep using their existing tables.                 |
+| `payment_events`                 | Append-only public event projection, unique per `(source_transaction_hash, source_event_index)` for idempotent indexing. | Never stores private terms, evidence, signed envelopes, or secrets.                        |
+| `payment_pact_legacy_projection` | Read-only mapping of `funding_state` to legacy `Pending`/`Fulfilled`/`Late`/`NULL`.                                      | Mirrors `status-mapping.md`: `refunded` and `cancelled` map to `NULL`, never a completion. |
 
 Read paths must handle both states during rollout:
 
@@ -55,10 +55,10 @@ prior-schema snapshot.
    any environment has applied it.
 3. **If 015 applied but must be reverted**, stop all writers, take a fresh
    backup, and reconcile any pending payment against canonical chain state.
-   Then apply `backend/src/db/rollbacks/015_payment_schema_baseline_rollback.sql`
+   Then apply `backend/src/db/rollbacks/019_payment_schema_baseline_rollback.sql`
    manually:
    ```sh
-   psql "$DATABASE_URL" -f backend/src/db/rollbacks/015_payment_schema_baseline_rollback.sql
+   psql "$DATABASE_URL" -f backend/src/db/rollbacks/019_payment_schema_baseline_rollback.sql
    ```
    The script drops only the projection view, `payment_events`, and
    `payment_pacts`. Legacy tables and `schema_migrations` stay intact. Delete

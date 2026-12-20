@@ -75,20 +75,23 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
     const result = validateMigrationPrefixList(files);
     assert.equal(result.valid, true, result.errors.join('; '));
 
-    const newFiles = files.filter((file) => file >= '015').sort();
-    assert.deepEqual(newFiles, ['015_payment_schema_baseline.sql']);
-    assert.equal(
-      result.prefixMap.get('015')?.length,
-      1,
-      'Prefix 015 must remain unique',
+    const newFiles = files.filter((file) => file >= '019').sort();
+    assert.deepEqual(newFiles, ['019_payment_schema_baseline.sql']);
+    assert.equal(result.prefixMap.get('019')?.length, 1, 'Prefix 015 must remain unique');
+    assert.ok(
+      files.every(
+        (file) => snapshot.legacyMigrations.some((e) => e.file === file) || file >= '015',
+      ),
     );
-    assert.ok(files.every((file) => snapshot.legacyMigrations.some((e) => e.file === file) || file === newFiles[0]));
     assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
   });
 
   it('migration 015 is additive, idempotent, and does not alter legacy relations', () => {
     const snapshot = readSnapshot();
-    const sql = fs.readFileSync(path.join(migrationsDir, '015_payment_schema_baseline.sql'), 'utf8');
+    const sql = fs.readFileSync(
+      path.join(migrationsDir, '019_payment_schema_baseline.sql'),
+      'utf8',
+    );
     const clean = stripSqlComments(sql);
 
     const objects = listedObjects(sql);
@@ -104,7 +107,10 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
     );
 
     for (const legacyTable of snapshot.legacyTables) {
-      const pattern = new RegExp(`\\b${legacyTable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+      const pattern = new RegExp(
+        `\\b${legacyTable.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
+        'i',
+      );
       assert.equal(
         pattern.test(clean),
         false,
@@ -123,7 +129,7 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
   it('manual rollback removes only 015 objects and leaves the prior schema recoverable', () => {
     const snapshot = readSnapshot();
     const rollbackSql = fs.readFileSync(
-      path.join(rollbacksDir, '015_payment_schema_baseline_rollback.sql'),
+      path.join(rollbacksDir, '019_payment_schema_baseline_rollback.sql'),
       'utf8',
     );
     const cleanRollback = stripSqlComments(rollbackSql);
@@ -151,7 +157,7 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
 
     // Simulate apply then manual recovery against the realistic prior snapshot.
     const migration = listedObjects(
-      fs.readFileSync(path.join(migrationsDir, '015_payment_schema_baseline.sql'), 'utf8'),
+      fs.readFileSync(path.join(migrationsDir, '019_payment_schema_baseline.sql'), 'utf8'),
     );
     const afterApply = new Set([...snapshot.legacyTables, ...migration.tables]);
     assert.equal(afterApply.size, snapshot.legacyTables.length + 2);

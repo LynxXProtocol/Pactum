@@ -1,4 +1,4 @@
--- Manual rollback for 015_payment_schema_baseline.sql (PACT-020 / #399).
+-- Manual rollback for 019_payment_schema_baseline.sql (PACT-020 / #399).
 --
 -- NOT auto-applied: runMigrations only scans src/db/migrations/*.sql.
 -- Forward-only means this file is never added to that directory.
