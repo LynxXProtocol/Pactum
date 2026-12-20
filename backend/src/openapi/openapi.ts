@@ -275,7 +275,8 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/notifications/preferences': {
         get: {
           summary: 'Get notification preferences',
-          description: 'Returns optional email reminder consent and the user timezone. Required in-app settlement notifications remain enabled independently.',
+          description:
+            'Returns optional email reminder consent and the user timezone. Required in-app settlement notifications remain enabled independently.',
           tags: ['Notifications'],
           security: [{ ActorAddress: [] }],
           responses: {
@@ -286,20 +287,30 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
         patch: {
           summary: 'Update notification preferences',
-          description: 'Updates optional email reminder consent and/or an IANA timezone. Enabling email reminders is explicit consent. The response includes a one-time unsubscribe token; store it securely when configuring email delivery.',
+          description:
+            'Updates optional email reminder consent and/or an IANA timezone. Enabling email reminders is explicit consent. The response includes a one-time unsubscribe token; store it securely when configuring email delivery.',
           tags: ['Notifications'],
           security: [{ ActorAddress: [] }],
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: {
-              type: 'object',
-              properties: {
-                emailReminders: { type: 'boolean' },
-                timezone: { type: 'string', minLength: 1, maxLength: 100, example: 'Africa/Lagos' },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    emailReminders: { type: 'boolean' },
+                    timezone: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 100,
+                      example: 'Africa/Lagos',
+                    },
+                  },
+                  additionalProperties: false,
+                  minProperties: 1,
+                },
               },
-              additionalProperties: false,
-              minProperties: 1,
-            } } },
+            },
           },
           responses: {
             '200': { description: 'Preferences updated' },
@@ -312,16 +323,21 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/notifications/unsubscribe': {
         post: {
           summary: 'Unsubscribe from optional email reminders',
-          description: 'Processes an opaque one-click unsubscribe token. This does not disable required in-app settlement notifications.',
+          description:
+            'Processes an opaque one-click unsubscribe token. This does not disable required in-app settlement notifications.',
           tags: ['Notifications'],
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: {
-              type: 'object',
-              properties: { token: { type: 'string' } },
-              required: ['token'],
-              additionalProperties: false,
-            } } },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { token: { type: 'string' } },
+                  required: ['token'],
+                  additionalProperties: false,
+                },
+              },
+            },
           },
           responses: {
             '200': { description: 'Email reminders disabled' },
@@ -1047,7 +1063,8 @@ export function buildOpenApiSpec(): OpenApiSpec {
           ],
           responses: {
             '200': {
-              description: 'Deletion result showing app records removed and immutable chain evidence preserved',
+              description:
+                'Deletion result showing app records removed and immutable chain evidence preserved',
               content: {
                 'application/json': {
                   schema: { type: 'object' },
@@ -1058,6 +1075,148 @@ export function buildOpenApiSpec(): OpenApiSpec {
             '401': { description: 'Missing authentication header' },
             '403': { description: 'Forbidden' },
             '409': { description: 'Idempotency-Key reused for a different account' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/open': {
+        post: {
+          summary: 'Open Dispute on Accepted Pact (Buyer or Seller)',
+          description:
+            'Opens an active dispute on an accepted pact. Enforces participant authorization and Idempotency-Key replay protection.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Dispute opened' },
+            '200': { description: 'Idempotent replay of already-opened dispute' },
+            '400': { description: 'Malformed request or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may open a dispute' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Pact state or idempotency conflict' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence': {
+        post: {
+          summary: 'Submit Private Dispute Evidence (Buyer or Seller)',
+          description:
+            'Validates content type via magic bytes, encrypts payload at rest (AES-256-GCM), and records idempotent participant evidence metadata without exposing plaintext.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Evidence recorded' },
+            '200': { description: 'Idempotent replay of recorded evidence' },
+            '400': { description: 'Malformed payload or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may submit evidence' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active or idempotency conflict' },
+            '413': { description: 'Evidence exceeds size cap' },
+            '415': { description: 'Unsupported or spoofed content type' },
+          },
+        },
+        get: {
+          summary: 'List Restricted Dispute Evidence Metadata',
+          description:
+            'Returns sanitized evidence metadata to buyer, seller, or the assigned resolver while the dispute is active. Resolver access is revoked after resolution.',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'List of sanitized evidence metadata records' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied or resolver access revoked' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence/{evidenceId}/read-token': {
+        post: {
+          summary: 'Issue Short-Lived Evidence Read Token',
+          description:
+            'Issues a short-lived signed token for authorized buyer, seller, or active-dispute resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'evidenceId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Signed short-lived read token issued' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or evidence not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/rationales': {
+        post: {
+          summary: 'Append Immutable Decision Rationale (Resolver Only)',
+          description:
+            'Appends a hash-chained, immutable decision rationale entry recorded by the designated pact resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Rationale appended' },
+            '200': { description: 'Idempotent replay of appended rationale' },
+            '400': { description: 'Malformed rationale or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '409': { description: 'Dispute missing or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'List Append-Only Decision Rationales',
+          description:
+            'Returns the ordered hash-chained decision rationale entries to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Ordered decision rationale chain' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/allocations': {
+        post: {
+          summary: 'Execute Resolver Payout & Refund Allocation (Resolver Only)',
+          description:
+            'Executes an idempotent, conserved resolver payout/refund/fee allocation strictly to the agreed pact parties while appending an immutable decision rationale and closing the dispute.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Resolver allocation finalized' },
+            '200': { description: 'Idempotent replay of finalized allocation' },
+            '400': { description: 'Invalid recipient, sum mismatch, or malformed payload' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active, already resolved, or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'Fetch Finalized Resolver Allocation',
+          description:
+            'Returns the finalized resolver allocation record to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Finalized resolver allocation' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or allocation not found' },
           },
         },
       },
