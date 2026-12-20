@@ -19,6 +19,7 @@ import { createProfileAccessRouter } from './profileAccess';
 import {
   ProfileAccessError,
   ProfileAccessService,
+  PUBLIC_PROFILE_PUBLICATION_NOTICE,
   formatExactDecimalAmount,
   type DeletionAuditRecord,
   type OwnedPactMetadataRecord,
@@ -431,9 +432,30 @@ describe('Profile export and data-access controls (PACT-129 / Issue #461)', () =
     assert.equal(recovered.status, 200);
     assert.equal(recovered.json.visibility, 'public');
     assert.equal(recovered.json.displayName, 'Alice Recovered');
+    assert.equal(recovered.json.publicChainVisibilityNotice, PUBLIC_PROFILE_PUBLICATION_NOTICE);
 
     const publicView = await sendJson(server, 'GET', `/pacts/profile/${OWNER}/access`);
     assert.equal(publicView.status, 200);
     assert.equal(publicView.json.displayName, 'Alice Recovered');
+    assert.equal(publicView.json.allowPublicProfile, true);
+
+    const service = new ProfileAccessService(repo);
+    assert.equal(await service.isPublicProfilePublished(OWNER), true);
+    await service.updateVisibilitySettings({ address: OWNER }, OWNER, {
+      allowReputationIndexing: false,
+    });
+    assert.equal(await service.isPublicProfilePublished(OWNER), false);
+    await service.updateVisibilitySettings({ address: OWNER }, OWNER, {
+      allowReputationIndexing: true,
+    });
+    assert.equal(await service.isPublicProfilePublished(OWNER), true);
+    await service.updateVisibilitySettings({ address: OWNER }, OWNER, {
+      allowPublicProfile: false,
+    });
+    assert.equal(await service.isPublicProfilePublished(OWNER), false);
+    await service.updateVisibilitySettings({ address: OWNER }, OWNER, {
+      visibility: 'public',
+    });
+    assert.equal(await service.isPublicProfilePublished(OWNER), true);
   });
 });

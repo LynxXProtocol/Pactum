@@ -515,9 +515,10 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
           responses: {
             '201': { description: 'Existing or newly created consent link', content: { 'application/json': { schema: {
-              type: 'object', required: ['token', 'sharePath', 'consentVersion'],
+              type: 'object', required: ['token', 'sharePath', 'consentVersion', 'publicChainVisibilityNotice'],
               properties: { token: { type: 'string' }, sharePath: { type: 'string' },
-                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] } },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                publicChainVisibilityNotice: { type: 'string', description: 'Unpublishing revokes this app-hosted link but cannot remove settlement details already recorded on a public chain.' } },
             } } } },
             '400': { description: 'Explicit consent is missing or invalid' },
             '401': { description: 'Authentication required' },
@@ -550,11 +551,20 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
         delete: {
           summary: 'Revoke a public receipt link',
+          description: 'Idempotently revokes this app-hosted link. Settlement details already recorded on the public Stellar/Soroban ledger cannot be removed.',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
           parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
           responses: {
-            '204': { description: 'Link revoked' },
+            '204': {
+              description: 'Link revoked; public-chain records remain visible',
+              headers: {
+                'X-Pactum-Public-Chain-Notice': {
+                  description: 'Explains that revoking the app-hosted link cannot remove public-chain settlement data.',
+                  schema: { type: 'string' },
+                },
+              },
+            },
             '401': { description: 'Authentication required' },
             '404': { description: 'Link not found or not owned by this subject' },
             '503': { description: 'Receipt service unavailable' },
@@ -739,6 +749,149 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/reputation/{address}/paid-history': {
+        get: {
+          summary: 'Get Opted-In Public Paid-History Aggregates',
+          description:
+            'Returns policy-allowlisted aggregate counts only when the subject has public visibility, allowPublicProfile, and allowReputationIndexing enabled. Pact IDs, counterparties, amounts, timestamps, terms, evidence references, and receipt links are not included. Missing, private, or unpublished profiles return the same 404. Responses are not cacheable.',
+          tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Allowlisted aggregate summary',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: [
+                      'policyVersion',
+                      'subject',
+                      'eligible',
+                      'reasonCodes',
+                      'requirements',
+                      'categories',
+                      'qualifying',
+                      'diagnostics',
+                    ],
+                    properties: {
+                      policyVersion: { type: 'string', enum: ['pact-005.v1'] },
+                      subject: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+                      eligible: { type: 'boolean' },
+                      reasonCodes: {
+                        type: 'array',
+                        items: {
+                          type: 'string',
+                          enum: [
+                            'insufficient_qualifying_history',
+                            'insufficient_distinct_counterparties',
+                          ],
+                        },
+                      },
+                      requirements: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'minimumQualifyingCompletedPacts',
+                          'minimumDistinctCounterparties',
+                          'maxCountedPactsPerCounterparty',
+                        ],
+                        properties: {
+                          minimumQualifyingCompletedPacts: { type: 'integer', minimum: 0 },
+                          minimumDistinctCounterparties: { type: 'integer', minimum: 0 },
+                          maxCountedPactsPerCounterparty: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      categories: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'paid',
+                          'late',
+                          'splitResolved',
+                          'refunded',
+                          'disputed',
+                          'cancelled',
+                          'legacy',
+                        ],
+                        properties: {
+                          paid: { type: 'integer', minimum: 0 },
+                          late: { type: 'integer', minimum: 0 },
+                          splitResolved: { type: 'integer', minimum: 0 },
+                          refunded: { type: 'integer', minimum: 0 },
+                          disputed: { type: 'integer', minimum: 0 },
+                          cancelled: { type: 'integer', minimum: 0 },
+                          legacy: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      qualifying: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'total',
+                          'paidOnTime',
+                          'late',
+                          'splitResolved',
+                          'distinctCounterparties',
+                          'repeatedCounterpartyExcluded',
+                        ],
+                        properties: {
+                          total: { type: 'integer', minimum: 0 },
+                          paidOnTime: { type: 'integer', minimum: 0 },
+                          late: { type: 'integer', minimum: 0 },
+                          splitResolved: { type: 'integer', minimum: 0 },
+                          distinctCounterparties: { type: 'integer', minimum: 0 },
+                          repeatedCounterpartyExcluded: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      diagnostics: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'inputRecords',
+                          'acceptedRecords',
+                          'rejectedRecords',
+                          'duplicateRecordsIgnored',
+                          'rejectionReasons',
+                        ],
+                        properties: {
+                          inputRecords: { type: 'integer', minimum: 0 },
+                          acceptedRecords: { type: 'integer', minimum: 0 },
+                          rejectedRecords: { type: 'integer', minimum: 0 },
+                          duplicateRecordsIgnored: { type: 'integer', minimum: 0 },
+                          rejectionReasons: {
+                            type: 'object',
+                            additionalProperties: false,
+                            properties: {
+                              invalid_record: { type: 'integer', minimum: 0 },
+                              subject_mismatch: { type: 'integer', minimum: 0 },
+                              unverified_evidence: { type: 'integer', minimum: 0 },
+                              evidence_kind_mismatch: { type: 'integer', minimum: 0 },
+                              self_dealing: { type: 'integer', minimum: 0 },
+                              category_terms_mismatch: { type: 'integer', minimum: 0 },
+                              duplicate_conflict: { type: 'integer', minimum: 0 },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'Malformed Stellar address' },
+            '404': { description: 'Profile is missing, private, or not published' },
+            '503': { description: 'Paid-history aggregate unavailable' },
+          },
+        },
+      },
       '/reputation/{address}': {
         get: {
           summary: 'Get Account Reputation',
@@ -850,7 +1003,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
         get: {
           summary: 'Get Visibility-Controlled Profile Summary',
           description:
-            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls.',
+            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls. Public aggregate paid-history is available separately only while visibility is public, allowPublicProfile is true, and allowReputationIndexing is true; private pact details are never included.',
           tags: ['Profile Access'],
           parameters: [
             {
@@ -877,7 +1030,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
         patch: {
           summary: 'Update App-Hosted Profile Visibility Controls',
           description:
-            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion).',
+            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion). Setting visibility to public opts the profile into publishing aggregate paid-history unless allowPublicProfile or allowReputationIndexing is explicitly false; setting visibility private or either flag false unpublishes it.',
           tags: ['Profile Access'],
           parameters: [
             {
@@ -920,7 +1073,16 @@ export function buildOpenApiSpec(): OpenApiSpec {
               description: 'Updated profile visibility settings',
               content: {
                 'application/json': {
-                  schema: { type: 'object' },
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      publicChainVisibilityNotice: {
+                        type: 'string',
+                        description:
+                          'Disabling public profile visibility or reputation indexing hides the app-hosted aggregate but cannot erase public-chain settlement records; selected receipt links must be revoked separately.',
+                      },
+                    },
+                  },
                 },
               },
             },

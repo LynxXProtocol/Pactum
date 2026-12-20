@@ -22,6 +22,10 @@ import {
   redactCorrectionForSubject,
   toPublicPaidHistory,
 } from '../reputation/paid-history';
+import {
+  PostgresProfileAccessRepository,
+  ProfileAccessService,
+} from './pacts/profileAccessService';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 const DEFAULT_HISTORY_DAYS = 30;
@@ -94,6 +98,7 @@ export interface ReputationRouterOptions {
   authService?: AuthService;
   projectorStore?: PaidHistoryProjectorStore;
   correctionService?: PaidHistoryCorrectionService;
+  profileAccessService?: Pick<ProfileAccessService, 'isPublicProfilePublished'>;
 }
 
 export function createReputationRouter(
@@ -111,6 +116,9 @@ export function createReputationRouter(
       projectorStore,
       correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
     });
+  const profileAccessService =
+    options.profileAccessService ??
+    new ProfileAccessService(new PostgresProfileAccessRepository(pool));
   const authenticate = requireAuth(authService);
 
   // POST /export/certificate - Exports a Reputation Certificate (VC)
@@ -213,12 +221,17 @@ export function createReputationRouter(
       return;
     }
 
+    res.setHeader('Cache-Control', 'no-store');
     try {
+      if (!await profileAccessService.isPublicProfilePublished(address)) {
+        res.status(404).json({ error: 'NOT_FOUND' });
+        return;
+      }
       const rebuilt = await correctionService.rebuildForSubject(address);
       res.status(200).json(toPublicPaidHistory(rebuilt.summary));
-    } catch (error) {
-      console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
-      res.status(500).json({ error: 'Failed to evaluate paid history' });
+    } catch {
+      console.error('[reputation] Public paid-history request failed');
+      res.status(503).json({ error: 'PAID_HISTORY_UNAVAILABLE' });
     }
   });
 

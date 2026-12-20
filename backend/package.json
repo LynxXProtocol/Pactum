@@ -18,7 +18,7 @@
     "test:relayer": "tsc -p tsconfig.relayer-test.json && node --test dist-relayer-test/tests/relayer.test.js",
     "test:crypto": "tsc -p tsconfig.crypto-test.json && find dist-crypto-test/src/crypto -type f -name '*.test.js' -exec node --test {} +",
     "test:attestor": "tsc -p tsconfig.attestor-test.json && find dist-attestor-test/tests -type f -name '*.test.js' -exec node --test {} +",
-    "test:pacts": "cd .. && npm run build --workspace=packages/domain && cd backend && node -r ts-node/register --test src/routes/pacts/pacts.test.ts",
+    "test:pacts": "cd .. && npm run build --workspace=packages/domain && cd backend && node -r ts-node/register --test src/routes/pacts/pacts.test.ts src/routes/pacts/profileAccess.test.ts src/routes/pacts/publicReceipts.test.ts src/routes/reputation.public-profile.test.ts src/openapi/openapi.test.ts",
     "test:integration": "tsc -p tsconfig.integration-test.json && find dist-integration-test/tests/integration -type f -name '*.test.js' -exec node --test {} +",
     "docs:generate-examples": "npm run build && node dist/openapi/generatePaymentExamples.js",
     "load:reputation": "node scripts/load-reputation.js",
