@@ -825,6 +825,91 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions',
+          description:
+            'Deterministically compares two pinned pact versions, reporting canonical terms hash equality, field-level material changes (amount, asset, deadline), and party changes. Only pact participants may compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              description: 'Earlier version number (alias: from)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              description: 'Later version number (alias: to)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed version query parameters' },
+            '401': { description: 'Missing authentication' },
+            '403': { description: 'Caller is not a pact participant' },
+            '404': { description: 'Pact or pinned version not found' },
+            '409': { description: 'Stored terms hash integrity mismatch' },
+          },
+        },
+      },
+      '/api/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions (API Alias)',
+          description: 'Alias of /pacts/{pactId}/versions/compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/pacts/profile/{address}/export': {
         get: {
           summary: 'Export Owned Pact Metadata & Profile Settings',

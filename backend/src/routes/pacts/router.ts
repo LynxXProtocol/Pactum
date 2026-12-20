@@ -16,17 +16,9 @@ import {
   queryPactInbox,
 } from './inbox';
 import { assertRoleChangeAllowed, PactStore } from './store';
+import { pactTermsSchema } from './terms';
 import { PactDisputeService } from './disputes';
 import { PactError, PactTerms, PactValidationError } from './types';
-
-const pactTermsSchema = z.object({
-  title: z.string().min(1).max(200),
-  description: z.string().min(1).max(4000),
-  amountMinor: z.number().int().positive(),
-  currency: z.string().min(1).max(16),
-  dueAt: z.string().datetime(),
-  metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
-});
 
 const createDraftSchema = z.object({
   terms: pactTermsSchema,
@@ -108,6 +100,12 @@ function handlePactError(res: Response, error: unknown): boolean {
     return true;
   }
   return false;
+}
+
+function parseVersionQuery(value: unknown): number | null {
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/u.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 export interface PactsRouterOptions {
@@ -269,6 +267,49 @@ export function createPactsRouter(
       res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to update pact draft' });
     }
   });
+
+  // GET /pacts/:id/versions/compare?from=1&to=2 - Compare two pinned versions
+  router.get(
+    '/:id/versions/compare',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const fromVersion = parseVersionQuery(req.query.from ?? req.query.fromVersion);
+      const toVersion = parseVersionQuery(req.query.to ?? req.query.toVersion);
+      if (fromVersion === null || toVersion === null) {
+        res.status(400).json({
+          error: 'BAD_REQUEST',
+          message: 'fromVersion and toVersion must be positive integers',
+        });
+        return;
+      }
+
+      try {
+        const pact = await store.getPact(String(req.params.id ?? ''));
+        if (!pact) {
+          res.status(404).json({ error: 'PACT_NOT_FOUND', message: 'Pact not found' });
+          return;
+        }
+        assertPactAccess(req.auth, {
+          seller: pact.seller,
+          buyer: pact.buyer,
+          resolver: pact.resolver,
+        });
+        const comparison = await store.compareVersions({
+          pactId: pact.id,
+          fromVersion,
+          toVersion,
+          actorAddresses: getSubjectAddresses(req.auth!),
+        });
+        res.status(200).json(comparison);
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({
+          error: 'INTERNAL_ERROR',
+          message: 'Failed to compare pact versions',
+        });
+      }
+    },
+  );
 
   // GET /pacts/:id/versions - List version history (buyer/seller/resolver only)
   router.get('/:id/versions', authenticate, async (req: Request, res: Response): Promise<void> => {
