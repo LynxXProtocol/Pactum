@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import UserProfile from './components/UserProfile';
+import RepeatClientPacts from './components/RepeatClientPacts';
 import { fetchCommitments, exportCommitments } from './lib/api';
 import type { Commitment, Reputation, ExportFormat } from './lib/api';
 import { fetchVerifiedReputation, type ReputationIntegrity } from './lib/verifiedReputation';
@@ -25,6 +26,7 @@ export interface ReputationDashboardProps {
   initialAddress?: string;
   onNavigateAddress?: (address: string) => void;
   onLaunchCreate?: () => void;
+  onPactSignIn?: () => Promise<void>;
 }
 
 const PRESETS = [
@@ -51,6 +53,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   initialAddress = 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C',
   onNavigateAddress,
   onLaunchCreate,
+  onPactSignIn,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialAddress);
   const [activeAddress, setActiveAddress] = useState(initialAddress);
@@ -330,6 +333,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
       >
         {wallet.isConnected ? `Wallet: ${wallet.address}` : 'Wallet: not connected'}
       </div>
+
+      <RepeatClientPacts onSignIn={onPactSignIn} />
 
       {/* ── Search Bar Section ── */}
       <div

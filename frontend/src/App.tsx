@@ -53,6 +53,7 @@ import {
 } from './features/pacts/buyerFunding';
 import { fetchArbitrator } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
+import { signInWithFreighter } from './lib/walletSession';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -240,6 +241,13 @@ function RemoteFallback({ label }: { label: string }) {
 
 export default function App() {
   const wallet = useWallet();
+  const handlePactSignIn = async () => {
+    if (!wallet.address || wallet.provider !== 'freighter') {
+      throw new Error('Connect Freighter to sign in to Payment Pacts.');
+    }
+    const session = await signInWithFreighter(wallet.address);
+    wallet.setAuthSession(session.token, session.linkedAddresses);
+  };
   // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
   // enabled, via a lazy chunk, so production-default builds never load the
   // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
@@ -2172,6 +2180,7 @@ export default function App() {
                   initialAddress={reputationAddress}
                   onNavigateAddress={(addr) => handleNavigateReputation(addr)}
                   onLaunchCreate={() => setActivePage('create')}
+                  onPactSignIn={handlePactSignIn}
                 />
               </Suspense>
             </RemoteErrorBoundary>
