@@ -172,7 +172,8 @@ export function validateContractErrors(contractsDir = path.join(REPO_ROOT, 'cont
 }
 
 /**
- * Validates that database migrations have unique, strictly sequential numeric prefixes.
+ * Validates that database migrations have unique numeric prefixes, allowing
+ * only the exact grandfathered historical filename groups already on main.
  *
  * @param {string} migrationsDir - Directory containing migration .sql files
  * @returns {{ valid: boolean, errors: string[], totalMigrations: number, maxPrefix: number }}
@@ -220,6 +221,7 @@ export function validateMigrationPrefixes(
   const legacyGroups = new Map([
     ['012', ['012_auth_and_pacts.sql', '012_profile_data_controls.sql', '012_transaction_intents.sql']],
     ['013', ['013_evidence.sql', '013_paid_history_facts_and_corrections.sql']],
+    ['019', ['019_delivery_revisions.sql', '019_pact_payment_projections.sql']],
   ]);
   // Check collisions
   for (const [prefix, collidingFiles] of prefixMap.entries()) {

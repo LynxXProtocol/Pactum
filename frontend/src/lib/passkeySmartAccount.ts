@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
   DEFAULT_NETWORK_PASSPHRASE,
@@ -123,7 +124,7 @@ async function deriveSmartAccountContractAddress(credentialIdBytes: Uint8Array):
   preimage.set(domainTag, 0);
   preimage.set(credentialIdBytes, domainTag.length);
   const digest = await crypto.subtle.digest('SHA-256', preimage);
-  return StrKey.encodeContract(new Uint8Array(digest));
+  return StrKey.encodeContract(Buffer.from(digest));
 }
 
 export function loadStoredPasskeySession(): PasskeySmartAccountSession | null {

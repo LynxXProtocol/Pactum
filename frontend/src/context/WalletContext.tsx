@@ -4,17 +4,26 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
   type ReactNode,
 } from 'react';
 import {
-  connectWallet as connectWithProvider,
-  getFreighterAddress,
-  isFreighterInstalled,
-  isFreighterConnected,
+  PACTUM_NETWORK_PASSPHRASE,
   WalletConnectionError,
+  connectWallet as connectWithProvider,
+  isFreighterInstalled,
+  readFreighterWalletState,
+  walletSession,
+  watchWalletChanges,
+  type ObservedWalletState,
+  type SessionAssertionOptions,
   type WalletErrorCode,
   type WalletProvider as WalletProviderName,
+  type WalletSessionChangeEvent,
+  type WalletSessionListener,
+  type WalletSessionStatus,
 } from '../lib/wallet';
+import { invalidatePrivateQueries } from '../lib/queryClient';
 import {
   authorityErrorInfo,
   enrollPrimaryDevice as enrollPrimaryDeviceService,
@@ -24,29 +33,55 @@ import {
   revokeDevice as revokeDeviceService,
   subscribeAuthorityChanges,
 } from '../lib/walletAuthority';
-import { WalletReadinessError, preflightPaymentReadiness, type PaymentReadinessParams } from '../lib/walletReadiness';
-import type { ReadinessIssue, ReadinessResult } from '@pactum/wallet';
+import {
+  WalletReadinessError,
+  preflightPaymentReadiness,
+  type PaymentReadinessParams,
+} from '../lib/walletReadiness';
 import type {
   AccountAuthority,
   AuthorityChangeEvent,
+  ReadinessIssue,
+  ReadinessResult,
   RecoveryReadiness,
 } from '@pactum/wallet';
 import {
   getWalletCapabilities,
-  signMessageWithWallet,
   type WalletCapabilities,
 } from '../lib/wallet-adapters/capability-adapter';
-import {
-  preflightPaymentReadiness,
-  WalletReadinessError,
-  type PaymentReadinessParams,
-  type ReadinessIssue,
-  type ReadinessResult,
-} from '../lib/walletReadiness';
+
+export interface SetAuthSessionOptions {
+  /** Address the auth session was issued for (defaults to active address). */
+  address?: string;
+  /** Network passphrase the auth session was issued for (defaults to active network). */
+  networkPassphrase?: string | null;
+  /** Epoch captured before starting the async sign-in challenge. */
+  expectedEpoch?: number;
+  /** Optional expiry timestamp in ms since epoch. */
+  expiresAt?: number | null;
+}
 
 export interface WalletContextType {
   address: string | null;
   provider: WalletProviderName | null;
+  /** Active Stellar network name (e.g. `TESTNET`, `STANDALONE`, `PUBLIC`). */
+  network: string | null;
+  /** Active Stellar network passphrase. */
+  networkPassphrase: string | null;
+  /** True when the active wallet network is supported by Pactum (Testnet/Standalone). */
+  supportedNetwork: boolean;
+  /** Monotonic host-owned session epoch; increments on every address/network/provider change. */
+  sessionEpoch: number;
+  /** Canonical session lifecycle status (PACT-064). */
+  sessionStatus: WalletSessionStatus;
+  /** Most recent host-owned session transition event (redacted; never contains secrets). */
+  lastSessionChange: WalletSessionChangeEvent | null;
+  /** Fail-closed assertion that the active session matches an expected binding. */
+  assertActiveSession: (expected?: SessionAssertionOptions) => void;
+  /** Actively re-reads wallet state (address/network) and synchronizes session + remotes. */
+  syncWalletState: () => Promise<void>;
+  /** Subscribe to host-owned session transition events; returns an unsubscribe function. */
+  subscribeSessionChanges: (listener: WalletSessionListener) => () => void;
   isConnected: boolean;
   isInstalled: boolean;
   isConnecting: boolean;
@@ -56,7 +91,11 @@ export interface WalletContextType {
   authToken: string | null;
   linkedAddresses: string[];
   isAuthenticated: boolean;
-  setAuthSession: (token: string, linkedAddresses?: string[]) => void;
+  setAuthSession: (
+    token: string,
+    linkedAddresses?: string[],
+    options?: SetAuthSessionOptions,
+  ) => void;
   clearAuthSession: () => void;
   getAuthHeaders: () => Record<string, string>;
   /** True when the session came from Web2 social login (Web3Auth). */
@@ -65,12 +104,6 @@ export interface WalletContextType {
   isContractAccount: boolean;
   /** Authentication standard used for session verification (#491). */
   authStandard: 'ed25519' | 'soroban_check_auth' | null;
-  /** Verified backend session token (#492); null until challenge-response succeeds. */
-  authToken: string | null;
-  /** True only when a challenge-verified backend session token is active for `address`. */
-  isAuthenticated: boolean;
-  isAuthenticating: boolean;
-  authError: string | null;
   /**
    * Signing capabilities of the connected provider (PACT-053): whether it can sign a
    * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
@@ -78,9 +111,6 @@ export interface WalletContextType {
    */
   capabilities: WalletCapabilities;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
-  authenticateSession: () => Promise<string | null>;
-  logoutAuthSession: () => Promise<void>;
-  checkReadiness: (input: Omit<PaymentReadinessParams, 'sourceAddress'>) => Promise<ReadinessResult>;
   disconnectWallet: () => void;
   clearError: () => void;
   /** PACT-057 device authority for the connected account (null when disconnected). */
@@ -121,23 +151,20 @@ const SESSION_AUTH_KEY = 'pactum_auth_session';
 
 interface PersistedAuthSession {
   address: string;
+  networkPassphrase: string;
   token: string;
   linkedAddresses: string[];
+  expiresAt?: number | null;
 }
 
 interface PersistedWalletState {
   provider: WalletProviderName | null;
   address: string;
+  networkPassphrase?: string;
 }
 
 function isKnownProvider(value: unknown): value is WalletProviderName {
-  return (
-    value === 'freighter' ||
-    value === 'albedo' ||
-    value === 'ledger' ||
-    value === 'web3auth' ||
-    value === 'passkey'
-  );
+  return value === 'freighter' || value === 'albedo' || value === 'ledger' || value === 'web3auth';
 }
 
 function loadPersistedState(): PersistedWalletState | null {
@@ -155,9 +182,20 @@ function loadPersistedState(): PersistedWalletState | null {
   }
 }
 
-function persistState(provider: WalletProviderName, address: string): void {
+function persistState(
+  provider: WalletProviderName,
+  address: string,
+  networkPassphrase?: string | null,
+): void {
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ provider, address }));
+    localStorage.setItem(
+      LOCAL_STORAGE_KEY,
+      JSON.stringify({
+        provider,
+        address,
+        ...(networkPassphrase ? { networkPassphrase } : {}),
+      }),
+    );
   } catch (err) {
     console.warn('[WalletContext] Failed to persist wallet state:', err);
   }
@@ -171,23 +209,35 @@ function clearPersistedState(): void {
   }
 }
 
-function loadAuthSession(expectedAddress: string | null): PersistedAuthSession | null {
-  if (!expectedAddress) return null;
+function loadAuthSession(
+  expectedAddress: string | null,
+  expectedNetworkPassphrase: string | null,
+): PersistedAuthSession | null {
+  if (!expectedAddress || !expectedNetworkPassphrase) return null;
   try {
     const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedAuthSession;
+    const parsed = JSON.parse(raw) as Partial<PersistedAuthSession>;
+    // Fail closed: require matching address, network passphrase, and non-expired token.
     if (
       !parsed ||
       typeof parsed.token !== 'string' ||
-      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase()
+      !parsed.token.trim() ||
+      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase() ||
+      typeof parsed.networkPassphrase !== 'string' ||
+      parsed.networkPassphrase !== expectedNetworkPassphrase
     ) {
+      return null;
+    }
+    if (typeof parsed.expiresAt === 'number' && Date.now() >= parsed.expiresAt) {
       return null;
     }
     return {
       address: parsed.address,
+      networkPassphrase: parsed.networkPassphrase,
       token: parsed.token,
       linkedAddresses: Array.isArray(parsed.linkedAddresses) ? parsed.linkedAddresses : [],
+      expiresAt: typeof parsed.expiresAt === 'number' ? parsed.expiresAt : null,
     };
   } catch {
     return null;
@@ -211,8 +261,19 @@ function clearPersistedAuthSession(): void {
 }
 
 export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [address, setAddress] = useState<string | null>(null);
-  const [provider, setProvider] = useState<WalletProviderName | null>(null);
+  const initialSnapshot = walletSession.getSnapshot();
+  const [address, setAddress] = useState<string | null>(initialSnapshot.address);
+  const [provider, setProvider] = useState<WalletProviderName | null>(initialSnapshot.provider);
+  const [network, setNetwork] = useState<string | null>(initialSnapshot.network);
+  const [networkPassphrase, setNetworkPassphrase] = useState<string | null>(
+    initialSnapshot.networkPassphrase,
+  );
+  const [supportedNetwork, setSupportedNetwork] = useState<boolean>(
+    initialSnapshot.supportedNetwork,
+  );
+  const [sessionEpoch, setSessionEpoch] = useState<number>(initialSnapshot.epoch);
+  const [sessionStatus, setSessionStatus] = useState<WalletSessionStatus>(initialSnapshot.status);
+  const [lastSessionChange, setLastSessionChange] = useState<WalletSessionChangeEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState<boolean>(true);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -221,56 +282,148 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [recoveryReadiness, setRecoveryReadiness] = useState<RecoveryReadiness | null>(null);
   const [authorityChanges, setAuthorityChanges] = useState<AuthorityChangeEvent[]>([]);
   const [authorityError, setAuthorityError] = useState<string | null>(null);
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [isAuthenticating, setIsAuthenticating] = useState<boolean>(false);
-  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Restore any verified session token bound to the current connected address.
+  const [authToken, setAuthToken] = useState<string | null>(walletSession.getAuthToken());
+  const [linkedAddresses, setLinkedAddresses] = useState<string[]>([
+    ...walletSession.getLinkedAddresses(),
+  ]);
+  const [watchingFreighter, setWatchingFreighter] = useState<boolean>(false);
+
+  // Track active provider in a ref for async callbacks & cleanup.
+  const providerRef = useRef<WalletProviderName | null>(provider);
   useEffect(() => {
-    const existing = loadAuthSession(address);
-    setAuthToken(existing?.token ?? null);
-    setAuthError(null);
-  }, [address]);
+    providerRef.current = provider;
+  }, [provider]);
 
-  const [authToken, setAuthToken] = useState<string | null>(null);
-  const [linkedAddresses, setLinkedAddresses] = useState<string[]>([]);
+  const syncFromSnapshot = useCallback((event: WalletSessionChangeEvent) => {
+    const snap = event.current;
+    setAddress(snap.address);
+    setProvider(snap.provider);
+    setNetwork(snap.network);
+    setNetworkPassphrase(snap.networkPassphrase);
+    setSupportedNetwork(snap.supportedNetwork);
+    setSessionEpoch(snap.epoch);
+    setSessionStatus(snap.status);
+    setLastSessionChange(event);
+    setAuthToken(walletSession.getAuthToken());
+    setLinkedAddresses([...walletSession.getLinkedAddresses()]);
+
+    if (event.invalidatedAuth || event.invalidatedQueries) {
+      clearPersistedAuthSession();
+      void invalidatePrivateQueries();
+    }
+
+    if (
+      event.reason === 'account_changed' ||
+      event.reason === 'network_changed' ||
+      event.reason === 'network_unsupported' ||
+      event.reason === 'provider_changed' ||
+      event.reason === 'disconnect' ||
+      event.reason === 'invalidated'
+    ) {
+      setAuthority(null);
+      setRecoveryReadiness(null);
+      setAuthorityChanges([]);
+      setAuthorityError(null);
+    }
+
+    if (snap.status === 'network_mismatch') {
+      setErrorCode('NETWORK_MISMATCH');
+      setError(
+        `Wallet is connected to ${snap.network ?? 'an unsupported network'}. Pactum requires Stellar Testnet or Standalone sandbox. Please switch your wallet network to Testnet.`,
+      );
+    } else if (
+      snap.status === 'connected' &&
+      snap.supportedNetwork &&
+      event.previous.status === 'network_mismatch'
+    ) {
+      setError(null);
+      setErrorCode(null);
+    }
+  }, []);
+
+  // Single host-owned subscription keeping React state, storage, and query cache synchronized.
+  useEffect(() => walletSession.subscribe(syncFromSnapshot), [syncFromSnapshot]);
 
   const setAuthSession = useCallback(
-    (token: string, nextLinkedAddresses: string[] = []) => {
-      setAuthToken(token);
-      setLinkedAddresses(nextLinkedAddresses);
-      if (address) {
-        persistAuthSession({ address, token, linkedAddresses: nextLinkedAddresses });
+    (
+      token: string,
+      nextLinkedAddresses: string[] = [],
+      options: SetAuthSessionOptions = {},
+    ) => {
+      const snap = walletSession.getSnapshot();
+      const targetAddress = options.address ?? snap.address ?? '';
+      const targetNetwork = options.networkPassphrase ?? snap.networkPassphrase;
+      walletSession.setAuthSession({
+        token,
+        address: targetAddress,
+        networkPassphrase: targetNetwork,
+        expectedEpoch: options.expectedEpoch,
+        linkedAddresses: nextLinkedAddresses,
+        expiresAt: options.expiresAt,
+      });
+      const updated = walletSession.getSnapshot();
+      if (updated.address && updated.networkPassphrase) {
+        persistAuthSession({
+          address: updated.address,
+          networkPassphrase: updated.networkPassphrase,
+          token,
+          linkedAddresses: nextLinkedAddresses,
+          expiresAt: options.expiresAt ?? null,
+        });
       }
     },
-    [address],
+    [],
   );
 
   const clearAuthSession = useCallback(() => {
-    setAuthToken(null);
-    setLinkedAddresses([]);
     clearPersistedAuthSession();
+    const event = walletSession.clearAuthSession('auth_cleared');
+    if (!event) {
+      setAuthToken(null);
+      setLinkedAddresses([]);
+      void invalidatePrivateQueries();
+    }
   }, []);
 
   const getAuthHeaders = useCallback((): Record<string, string> => {
-    return authToken ? { Authorization: `Bearer ${authToken}` } : {};
-  }, [authToken]);
+    return walletSession.getAuthHeaders();
+  }, []);
 
+  const assertActiveSession = useCallback((expected: SessionAssertionOptions = {}) => {
+    walletSession.assertSessionMatches(expected);
+  }, []);
+
+  const subscribeSessionChanges = useCallback((listener: WalletSessionListener) => {
+    return walletSession.subscribe(listener);
+  }, []);
+
+  // Restore persisted auth session only when it strictly matches the active address & network.
   useEffect(() => {
-    if (!address) {
-      setAuthToken(null);
-      setLinkedAddresses([]);
+    if (!address || !networkPassphrase || !supportedNetwork || sessionStatus !== 'connected') {
       return;
     }
-    const existing = loadAuthSession(address);
-    if (existing) {
-      setAuthToken(existing.token);
-      setLinkedAddresses(existing.linkedAddresses);
-    } else {
-      setAuthToken(null);
-      setLinkedAddresses([]);
+    if (walletSession.getAuthToken()) {
+      return;
     }
-  }, [address]);
+    const existing = loadAuthSession(address, networkPassphrase);
+    if (!existing) {
+      clearPersistedAuthSession();
+      return;
+    }
+    try {
+      walletSession.setAuthSession({
+        token: existing.token,
+        address: existing.address,
+        networkPassphrase: existing.networkPassphrase,
+        expectedEpoch: walletSession.getSnapshot().epoch,
+        linkedAddresses: existing.linkedAddresses,
+        expiresAt: existing.expiresAt ?? null,
+      });
+    } catch {
+      clearPersistedAuthSession();
+    }
+  }, [address, networkPassphrase, supportedNetwork, sessionStatus, sessionEpoch]);
 
   const applyError = useCallback((err: unknown) => {
     if (err instanceof WalletConnectionError) {
@@ -287,37 +440,114 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setErrorCode(null);
   }, []);
 
+  const applyObservedFreighterState = useCallback((state: ObservedWalletState) => {
+    if (state.error === 'INVALID_ADDRESS') {
+      walletSession.disconnect('invalidated');
+      clearPersistedState();
+      setErrorCode('INVALID_ADDRESS');
+      setError('Freighter returned an invalid Stellar address. Session cleared.');
+      return;
+    }
+
+    if (state.error === 'NOT_INSTALLED') {
+      setIsInstalled(false);
+      walletSession.disconnect('invalidated');
+      clearPersistedState();
+      return;
+    }
+
+    if (!state.address) {
+      walletSession.syncWallet({
+        address: null,
+        provider: null,
+        network: null,
+        networkPassphrase: null,
+        locked: state.locked === true,
+        reason: 'disconnect',
+      });
+      return;
+    }
+
+    const event = walletSession.syncWallet({
+      address: state.address,
+      provider: 'freighter',
+      network: state.network,
+      networkPassphrase: state.networkPassphrase,
+    });
+
+    if (event) {
+      persistState(
+        'freighter',
+        state.address,
+        event.current.networkPassphrase ?? state.networkPassphrase,
+      );
+    }
+  }, []);
+
+  const syncWalletState = useCallback(async () => {
+    if (providerRef.current !== 'freighter' && !watchingFreighter) return;
+    const state = await readFreighterWalletState();
+    applyObservedFreighterState(state);
+  }, [applyObservedFreighterState, watchingFreighter]);
+
+  // Live Freighter watcher: keeps host + remotes synchronized on account/network/lock changes.
+  useEffect(() => {
+    if (!watchingFreighter) return;
+    return watchWalletChanges({
+      onState: applyObservedFreighterState,
+      onError: (err) => {
+        console.warn('[WalletContext] Freighter watcher error:', err);
+      },
+    });
+  }, [watchingFreighter, applyObservedFreighterState]);
+
   // ── PACT-057: device authority ─────────────────────────────────────────────
   const refreshAuthority = useCallback(async () => {
-    if (!address) {
+    const snap = walletSession.getSnapshot();
+    if (!snap.address || snap.status !== 'connected' || !snap.supportedNetwork) {
       setAuthority(null);
       setRecoveryReadiness(null);
       return;
     }
+    const capturedEpoch = snap.epoch;
+    const capturedAddress = snap.address;
     try {
-      const snapshot = await loadAuthoritySnapshot(address);
+      const snapshot = await loadAuthoritySnapshot(capturedAddress);
+      // Discard stale authority responses if wallet changed while loading.
+      const current = walletSession.getSnapshot();
+      if (current.epoch !== capturedEpoch || current.address !== capturedAddress) {
+        return;
+      }
       setAuthority(snapshot.authority);
       setRecoveryReadiness(snapshot.readiness);
     } catch (err) {
       console.warn('[WalletContext] Failed to load authority:', err);
     }
-  }, [address]);
+  }, []);
 
-  // Reload authority whenever the connected account changes.
+  // Reload authority whenever the connected account or session epoch changes.
   useEffect(() => {
-    if (!address) {
+    if (!address || !supportedNetwork || sessionStatus !== 'connected') {
       setAuthority(null);
       setRecoveryReadiness(null);
       setAuthorityChanges([]);
       return;
     }
     void refreshAuthority();
-  }, [address, refreshAuthority]);
+  }, [address, supportedNetwork, sessionStatus, sessionEpoch, refreshAuthority]);
 
-  // Surface applied authority changes (the visible audit trail).
-  useEffect(() => subscribeAuthorityChanges((change) => {
-    setAuthorityChanges((prev) => [change, ...prev].slice(0, 25));
-  }), []);
+  // Surface applied authority changes only for the active account.
+  useEffect(
+    () =>
+      subscribeAuthorityChanges((change) => {
+        const activeAddress = walletSession.getSnapshot().address;
+        if (!activeAddress || change.account.toUpperCase() !== activeAddress.toUpperCase()) {
+          return;
+        }
+        setAuthorityChanges((prev) => [change, ...prev].slice(0, 25));
+      }),
+    [],
+  );
 
   const runAuthorityAction = useCallback(
     async (action: () => Promise<unknown>) => {
@@ -391,8 +621,12 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
       if (persisted.provider === 'albedo') {
         if (isMounted) {
-          setAddress(persisted.address);
-          setProvider('albedo');
+          walletSession.syncWallet({
+            address: persisted.address,
+            provider: 'albedo',
+            networkPassphrase: persisted.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE,
+            reason: 'connect',
+          });
         }
         return;
       }
@@ -401,34 +635,20 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return;
       }
 
-      if (persisted.provider === 'passkey') {
-        try {
-          const { loadStoredPasskeySession, checkPasskeyOnboardingSupport } = await import(
-            '../lib/passkeySmartAccount'
-          );
-          const support = await checkPasskeyOnboardingSupport();
-          const session = loadStoredPasskeySession();
-          if (isMounted && support.supported && session && session.address === persisted.address) {
-            setAddress(session.address);
-            setProvider('passkey');
-          } else if (isMounted) {
-            clearPersistedState();
-          }
-        } catch (err) {
-          console.warn('[WalletContext] Passkey restore failed:', err);
-        }
-        return;
-      }
-
       if (persisted.provider === 'web3auth') {
         try {
           const { restoreWeb3AuthSession } = await import('../lib/web3auth');
           const restored = await restoreWeb3AuthSession(persisted.address);
           if (isMounted && restored) {
-            setAddress(restored.address);
-            setProvider('web3auth');
+            walletSession.syncWallet({
+              address: restored.address,
+              provider: 'web3auth',
+              networkPassphrase: PACTUM_NETWORK_PASSPHRASE,
+              reason: 'connect',
+            });
           } else if (isMounted) {
             clearPersistedState();
+            walletSession.disconnect('invalidated');
           }
         } catch (err) {
           console.warn('[WalletContext] Web3Auth restore failed:', err);
@@ -437,29 +657,28 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
 
       const installed = isFreighterInstalled();
-      setIsInstalled(installed);
-      if (!installed) return;
+      if (isMounted) setIsInstalled(installed);
+      if (!installed) {
+        clearPersistedAuthSession();
+        return;
+      }
 
       try {
-        const connected = await isFreighterConnected();
-        if (!connected) return;
-
-        const addrRes = await getFreighterAddress();
-        if (isMounted && addrRes?.address && !addrRes.error) {
-          setAddress(addrRes.address);
-          setProvider('freighter');
-        }
+        const state = await readFreighterWalletState();
+        if (!isMounted) return;
+        setWatchingFreighter(true);
+        applyObservedFreighterState(state);
       } catch (err) {
         console.warn('[WalletContext] Auto-connect error:', err);
       }
     };
 
-    restoreSession();
+    void restoreSession();
 
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [applyObservedFreighterState]);
 
   const connectWallet = useCallback(
     async (walletProvider: WalletProviderName = 'freighter') => {
@@ -473,12 +692,24 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
 
         const result = await connectWithProvider(walletProvider);
+        const nextNetworkPassphrase = result.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE;
 
-        setAddress(result.address);
-        setProvider(result.provider);
-        persistState(result.provider, result.address);
+        walletSession.syncWallet({
+          address: result.address,
+          provider: result.provider,
+          network: result.network,
+          networkPassphrase: nextNetworkPassphrase,
+          reason: walletSession.getSnapshot().address ? undefined : 'connect',
+        });
+        persistState(result.provider, result.address, nextNetworkPassphrase);
+        setWatchingFreighter(result.provider === 'freighter');
       } catch (err) {
         console.error(`[WalletContext] Connection error (${walletProvider}):`, err);
+        if (err instanceof WalletConnectionError && err.code === 'NETWORK_MISMATCH') {
+          setWatchingFreighter(walletProvider === 'freighter');
+          clearPersistedAuthSession();
+          void invalidatePrivateQueries();
+        }
         applyError(err);
       } finally {
         setIsConnecting(false);
@@ -489,133 +720,41 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const checkReadiness = useCallback(
     async (input: Omit<PaymentReadinessParams, 'sourceAddress'>): Promise<ReadinessResult> => {
-      if (!address) {
+      if (!address || !supportedNetwork || sessionStatus !== 'connected') {
         const missingSigner: ReadinessIssue = {
           code: 'SOURCE_ACCOUNT_MISSING',
           field: 'source',
-          message: 'Connect a wallet before checking payment readiness.',
+          message: supportedNetwork
+            ? 'Connect a wallet before checking payment readiness.'
+            : 'Switch your wallet to Stellar Testnet before checking payment readiness.',
           action: 'FUND_SOURCE',
-          guidance: 'Connect the source wallet, then run the readiness check again.',
+          guidance: supportedNetwork
+            ? 'Connect the source wallet, then run the readiness check again.'
+            : 'Switch your wallet network to Testnet, then run the readiness check again.',
           details: {},
         };
         throw new WalletReadinessError([missingSigner]);
       }
       return preflightPaymentReadiness({ ...input, sourceAddress: address });
     },
-    [address],
+    [address, supportedNetwork, sessionStatus],
   );
 
-  const authenticateSession = useCallback(async (): Promise<string | null> => {
-    if (!address || !provider) {
-      setAuthError('Connect a wallet before authenticating.');
-      return null;
-    }
-
-    const caps = getWalletCapabilities(provider);
-    if (!caps.message) {
-      setAuthError(`${provider} does not support message signing for challenge authentication.`);
-      return null;
-    }
-
-    setIsAuthenticating(true);
-    setAuthError(null);
-    try {
-      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
-      const domain = typeof window !== 'undefined' ? window.location.host : 'pactum.local';
-      const networkPassphrase =
-        import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || PACTUM_NETWORK_PASSPHRASE;
-
-      const challengeRes = await fetch(`${apiBase}/auth/challenge`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          address,
-          purpose: 'auth_session',
-          domain,
-          networkPassphrase,
-        }),
-      });
-      if (!challengeRes.ok) {
-        const body = await challengeRes.json().catch(() => ({}));
-        throw new Error(body?.message || `Failed to request auth challenge (${challengeRes.status})`);
-      }
-
-      const challenge = (await challengeRes.json()) as {
-        challengeId: string;
-        message: string;
-      };
-
-      const { signedMessage } = await signMessageWithWallet(provider, challenge.message, {
-        address,
-        networkPassphrase,
-      });
-
-      const verifyRes = await fetch(`${apiBase}/auth/verify`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          challengeId: challenge.challengeId,
-          address,
-          signature: signedMessage,
-          domain,
-          networkPassphrase,
-        }),
-      });
-      if (!verifyRes.ok) {
-        const body = await verifyRes.json().catch(() => ({}));
-        throw new Error(body?.message || `Challenge verification failed (${verifyRes.status})`);
-      }
-
-      const verified = (await verifyRes.json()) as {
-        token: string;
-        subject?: { primaryAddress?: string; linkedAddresses?: string[] };
-      };
-      const session: PersistedAuthSession = {
-        address: verified.subject?.primaryAddress ?? address,
-        token: verified.token,
-        linkedAddresses: verified.subject?.linkedAddresses ?? [],
-      };
-      persistAuthSession(session);
-      setAuthToken(session.token);
-      return session.token;
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Challenge authentication failed.';
-      setAuthError(msg);
-      return null;
-    } finally {
-      setIsAuthenticating(false);
-    }
-  }, [address, provider]);
-
-  const logoutAuthSession = useCallback(async () => {
-    const token = authToken;
-    clearPersistedAuthSession();
-    setAuthToken(null);
-    setAuthError(null);
-    if (!token) return;
-    try {
-      const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
-      await fetch(`${apiBase}/auth/logout`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-    } catch {
-      // Best-effort server revocation; client token is already cleared.
-    }
-  }, [authToken]);
-
   const disconnectWallet = useCallback(() => {
-    const wasSocial = provider === 'web3auth';
-    setAddress(null);
-    setProvider(null);
-    setAuthToken(null);
-    setAuthError(null);
+    const wasSocial = providerRef.current === 'web3auth';
+    setWatchingFreighter(false);
     clearPersistedState();
     clearPersistedAuthSession();
+    const event = walletSession.disconnect('disconnect');
+    if (!event) {
+      void invalidatePrivateQueries();
+    }
+    setError(null);
+    setErrorCode(null);
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
-  }, [provider, clearAuthSession]);
+  }, []);
 
   useEffect(() => {
     // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
@@ -633,7 +772,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       value={{
         address,
         provider,
-        isConnected: Boolean(address),
+        network,
+        networkPassphrase,
+        supportedNetwork,
+        sessionEpoch,
+        sessionStatus,
+        lastSessionChange,
+        assertActiveSession,
+        syncWalletState,
+        subscribeSessionChanges,
+        isConnected: Boolean(address && supportedNetwork && sessionStatus === 'connected'),
         isInstalled,
         isConnecting,
         error,
@@ -641,7 +789,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         checkReadiness,
         authToken,
         linkedAddresses,
-        isAuthenticated: Boolean(address && authToken),
+        isAuthenticated: Boolean(
+          address && authToken && supportedNetwork && sessionStatus === 'connected',
+        ),
         setAuthSession,
         clearAuthSession,
         getAuthHeaders,
@@ -652,15 +802,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ? 'soroban_check_auth'
             : 'ed25519'
           : null,
-        authToken,
-        isAuthenticated: Boolean(address && authToken),
-        isAuthenticating,
-        authError,
         capabilities: getWalletCapabilities(provider),
         connectWallet,
-        authenticateSession,
-        logoutAuthSession,
-        checkReadiness,
         disconnectWallet,
         clearError,
         authority,

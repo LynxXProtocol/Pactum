@@ -1,4 +1,4 @@
-import { formatBaseUnits } from '@pactum/domain';
+import { formatBaseUnitsToDecimal } from '@pactum/domain';
 
 export interface ResolverEvidenceItem {
   readonly id: string;
@@ -148,7 +148,7 @@ export function validateAllocation(
 
 export function formatMinorAsset(amountMinor: number, decimals: number, asset: string): string {
   try {
-    return `${formatBaseUnits(BigInt(amountMinor), { decimals })} ${asset}`;
+    return `${formatBaseUnitsToDecimal(BigInt(amountMinor), decimals)} ${asset}`;
   } catch {
     return `${amountMinor} ${asset}`;
   }

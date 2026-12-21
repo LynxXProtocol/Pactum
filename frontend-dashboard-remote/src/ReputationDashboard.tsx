@@ -11,6 +11,10 @@ import { computeDeterministicReputation } from '../../packages/domain/src/reputa
 // state instead of bundling (and silently desyncing from) its own copy. See
 // docs/module-federation.md.
 import { useWallet } from 'host/WalletContext';
+// PACT-123 / #455: seller profile and sample-size presentation is owned by the host's
+// `features/pacts` module and exposed over Module Federation, so this remote never
+// re-implements the paid-history parser, privacy guard or legacy-separation rules.
+import SellerProfilePanel from 'host/SellerProfilePanel';
 // A plain npm import, unlike WalletContext above — @tanstack/react-query is marked as a `shared`
 // singleton in vite.config.ts, so Module Federation dedupes it at runtime instead of this remote
 // bundling its own copy. That match matters for more than bundle size: useQueryClient() reads
@@ -203,7 +207,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
     initializeData();
 
     return () => controller.abort();
-  }, [activeAddress, statusFilter, loadCommitments]);
+  }, [activeAddress, statusFilter, loadCommitments, wallet.sessionEpoch]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -599,6 +603,22 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* ── Policy-Verified Seller Profile (PACT-123 / #455) ── */}
+      <div
+        data-dashboard-section="seller-profile"
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: '24px',
+          padding: '24px',
+          marginBottom: '24px',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+          minWidth: 0,
+        }}
+      >
+        <SellerProfilePanel address={activeAddress} />
       </div>
 
       {/* ── Soft Pastel Scorecards Grid ── */}

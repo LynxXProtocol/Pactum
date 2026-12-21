@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
+  Networks: {
+    TESTNET: 'Test SDF Network ; September 2015',
+    STANDALONE: 'Standalone Network ; February 2017',
+    PUBLIC: 'Public Global Stellar Network ; September 2015',
+  },
   Contract: class { call() { return {}; } },
   TransactionBuilder: class {
     addOperation() { return this; }
@@ -40,7 +45,7 @@ describe('Soroban payment readiness', () => {
     const readiness = { network: 'testnet', amount: 1n } as never;
     await expect(submitGenericSorobanTx({
       methodName: 'fund', args: [], signerAddress: 'GSIGNER', readiness,
-      contractId: 'test-contract', networkPassphrase: 'test-network',
+      contractId: 'test-contract', networkPassphrase: 'test-network', onPreview: async () => true,
     })).rejects.toBe(failure);
     expect(mocks.assertReadiness).toHaveBeenCalledWith({
       network: 'testnet', amount: 1n, sourceAddress: 'GSIGNER', feeStroops: 200n,

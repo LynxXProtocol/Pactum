@@ -97,7 +97,7 @@ export const WALLET_PROVIDERS: Readonly<Record<WalletProviderId, WalletProviderI
     id: 'passkey',
     label: 'Passkey Smart Account',
     kind: 'embedded',
-    capabilities: Object.freeze({ transaction: true, authEntry: true, message: false }),
+    capabilities: Object.freeze({ transaction: false, authEntry: false, message: false }),
     unavailableMessage:
       'Passkey smart-account onboarding requires a secure context with a WebAuthn platform authenticator on Stellar Testnet.',
   }),

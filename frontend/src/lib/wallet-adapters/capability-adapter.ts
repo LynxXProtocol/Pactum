@@ -92,7 +92,7 @@ export const WALLET_CAPABILITIES: Readonly<Record<WalletProvider, WalletCapabili
     albedo: Object.freeze({ transaction: true, authEntry: false, message: false }),
     ledger: Object.freeze({ transaction: true, authEntry: false, message: false }),
     web3auth: Object.freeze({ transaction: true, authEntry: false, message: false }),
-    passkey: Object.freeze({ transaction: true, authEntry: true, message: false }),
+    passkey: Object.freeze({ transaction: false, authEntry: false, message: false }),
   });
 
 /**
@@ -283,6 +283,9 @@ export async function signTransactionWithWallet(
     return signed;
   }
 
+  if (provider !== 'freighter' && provider !== 'albedo') {
+    throw new UnsupportedWalletCapabilityError(provider, 'transaction');
+  }
   try {
     const kit = await selectKitWallet(provider);
     const { signedTxXdr } = await kit.signTransaction(unsignedXdr, {

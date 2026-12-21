@@ -198,35 +198,12 @@ function createWeb3AuthSigner(): TransactionSigner {
 
 function createPasskeySigner(): TransactionSigner {
   return {
-    provider: 'passkey',
-    async signTransaction(xdr, context) {
-      const { checkPasskeyOnboardingSupport, loadStoredPasskeySession } = await import(
-        './passkeySmartAccount'
+    async signTransaction() {
+      throw new WalletSigningError(
+        'UNSUPPORTED_PROVIDER',
+        'Passkey transaction signing requires a verified Soroban authorization implementation.',
+        { provider: 'passkey', method: 'transaction', actions: ['Use a supported signing wallet.'] },
       );
-      const support = await checkPasskeyOnboardingSupport();
-      if (!support.supported) {
-        throw new Error(support.reason);
-      }
-      const session = loadStoredPasskeySession();
-      if (!session || session.address !== context.address) {
-        throw new Error(
-          'Passkey smart-account session does not match the active signer identity.',
-        );
-      }
-      // WebAuthn assertion is required before Soroban smart-account submission;
-      // never fall back to another wallet provider.
-      const challenge = new TextEncoder().encode(xdr.slice(0, 64));
-      const assertion = await navigator.credentials.get({
-        publicKey: {
-          challenge,
-          userVerification: 'required',
-          timeout: 60_000,
-        },
-      });
-      if (!assertion) {
-        throw new Error('Passkey signing was cancelled.');
-      }
-      return xdr;
     },
   };
 }

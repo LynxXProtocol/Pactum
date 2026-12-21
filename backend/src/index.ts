@@ -1,3 +1,4 @@
+import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -6,7 +7,13 @@ import exportRouter from './routes/export';
 import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
-import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  createIndexerPactInboxAsOfProvider,
+  createPactsRouter,
+  PostgresPactStore,
+} from './routes/pacts';
+import { PostgresIndexerStore } from './indexer/store';
 import { createNotificationPreferencesRouter } from './routes/notifications';
 import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
@@ -18,6 +25,16 @@ import { AttestorCache } from './attestor/cache';
 import { RelayerService } from './relayer/relayerService';
 import pool from './db/timescale';
 import { PostgresReputationRepository } from './reputation/repository';
+import {
+  CacheInvalidatingPaidHistoryProjectorStore,
+  PaidHistoryCache,
+  PaidHistoryCorrectionService,
+  PaidHistoryFreshnessResolver,
+  PaidHistoryReadModel,
+  PostgresIndexerWatermark,
+  PostgresPaidHistoryCorrectionStore,
+  PostgresPaidHistoryProjectorStore,
+} from './reputation/paid-history';
 import { createRedisClientFromEnv, ReputationCache } from './cache/reputationCache';
 import {
   checkReadiness,
@@ -26,12 +43,15 @@ import {
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { errorHandler } from './middleware/errorHandler';
+import { redactReceiptPath } from './middleware/receiptPath';
 import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
 import { SupportLookupService } from './payments/supportLookup';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
+import { PostgresDeliveryRevisionStore } from './payments/deliveryStore';
+import { PostgresEvidenceMetadataReader } from './payments/evidenceReferences';
 import { createPaymentsRouter } from './routes/payments';
 import client from 'prom-client';
 import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
@@ -185,7 +205,7 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, req.path, res.statusCode.toString()).observe(duration);
+    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
   });
   next();
 });
@@ -208,7 +228,13 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
+  inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
+  inboxFreshnessMaxAgeSeconds: Number(
+    process.env.PACT_INBOX_FRESHNESS_MAX_AGE_SECONDS ??
+      PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  ),
+});
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
 const notificationPreferencesRouter = createNotificationPreferencesRouter(sharedAuthService);
@@ -226,6 +252,37 @@ redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {
   ttlSeconds: Number(process.env.REPUTATION_CACHE_TTL_SECONDS ?? 300),
 });
+
+// ── Paid-history read model: versioned cache + freshness (PACT-126 / #458) ──
+// The cache key embeds the policy version, every projected final fact deletes the
+// subject's entry, and reads carry an explicit fresh/stale envelope derived from
+// the deterministic indexer watermark. The correction service backs the reputation
+// router, the public-receipts router, and the read model so every paid-history
+// consumer reconciles the same versioned cache.
+const paidHistoryCache = new PaidHistoryCache(redis, {
+  ttlSeconds: Number(process.env.PAID_HISTORY_CACHE_TTL_SECONDS ?? 60),
+});
+const paidHistoryProjectorStore = new CacheInvalidatingPaidHistoryProjectorStore(
+  new PostgresPaidHistoryProjectorStore(pool),
+  paidHistoryCache,
+);
+const paidHistoryCorrectionService = new PaidHistoryCorrectionService({
+  projectorStore: paidHistoryProjectorStore,
+  correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
+});
+const paidHistoryReadModel = new PaidHistoryReadModel(
+  paidHistoryCache,
+  paidHistoryCorrectionService,
+  new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
+);
+
+const publicReceiptsRouter = createPublicReceiptsRouter(
+  sharedAuthService,
+  new PostgresReceiptLinkStore(pool),
+  paidHistoryCorrectionService,
+);
+app.use('/pacts/public-receipts', publicReceiptsRouter);
+app.use('/api/pacts/public-receipts', publicReceiptsRouter);
 
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the
@@ -286,6 +343,9 @@ if (sorobanRpcUrl && sorobanContractId && sorobanPrivateKey && sorobanNetworkPas
 // the live chain.  The router degrades gracefully when it is undefined.
 const reputationRouterInstance = createReputationRouter(reputationCache, sharedSorobanClient, {
   authService: sharedAuthService,
+  projectorStore: paidHistoryProjectorStore,
+  correctionService: paidHistoryCorrectionService,
+  paidHistoryReadModel: paidHistoryReadModel,
 });
 app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.
@@ -334,12 +394,20 @@ const attestorCache = new AttestorCache(redis, attestorRepository, {
 });
 app.use('/', createAttestorRouter(attestorCache, attestorRepository));
 
-// ── Payment Pacts boundary (PACT-021 / PACT-089) ───────────────────────────
+// ── Payment Pacts boundary (PACT-021 / PACT-089 / PACT-079) ────────────────
+// Delivery revisions, their evidence links and approvals are durable
+// (migration 014). Funded pact snapshots and accepted policies still come from
+// the in-memory readers until the payment schema (PACT-069/PACT-031) lands.
 const paymentPactService = new PaymentPactService({
   pacts: new InMemoryPactStore(),
   policies: new InMemoryPolicyStore(),
+  deliveries: new PostgresDeliveryRevisionStore(pool),
+  evidence: new PostgresEvidenceMetadataReader(pool),
 });
-app.use('/api/v1/pacts', createPaymentsRouter(paymentPactService));
+app.use(
+  '/api/v1/pacts',
+  createPaymentsRouter(paymentPactService, { auth: sharedAuthService }),
+);
 
 // Metrics endpoint for Prometheus scraping
 app.get('/metrics', async (req: Request, res: Response) => {

@@ -105,6 +105,15 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
   };
 }
 
+/** Discriminated union of event kinds emitted by a pact. */
+export type PactEventKind =
+  | 'created'
+  | 'attested'
+  | 'disputed'
+  | 'resolved'
+  | 'payment'
+  | 'notification'
+
 export interface Reputation {
   address: string;
   fulfilled: number;
@@ -127,6 +136,29 @@ export interface Commitment {
   encrypted?: boolean;
   /** Optional payment snapshot; older API responses do not include it. */
   payment_lifecycle?: PactPaymentLifecycleV1;
+}
+
+/**
+ * A single event in a pact's lifecycle timeline.
+ *
+ * - `work`         – issuer / counterparty state changes (created, attested, disputed, resolved)
+ * - `money`        – on-chain payment or fund-movement (payment)
+ * - `notification` – off-chain informational signal (notification)
+ */
+export interface PactEvent {
+  id: string
+  pact_id: number
+  kind: PactEventKind
+  /** ISO-8601 timestamp */
+  timestamp: string
+  /** Human-readable description; must not contain private terms */
+  label: string
+  /** Optional ledger sequence or transaction hash */
+  ledger_ref?: string | null
+  /** Whether this event has been finalised on-chain */
+  is_on_chain: boolean
+  /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
+  actor?: string | null
 }
 
 export interface CommitmentFilters {
@@ -377,6 +409,14 @@ export interface EncryptedTermsResponse {
   issuer: string;
   counterparty: string;
   createdAt: string;
+}
+
+export function fetchCommitment(id: string | number, signal?: AbortSignal): Promise<Commitment> {
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal })
+}
+
+export function fetchPactEvents(pactId: string | number, signal?: AbortSignal): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal })
 }
 
 /**
