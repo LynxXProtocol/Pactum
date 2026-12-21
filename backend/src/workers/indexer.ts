@@ -14,7 +14,10 @@ import pool from '../db/timescale';
 import { FinalityIndexer } from '../indexer/listener';
 import { ReputationCacheProjector } from '../indexer/reputation-projector';
 import { createSorobanRpcLedgerClient, SorobanLedgerSource } from '../indexer/rpc-source';
-import { PostgresIndexerStore } from '../indexer/store';
+import {
+  PostgresPaymentProjectionStore,
+  TransactionalPostgresPaymentIndexerStore,
+} from '../indexer/payments';
 import { PostgresReputationRepository } from '../reputation/repository';
 import { PostgresAttestorRepository } from '../attestor/repository';
 import { AttestorCache } from '../attestor/cache';
@@ -217,7 +220,12 @@ async function projectAttestorEvent(
 }
 
 async function run(): Promise<void> {
-  const checkpoint = await new PostgresIndexerStore(pool).getCheckpoint();
+  const paymentProjectionStore = new PostgresPaymentProjectionStore(pool);
+  const indexerStore = new TransactionalPostgresPaymentIndexerStore(
+    pool,
+    paymentProjectionStore,
+  );
+  const checkpoint = await indexerStore.getCheckpoint();
   const latest = await source.getLatestLedger();
   const startSequence = Number(
     process.env.INDEXER_START_SEQUENCE ??
@@ -230,7 +238,7 @@ async function run(): Promise<void> {
   const attestorCache = new AttestorCache(redis, attestorRepo);
   const indexer = new FinalityIndexer({
     source,
-    store: new PostgresIndexerStore(pool),
+    store: indexerStore,
     finalityDepth,
     startSequence,
     onLedgerCommitted: async (ledger) => {

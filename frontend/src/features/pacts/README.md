@@ -144,6 +144,150 @@ local walkthroughs and tests.
   key, explicit confirmation/cancel/receipt, confirmation retry, and private evidence
   opened through the authenticated transport with a local blob URL only.
 
+# Session expiry and account-change recovery (PACT-106 / #448)
+
+Primary module: `frontend/src/features/pacts/` (`sessionRecovery.ts`,
+`sessionRecoveryApi.ts`, `sessionRecoveryFixtures.ts`, `SessionRecoveryPanel.tsx`).
+It is wired into `frontend/src/App.tsx` as **Session & Drafts**
+(`#nav-session`, `#page-session`) and into `WalletContext.disconnectWallet` for
+logout private-data cleanup.
+
+## User workflow
+
+1. Connect a wallet. The panel states **Wallet disconnected** until an address is
+   available and does not render draft controls.
+2. Session states are explicit: `active`, `wallet_disconnected`, `session_missing`,
+   `session_invalid`, `session_expired` and `account_changed`. The token payload is
+   decoded only to read public claims (`primaryAddress`, `linkedAddresses`, `exp`);
+   no private terms or signing material is read or stored.
+3. **Safe local drafts** are stored per owner address in localStorage under
+   `pactum.pact-draft.v1:<ADDRESS>:<pactId>`. The allowlist is pact ID, role, step,
+   counterparty address, amount, asset and due date. Terms, evidence, signatures,
+   tokens and keys are rejected before writing. Malformed or tampered records are
+   ignored on read.
+4. When the connected account changes, drafts owned by the previous account are
+   hidden. Recovery requires explicit reauthentication; the previous account's
+   drafts are not displayed for the new account.
+5. Protected actions (resuming a draft, or callers using `runProtectedAction`)
+   first require an active session. Expired/missing/invalid/changed sessions
+   require explicit reauthentication before the server role check, then recheck
+   role eligibility with the fresh token. Any failure (reauthentication cancelled,
+   checker missing/throwing/malformed, role denied or changed) fails closed and the
+   protected action is not run.
+6. Logout clears private session keys (`pactum.private.*`, `pactum_auth_session`)
+   from local and session storage. Owner-bound safe drafts remain on the device for
+   their owner. `WalletContext.disconnectWallet` performs the same cleanup in
+   addition to clearing wallet state.
+
+## API contract (interface assumption — PACT-064 / PACT-098)
+
+The HTTP role checker (`createHttpRoleEligibilityChecker`) assumes:
+
+| Method | Path | Headers | Response |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/pacts/:pactId/access` | `X-Actor-Address: <account>`, `Authorization: Bearer <fresh token>` | `{ "allowed": boolean, "role": "buyer" \| "seller" \| "resolver" \| null }` |
+
+Status mapping: `401` → `UNAUTHORIZED`, `403` → `forbidden` role result,
+`404` → `not_found` role result, other non-2xx → `SERVER`, network failure
+→ `NETWORK`, malformed or unknown-role body → `INVALID_RESPONSE`. The caller maps
+all errors to `role_check_failed` and fails closed. `sessionRecoveryFixtures.ts`
+provides deterministic tokens, drafts, reauthentication and a fixture role checker
+for tests and local walkthroughs.
+
+## Validation and accessibility
+
+- Wallet-disconnected, loading, empty, error, busy, expired, invalid, account-change,
+  denied and role-check-failure states use visible text plus `role="status"` /
+  `role="alert"` and `aria-live`.
+- Layout uses wrapping flex rows and `repeat(auto-fit, minmax(min(200px, 100%), 1fr))`
+  grids with `minWidth: 0` / `overflowWrap: anywhere` so narrow screens remain
+  usable.
+- Tests: `sessionRecovery.test.ts`, `sessionRecoveryApi.test.ts`,
+  `SessionRecoveryPanel.test.tsx`, `SessionRecoveryPanel.interaction.test.tsx`
+  (jsdom interaction coverage for save/resume/reauth/role change/logout/account
+  change).
+- Responsive walkthrough screenshots: `docs/design/screenshots/session-recovery-desktop.png`
+  and `docs/design/screenshots/session-recovery-mobile.png`.
+# Private payment receipt and export (PACT-102 / #444)
+
+Primary module: `frontend/src/features/pacts/` (`receiptTypes.ts`,
+`receiptValidation.ts`, `receiptFormat.ts`, `receiptExport.ts`, `receiptApi.ts`,
+`receiptWorkflow.ts`, `receiptFixtures.ts`, `ReceiptPanel.tsx`). The host app
+mounts it on the **Receipt & Export** page. No remote-only receipt logic was
+added; the dashboard and wizard remotes do not own payment receipt state.
+
+## User workflow
+
+1. Connect a buyer or seller wallet. Until a wallet address is available the
+   panel is **wallet-disconnected** and never fetches.
+2. Explicit **loading**, **empty** (no receipt yet), **error** (retryable when
+   temporary) and **stale** states are shown.
+3. The ready state renders:
+   - gross amount, protocol & network fee, seller payout and (when applicable)
+     buyer refund, formatted from base units without floating point;
+   - the outcome label and description. `Completed` appears only when the
+     outcome is `paid`, `late_paid` or `split_resolved` **and** a confirmed
+     public explorer reference exists. Submitted, refunded, cancelled, disputed
+     or unconfirmed receipts are labelled not completed;
+   - the Stellar Expert link derived from a validated 64-hex transaction hash
+     and network (no link for custom networks), or an explicit "no public
+     transaction reference yet" message.
+4. **Export JSON** and **Export CSV** download a record containing only the
+   validated receipt fields and a privacy declaration. Export is disabled while
+   the receipt is stale or an export is in progress; failures show an alert with
+   a retry action for the same format.
+
+## API contract (interface assumption — PACT-082)
+
+| Method | Path | Headers | Response |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/pacts/:pactId/receipt` | `X-Actor-Address` | `receipt-082.v1` `PaymentReceipt`, or `404` when no receipt exists yet |
+
+Error statuses map to `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND`
+(404), `CONFLICT`/`STALE` (409/412), `VALIDATION` (400/422) and `SERVER` (5xx).
+`receiptFixtures.ts` provides a deterministic in-memory transport for local
+walkthroughs and tests until the backend route is deployed.
+
+### PACT-067 explorer reference assumption
+
+The receipt carries a public `explorerRef: { transactionHash, ledger? } | null`.
+Transaction hashes must be 64 lowercase hex characters. Explorer URLs are
+derived client-side; they are never stored in the receipt or exported from an
+untrusted URL field.
+
+## Private data rule
+
+`assertPrivateReceipt()` rejects any response that contains evidence, terms,
+public/shared URL fields (`url`, `publicUrl`, `downloadUrl`, `shareUrl`, `href`,
+`path`), signature/XDR fields, seed material (`S...` strkey pattern) or
+URL-shaped string values. Only known receipt fields are copied into state, and
+exports rebuild the document from the validated receipt, so unknown or future
+server fields never leak into UI state or downloaded files.
+
+## Accessibility and responsive behavior
+
+- All states are text-visible and use `role="status"` / `role="alert"` with
+  `aria-live`; loading sets `aria-busy`.
+- Buttons are native buttons with explicit disabled states; the export failure
+  alert exposes a retry action.
+- Layout uses wrapping flex rows and
+  `repeat(auto-fit, minmax(min(220px, 100%), 1fr))` for amounts so cards collapse
+  to one column on narrow screens.
+
+## Tests
+
+- `receiptValidation.test.ts` — private-data rejection, version/identity/amount
+  conservation validation and fixture coverage.
+- `receiptExport.test.ts` — JSON/CSV content, no misleading completed labels,
+  private-data refusal, filename safety and download success/failure.
+- `receiptWorkflow.test.ts` — every state transition, stale refresh and export
+  recovery path.
+- `receiptApi.test.ts` — HTTP mapping, 404 empty state, private-response
+  rejection and error codes.
+- `ReceiptPanel.test.tsx` — deterministic markup for all UI states.
+- `ReceiptPanel.interaction.test.tsx` — real DOM interaction tests: wallet
+  connect, retry, export success/failure retry, stale refresh, empty state and
+  public-only explorer link.
 # Seller profile and sample-size presentation (PACT-123 / #455)
 
 Primary module: `frontend/src/features/pacts/` (`SellerProfilePanel.tsx`,

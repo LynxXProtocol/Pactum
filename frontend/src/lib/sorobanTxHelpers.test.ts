@@ -45,7 +45,7 @@ describe('Soroban payment readiness', () => {
     const readiness = { network: 'testnet', amount: 1n } as never;
     await expect(submitGenericSorobanTx({
       methodName: 'fund', args: [], signerAddress: 'GSIGNER', readiness,
-      contractId: 'test-contract', networkPassphrase: 'test-network',
+      contractId: 'test-contract', networkPassphrase: 'test-network', onPreview: async () => true,
     })).rejects.toBe(failure);
     expect(mocks.assertReadiness).toHaveBeenCalledWith({
       network: 'testnet', amount: 1n, sourceAddress: 'GSIGNER', feeStroops: 200n,
