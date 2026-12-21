@@ -21,7 +21,11 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
-import { tagMoneyActionError, type MoneyActionStage } from '../features/pacts/moneyAction';
+import {
+  tagMoneyActionError,
+  type MoneyActionStage,
+  type TransactionLookup,
+} from '../features/pacts/moneyAction';
 
 const BASE_FEE = '100000';
 
@@ -116,6 +120,7 @@ export async function submitGenericSorobanTx({
   let stage: MoneyActionStage = 'prepare';
   let txHash: string | null = null;
   let validUntil: number | null = null;
+  let submittedLedger: number | null = null;
   let guardHandle: ReturnType<WalletSessionCoordinator['beginProtectedOperation']> | null = null;
   try {
     guardHandle =
@@ -134,7 +139,7 @@ export async function submitGenericSorobanTx({
         : null;
     return await runSorobanTx();
   } catch (error) {
-    throw tagMoneyActionError(error, { stage, txHash, validUntil });
+    throw tagMoneyActionError(error, { stage, txHash, validUntil, submittedLedger });
   } finally {
     guardHandle?.release();
   }
@@ -219,12 +224,26 @@ export async function submitGenericSorobanTx({
       'innerTransaction' in signedTx ? signedTx.innerTransaction.timeBounds : signedTx.timeBounds;
     const maxTime = Number(bounds?.maxTime ?? 0);
     validUntil = Number.isFinite(maxTime) && maxTime > 0 ? maxTime : null;
+    // The transaction can only be included after the ledger current now. A
+    // later NOT_FOUND is trusted only if the node still holds that ledger.
+    submittedLedger = await latestLedgerSequence(pool);
     stage = 'submit';
     const sendResult = await pool.sendTransaction(signedTx);
     if (sendResult.status === 'ERROR' || sendResult.errorResult) {
-      // The node answered and refused the transaction: it was not applied.
+      const code = sendErrorCode(sendResult.errorResult);
+      if (code === null || AMBIGUOUS_SEND_ERRORS.has(code)) {
+        // The pool may have resent this envelope to another node after an
+        // earlier node accepted it but answered with a retryable failure. A
+        // resend of an included transaction is refused for its used sequence
+        // number or passed time bound, so this refusal does not show the
+        // action was not applied: the stage stays `submit`, to be reconciled.
+        throw new Error(
+          `RPC submission error: ${code ?? sendResult.status}. The outcome is unknown. Hash: ${txHash}`,
+        );
+      }
+      // The node refused it for a reason a resend cannot cause: not applied.
       stage = 'rejected';
-      throw new Error(`RPC submission error: ${sendResult.errorResult || sendResult.status}`);
+      throw new Error(`RPC submission error: ${code}`);
     }
 
     txHash = sendResult.hash;
@@ -275,13 +294,42 @@ export async function submitGenericSorobanTx({
 }
 
 /**
+ * Send refusals that an earlier, accepted copy of the same envelope can cause
+ * (the sequence number is used up, or the time bound passed while it was being
+ * resent), so they do not prove the transaction was not applied.
+ */
+const AMBIGUOUS_SEND_ERRORS = new Set(['txBadSeq', 'txTooLate', 'txFeeBumpInnerFailed']);
+
+/** The result code of a refused send, such as `txBadSeq`, or null if unreadable. */
+function sendErrorCode(errorResult: unknown): string | null {
+  try {
+    const name = (errorResult as xdr.TransactionResult | undefined)?.result().switch().name;
+    return typeof name === 'string' ? name : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Latest ledger sequence the node reports, or null when it cannot be read. */
+async function latestLedgerSequence(pool: {
+  getLatestLedger?: () => Promise<{ sequence: number }>;
+}): Promise<number | null> {
+  try {
+    const sequence = Number((await pool.getLatestLedger?.())?.sequence);
+    return Number.isInteger(sequence) && sequence > 0 ? sequence : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Reads a transaction's status by hash, for reconciling a money action whose
  * outcome is unknown (PACT-111). Read-only: it never signs or sends.
  */
 export async function lookupSorobanTransaction(
   hash: string,
   options: { rpcUrls?: string[]; rpcUrl?: string } = {},
-): Promise<{ status: string; latestLedgerCloseTime?: number; oldestLedgerCloseTime?: number }> {
+): Promise<TransactionLookup> {
   const pool = getOrCreatePool(resolveSorobanRpcUrls(options.rpcUrls, options.rpcUrl));
   const result = await pool.getTransaction(hash);
   const seconds = (value: unknown) => {
@@ -292,6 +340,8 @@ export async function lookupSorobanTransaction(
     status: String(result.status),
     latestLedgerCloseTime: seconds(result.latestLedgerCloseTime),
     oldestLedgerCloseTime: seconds(result.oldestLedgerCloseTime),
+    latestLedger: seconds(result.latestLedger),
+    oldestLedger: seconds(result.oldestLedger),
   };
 }
 

@@ -23,6 +23,11 @@ export interface MoneyActionInfo {
   txHash: string | null;
   /** Unix seconds after which the transaction can no longer be included, or null. */
   validUntil: number | null;
+  /**
+   * Sequence of the latest ledger the node reported just before sending. The
+   * transaction can only be included in a later ledger. Null when unknown.
+   */
+  submittedLedger?: number | null;
 }
 
 const stages = new WeakMap<object, MoneyActionInfo>();
@@ -54,13 +59,11 @@ export interface TransactionLookup {
   latestLedgerCloseTime?: number;
   /** Close time (Unix seconds) of the oldest ledger the node still holds. */
   oldestLedgerCloseTime?: number;
+  /** Sequence of the newest ledger the node has seen. */
+  latestLedger?: number;
+  /** Sequence of the oldest ledger the node still holds. */
+  oldestLedger?: number;
 }
-
-/**
- * How far the browser clock may run ahead of the ledger when the node gives
- * no ledger time. Expiry is only assumed this long after `maxTime`.
- */
-export const CLOCK_SKEW_MARGIN_SECONDS = 300;
 
 export type ReconcileOutcome =
   /** The transaction was applied. Do not send it again. */
@@ -70,8 +73,9 @@ export type ReconcileOutcome =
   /** It was never included and can no longer be. The user may try again. */
   | { status: 'expired' }
   /**
-   * NOT_FOUND, but the node no longer holds the ledgers in which it could
-   * have landed. Only the agreement's own state can settle it.
+   * NOT_FOUND, but the node cannot show it was never included: it gave no
+   * ledger time, or no longer holds every ledger the transaction could have
+   * landed in. Only the agreement's own state can settle it.
    */
   | { status: 'unverifiable' }
   /** Not seen yet, and it could still be included. Check again later. */
@@ -81,15 +85,22 @@ export type ReconcileOutcome =
 
 /**
  * Looks up an unconfirmed transaction and says whether another attempt is
- * safe. `NOT_FOUND` only counts as expired once the ledger, not the browser,
- * has passed `validUntil`: the node's `latestLedgerCloseTime` decides, and
- * without it the browser clock must be {@link CLOCK_SKEW_MARGIN_SECONDS}
- * past. A transaction without an expiry stays pending, never safe to repeat.
+ * safe. Only the node's own evidence settles it; the browser clock is never
+ * used.
+ *
+ * `NOT_FOUND` counts as expired only when both hold:
+ * - the node's `latestLedgerCloseTime` is past `validUntil`, so the
+ *   transaction can no longer be included; and
+ * - the node still holds every ledger from `submittedLedger` on, so it would
+ *   have seen the transaction had it been included.
+ *
+ * Without a ledger time, or with history that starts too late, the outcome is
+ * `unverifiable`. A transaction without an expiry stays pending, never safe
+ * to repeat.
  */
 export async function reconcileMoneyAction(
-  target: { txHash: string; validUntil: number | null },
+  target: { txHash: string; validUntil: number | null; submittedLedger?: number | null },
   getTransaction: (hash: string) => Promise<TransactionLookup>,
-  nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<ReconcileOutcome> {
   let lookup: TransactionLookup;
   try {
@@ -101,16 +112,16 @@ export async function reconcileMoneyAction(
   if (lookup.status === 'FAILED') return { status: 'failed' };
   const validUntil = target.validUntil;
   if (validUntil === null || validUntil <= 0) return { status: 'pending' };
-  const ledgerNow =
-    typeof lookup.latestLedgerCloseTime === 'number'
-      ? lookup.latestLedgerCloseTime
-      : nowSeconds - CLOCK_SKEW_MARGIN_SECONDS;
+  const ledgerNow = lookup.latestLedgerCloseTime;
+  if (typeof ledgerNow !== 'number') return { status: 'unverifiable' };
   if (ledgerNow <= validUntil) return { status: 'pending' };
-  // Expired by ledger time, but NOT_FOUND only means "never included" if the
-  // node still holds the ledgers up to the expiry.
+  // Past expiry by ledger time. NOT_FOUND proves "never included" only if
+  // the node holds every ledger from the one current when it was sent.
+  const from = target.submittedLedger;
   if (
-    typeof lookup.oldestLedgerCloseTime === 'number' &&
-    lookup.oldestLedgerCloseTime > validUntil
+    typeof from !== 'number' ||
+    typeof lookup.oldestLedger !== 'number' ||
+    lookup.oldestLedger > from
   ) {
     return { status: 'unverifiable' };
   }

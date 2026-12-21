@@ -194,11 +194,13 @@ describe('support references', () => {
 });
 
 describe('support diagnostics', () => {
-  it('carry the reference and stage, with keys, accounts and long hex removed', () => {
+  it('carry the reference and stage, but never the error text', () => {
     const secret = `S${'A'.repeat(55)}`;
-    const account = `G${'B'.repeat(55)}`;
     const error = tagMoneyActionError(
-      new Error(`boom ${secret} from ${account} token ${'f'.repeat(64)}`),
+      Object.assign(new Error(`escrow terms: 900 XLM to project falcon ${secret}`), {
+        status: 503,
+        code: 'ECONNRESET',
+      }),
       { stage: 'confirm', txHash: HASH, validUntil: null },
     );
     const diagnostic = toSupportDiagnostic(classifyAppError(error, money), error);
@@ -208,13 +210,27 @@ describe('support diagnostics', () => {
       recovery: 'reconcile',
       operation: 'Release funds',
       txHash: HASH,
+      errorName: 'Error',
+      httpStatus: 503,
+      errorCode: 'ECONNRESET',
     });
-    expect(diagnostic.detail).not.toContain(secret);
-    expect(diagnostic.detail).not.toContain(account);
-    expect(diagnostic.detail).not.toContain('f'.repeat(64));
+    const serialized = JSON.stringify(diagnostic);
+    expect(serialized).not.toContain('escrow terms');
+    expect(serialized).not.toContain('falcon');
+    expect(serialized).not.toContain(secret);
   });
 
-  it('caps the detail length', () => {
+  it('drops a name or code that is not a plain identifier', () => {
+    const error = Object.assign(new Error('x'), {
+      name: 'Pay 900 XLM to falcon',
+      code: 'terms: 900 XLM',
+    });
+    const diagnostic = toSupportDiagnostic(classifyAppError(error, money), error);
+    expect(diagnostic.errorName).toBe('Error');
+    expect(diagnostic.errorCode).toBeNull();
+  });
+
+  it('still caps redacted text', () => {
     expect(redactDiagnosticText('x'.repeat(1000)).length).toBeLessThanOrEqual(301);
   });
 });

@@ -62,6 +62,8 @@ export interface AppErrorDescriptor {
   txHash: string | null;
   /** Unix seconds after which an unconfirmed transaction can no longer land, or null. */
   validUntil: number | null;
+  /** Latest ledger sequence known just before sending, or null. */
+  submittedLedger: number | null;
 }
 
 /** Redacted, structured record sent to error reporters with the reference. */
@@ -73,8 +75,12 @@ export interface SupportDiagnostic {
   recovery: RecoveryAction;
   stage: MoneyActionStage | null;
   txHash: string | null;
+  /** The error's class name, when it is a plain identifier. */
   errorName: string;
-  detail: string;
+  /** HTTP status the error carried, if any. */
+  httpStatus: number | null;
+  /** The error's code, when it is a plain identifier such as `ECONNRESET`. */
+  errorCode: string | null;
 }
 
 // Crockford base32 without I, L, O and U, so a reference read aloud is unambiguous.
@@ -362,6 +368,7 @@ export function classifyAppError(error: unknown, context: AppErrorContext): AppE
       supportReference,
       txHash,
       validUntil: null,
+      submittedLedger: null,
     };
   }
 
@@ -388,6 +395,7 @@ export function classifyAppError(error: unknown, context: AppErrorContext): AppE
     supportReference,
     txHash,
     validUntil: info?.validUntil ?? null,
+    submittedLedger: info?.submittedLedger ?? null,
   };
 }
 
@@ -402,10 +410,14 @@ export function redactDiagnosticText(text: string): string {
     : redacted;
 }
 
+// Only short code identifiers pass into a diagnostic, never prose.
+const DIAGNOSTIC_IDENTIFIER = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+
 /**
- * The record that goes to error reporters. It names the reference, category,
- * operation and stage. The error's own text is redacted and capped, and no
- * agreement data is read from the error.
+ * The record that goes to error reporters: the reference, category,
+ * operation, stage and public transaction hash, plus the error's class name,
+ * HTTP status and code when those are plain identifiers. The error's message
+ * is never included, because ordinary text in it can carry agreement terms.
  */
 export function toSupportDiagnostic(
   descriptor: AppErrorDescriptor,
@@ -420,7 +432,8 @@ export function toSupportDiagnostic(
     recovery: descriptor.recovery,
     stage: moneyActionInfo(error)?.stage ?? null,
     txHash: descriptor.txHash,
-    errorName: fields.name.slice(0, 80),
-    detail: redactDiagnosticText(fields.message),
+    errorName: DIAGNOSTIC_IDENTIFIER.test(fields.name) ? fields.name : 'Error',
+    httpStatus: fields.status,
+    errorCode: fields.code !== null && DIAGNOSTIC_IDENTIFIER.test(fields.code) ? fields.code : null,
   };
 }

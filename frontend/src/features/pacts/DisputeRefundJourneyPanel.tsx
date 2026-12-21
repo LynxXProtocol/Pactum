@@ -55,10 +55,20 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   onResolveDispute,
   lookupTransaction,
 }) => {
-  // PACT-111: each on-chain action is guarded. A failure whose outcome is
-  // unknown blocks every money action on this pact until its status is checked.
-  const disputeAction = useMoneyAction({ operation: 'Raise dispute', lookupTransaction });
-  const resolveAction = useMoneyAction({ operation: 'Resolve dispute', lookupTransaction });
+  // PACT-111: each on-chain action is guarded. Its state is kept per pact in
+  // the shared money-action store, so it survives leaving this panel, and an
+  // unknown outcome anywhere in the app blocks every money action until its
+  // status is checked.
+  const disputeAction = useMoneyAction({
+    operation: 'Raise dispute',
+    scope: `pact:${commitmentId}:dispute`,
+    lookupTransaction,
+  });
+  const resolveAction = useMoneyAction({
+    operation: 'Resolve dispute',
+    scope: `pact:${commitmentId}:resolve`,
+    lookupTransaction,
+  });
   const moneyLocked = !disputeAction.canSubmit || !resolveAction.canSubmit;
   const [reason, setReason] = useState('');
   const [mutualCancel, setMutualCancel] = useState<MutualCancellationState>({
@@ -69,6 +79,17 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   const [sellerAllocInput, setSellerAllocInput] = useState(totalAmountStroops);
   const [buyerAllocInput, setBuyerAllocInput] = useState('0');
   const [resolvedAllocation, setResolvedAllocation] = useState<ResolvedAllocationView | null>(null);
+  // A resolution whose outcome was unknown and that a status check later
+  // confirmed: show the allocation it submitted, as a direct success does.
+  // The submission is never repeated to get here.
+  const confirmedAllocation =
+    resolveAction.state.phase === 'succeeded' && resolveAction.state.reconciled
+      ? (resolveAction.context as ResolvedAllocationView | null)
+      : null;
+  const shownAllocation = resolvedAllocation ?? confirmedAllocation;
+  // Keep it once shown, so dismissing the "Confirmed" notice does not bring
+  // the allocation form back.
+  if (confirmedAllocation && !resolvedAllocation) setResolvedAllocation(confirmedAllocation);
   const [actionStatus, setActionStatus] = useState<{
     type: 'info' | 'warning' | 'success' | 'error';
     message: string;
@@ -79,14 +100,14 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
     () =>
       mutualCancel.status === 'mutually_agreed'
         ? 'cancelled_refunded'
-        : resolvedAllocation
-          ? resolvedAllocation.outcomeKind === 'split_resolved'
+        : shownAllocation
+          ? shownAllocation.outcomeKind === 'split_resolved'
             ? 'split_settled'
-            : resolvedAllocation.outcomeKind === 'refunded'
+            : shownAllocation.outcomeKind === 'refunded'
               ? 'refunded_to_buyer'
               : 'released_to_seller'
           : deriveMoneyStatus(commitmentStatus),
-    [commitmentStatus, mutualCancel.status, resolvedAllocation],
+    [commitmentStatus, mutualCancel.status, shownAllocation],
   );
 
   const role = useMemo(
@@ -179,17 +200,39 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
     const buyerAmount = BigInt(buyerAllocInput || '0');
     const fixedFee = BigInt(fixedFeeStroops || '0');
 
+    const outcomeKind =
+      sellerAmount > 0n && buyerAmount > 0n
+        ? 'split_resolved'
+        : sellerAmount > 0n
+          ? 'paid'
+          : 'refunded';
+    const allocation: ResolvedAllocationView = {
+      sellerAddress: seller,
+      buyerAddress: buyer,
+      sellerAmountStroops: sellerAmount.toString(),
+      buyerAmountStroops: buyerAmount.toString(),
+      fixedFeeStroops: fixedFee.toString(),
+      feeRecipient: fixedFee > 0n ? resolverAddress || null : null,
+      outcomeKind,
+      resolutionDigest: `pact-${commitmentId}-${outcomeKind}`,
+      settledAt: Math.floor(Date.now() / 1000),
+    };
+
     if (moneyLocked) return;
     setBusy(true);
     setActionStatus({ type: 'info', message: 'Executing disclosed resolver allocation...' });
     try {
       if (onResolveDispute) {
-        const ok = await resolveAction.run(() =>
-          onResolveDispute(commitmentId, outcome, {
-            sellerAmount,
-            buyerAmount,
-            fixedFee,
-          }),
+        const ok = await resolveAction.run(
+          () =>
+            onResolveDispute(commitmentId, outcome, {
+              sellerAmount,
+              buyerAmount,
+              fixedFee,
+            }),
+          undefined,
+          // Kept with an unknown outcome, so a later confirmation can show it.
+          allocation,
         );
         if (!ok) {
           // The resolution notice explains the failure and what is safe next.
@@ -197,23 +240,7 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           return;
         }
       }
-      const outcomeKind =
-        sellerAmount > 0n && buyerAmount > 0n
-          ? 'split_resolved'
-          : sellerAmount > 0n
-            ? 'paid'
-            : 'refunded';
-      setResolvedAllocation({
-        sellerAddress: seller,
-        buyerAddress: buyer,
-        sellerAmountStroops: sellerAmount.toString(),
-        buyerAmountStroops: buyerAmount.toString(),
-        fixedFeeStroops: fixedFee.toString(),
-        feeRecipient: fixedFee > 0n ? resolverAddress || null : null,
-        outcomeKind,
-        resolutionDigest: `pact-${commitmentId}-${outcomeKind}`,
-        settledAt: Math.floor(Date.now() / 1000),
-      });
+      setResolvedAllocation(allocation);
       setActionStatus({
         type: 'success',
         message: `Resolution executed (${outcomeKind}). Funds allocated only to agreed participants.`,
@@ -401,24 +428,22 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           }}
         >
           <div style={{ fontWeight: 600, marginBottom: '8px' }}>Resolved Allocations</div>
-          {resolvedAllocation ? (
+          {shownAllocation ? (
             <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
               <div>
-                Outcome: <strong>{resolvedAllocation.outcomeKind}</strong>
+                Outcome: <strong>{shownAllocation.outcomeKind}</strong>
               </div>
               <div>
-                Seller Payout:{' '}
-                <strong>{formatStroops(resolvedAllocation.sellerAmountStroops)}</strong>
+                Seller Payout: <strong>{formatStroops(shownAllocation.sellerAmountStroops)}</strong>
               </div>
               <div>
-                Buyer Refund:{' '}
-                <strong>{formatStroops(resolvedAllocation.buyerAmountStroops)}</strong>
+                Buyer Refund: <strong>{formatStroops(shownAllocation.buyerAmountStroops)}</strong>
               </div>
               <div>
-                Fixed Fee: <strong>{formatStroops(resolvedAllocation.fixedFeeStroops)}</strong>
+                Fixed Fee: <strong>{formatStroops(shownAllocation.fixedFeeStroops)}</strong>
               </div>
               <div>
-                Digest: <code>{resolvedAllocation.resolutionDigest}</code>
+                Digest: <code>{shownAllocation.resolutionDigest}</code>
               </div>
             </div>
           ) : (

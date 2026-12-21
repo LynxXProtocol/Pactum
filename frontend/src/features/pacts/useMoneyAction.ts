@@ -1,40 +1,69 @@
-import { useCallback, useEffect, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useId, useSyncExternalStore } from 'react';
 import { reportError } from '../../lib/errorReporting';
 import { classifyAppError, toSupportDiagnostic, type AppErrorDescriptor } from './appErrors';
 import {
   canSubmitMoneyAction,
-  moneyActionReducer,
   reconcileMoneyAction,
   type MoneyActionState,
   type TransactionLookup,
 } from './moneyAction';
+import {
+  anyMoneyActionUnsettled,
+  dispatchMoneyAction,
+  getMoneyActionContext,
+  getMoneyActionState,
+  registerMoneyActionOwner,
+  subscribeMoneyActions,
+} from './moneyActionStore';
 
 export interface UseMoneyActionOptions {
   /** Short, non-private label, e.g. "Raise dispute". */
   operation: string;
+  /**
+   * Key the action's state is kept under, such as `pact:42:resolve`. Hooks
+   * with the same scope share one state, and a remounted component finds it
+   * again. Without one, the state is private to this component; an unknown
+   * outcome still blocks every money action after it unmounts.
+   */
+  scope?: string;
+  /**
+   * False for a component that only displays an action started elsewhere. It
+   * is then not counted as the place that shows it.
+   */
+  owner?: boolean;
   /**
    * Reads a transaction by hash. The host passes the Soroban RPC lookup; this
    * feature never imports chain modules itself. Without one, an unknown
    * outcome is settled by the user checking the agreement.
    */
   lookupTransaction?: (hash: string) => Promise<TransactionLookup>;
-  /** Current time in Unix seconds. */
-  now?: () => number;
   /** Sends a classified failure to the error reporters. */
   report?: (descriptor: AppErrorDescriptor, error: unknown) => void;
 }
 
 export interface MoneyAction {
   state: MoneyActionState<AppErrorDescriptor>;
-  /** False while a submission runs or its outcome is unknown. */
+  /**
+   * False while any money action in the app is in flight or has an unknown
+   * outcome, not only this one.
+   */
   canSubmit: boolean;
+  /** The `context` passed to the last `run`, kept while its outcome is open. */
+  context: unknown;
   /** True when an unknown outcome can be looked up by transaction hash. */
   canLookUp: boolean;
   /**
    * Runs `action` once. Returns true on success; false when it failed or was
-   * refused. `operationLabel` overrides the hook's label for this run.
+   * refused. `operationLabel` overrides the hook's label for this run, and
+   * `context` (JSON-serialisable) is kept with it, for example the
+   * allocation it submits, so the result can be shown if a status check
+   * later confirms it.
    */
-  run: (action: () => Promise<unknown>, operationLabel?: string) => Promise<boolean>;
+  run: (
+    action: () => Promise<unknown>,
+    operationLabel?: string,
+    context?: unknown,
+  ) => Promise<boolean>;
   /** Looks up the unconfirmed transaction and settles the outcome if it can. */
   reconcile: () => Promise<void>;
   /**
@@ -54,35 +83,59 @@ function defaultReport(descriptor: AppErrorDescriptor, error: unknown): void {
   );
 }
 
+const settledDescriptor = (descriptor: AppErrorDescriptor, failedOnChain: boolean) => ({
+  ...descriptor,
+  recovery: 'retry-action' as const,
+  title: failedOnChain ? 'Transaction failed on-chain' : 'Transaction did not go through',
+  message: failedOnChain
+    ? 'The network included the transaction and it failed. The action was not applied; only the network fee was charged.'
+    : 'The transaction was never included and can no longer be. No funds moved.',
+  nextStep: 'You can try again.',
+});
+
 /**
  * State and guards for one money action (PACT-111). It never repeats the
- * action by itself, refuses a second submission while one runs or its outcome
- * is unknown, and only offers trying again once the outcome is settled.
+ * action by itself, refuses a new submission while any money action runs or
+ * has an unknown outcome, and only offers trying again once that is settled.
+ * The state lives in `moneyActionStore`, so it outlives the component.
  */
 export function useMoneyAction({
   operation,
+  scope,
+  owner = true,
   lookupTransaction,
-  now = () => Math.floor(Date.now() / 1000),
   report = defaultReport,
 }: UseMoneyActionOptions): MoneyAction {
-  const [state, dispatch] = useReducer(moneyActionReducer<AppErrorDescriptor>, {
-    phase: 'idle',
-  } as MoneyActionState<AppErrorDescriptor>);
-  // Mirrors `state` synchronously, so two clicks in one frame cannot both submit.
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
-  const busyRef = useRef(false);
+  const localScope = useId();
+  const key = scope ?? `local:${localScope}`;
+  const state = useSyncExternalStore(
+    subscribeMoneyActions,
+    () => getMoneyActionState(key),
+    () => getMoneyActionState(key),
+  );
+  const blocked = useSyncExternalStore(
+    subscribeMoneyActions,
+    anyMoneyActionUnsettled,
+    anyMoneyActionUnsettled,
+  );
+
+  useEffect(() => (owner ? registerMoneyActionOwner(key) : undefined), [key, owner]);
 
   const run = useCallback(
-    async (action: () => Promise<unknown>, operationLabel?: string): Promise<boolean> => {
-      if (busyRef.current || !canSubmitMoneyAction(stateRef.current)) return false;
-      busyRef.current = true;
-      dispatch({ type: 'SUBMIT' });
+    async (
+      action: () => Promise<unknown>,
+      operationLabel?: string,
+      context?: unknown,
+    ): Promise<boolean> => {
+      // Read from the store, not from render state, so two clicks in one
+      // frame, or two places in the app, cannot both submit.
+      if (anyMoneyActionUnsettled() || !canSubmitMoneyAction(getMoneyActionState(key))) {
+        return false;
+      }
+      dispatchMoneyAction(key, { type: 'SUBMIT' }, context ?? null);
       try {
         await action();
-        dispatch({ type: 'SUCCEEDED' });
+        dispatchMoneyAction(key, { type: 'SUCCEEDED' });
         return true;
       } catch (error) {
         const descriptor = classifyAppError(error, {
@@ -90,27 +143,19 @@ export function useMoneyAction({
           operation: operationLabel ?? operation,
         });
         report(descriptor, error);
-        dispatch({ type: 'FAILED', descriptor, uncertain: descriptor.recovery === 'reconcile' });
+        dispatchMoneyAction(key, {
+          type: 'FAILED',
+          descriptor,
+          uncertain: descriptor.recovery === 'reconcile',
+        });
         return false;
-      } finally {
-        busyRef.current = false;
       }
     },
-    [operation, report],
+    [key, operation, report],
   );
 
-  const settledDescriptor = (descriptor: AppErrorDescriptor, failedOnChain: boolean) => ({
-    ...descriptor,
-    recovery: 'retry-action' as const,
-    title: failedOnChain ? 'Transaction failed on-chain' : 'Transaction did not go through',
-    message: failedOnChain
-      ? 'The network included the transaction and it failed. The action was not applied; only the network fee was charged.'
-      : 'The transaction was never included and can no longer be. No funds moved.',
-    nextStep: 'You can try again.',
-  });
-
   const reconcile = useCallback(async () => {
-    const current = stateRef.current;
+    const current = getMoneyActionState(key);
     if (
       current.phase !== 'uncertain' ||
       current.descriptor.txHash === null ||
@@ -119,23 +164,26 @@ export function useMoneyAction({
       return;
     }
     const { descriptor } = current;
-    dispatch({ type: 'RECONCILE' });
+    dispatchMoneyAction(key, { type: 'RECONCILE' });
     const outcome = await reconcileMoneyAction(
-      { txHash: descriptor.txHash as string, validUntil: descriptor.validUntil },
+      {
+        txHash: descriptor.txHash as string,
+        validUntil: descriptor.validUntil,
+        submittedLedger: descriptor.submittedLedger,
+      },
       lookupTransaction,
-      now(),
     );
-    dispatch({
+    dispatchMoneyAction(key, {
       type: 'RECONCILED',
       outcome,
       retryDescriptor: settledDescriptor(descriptor, outcome.status === 'failed'),
     });
-  }, [lookupTransaction, now]);
+  }, [key, lookupTransaction]);
 
   const acknowledgeNotApplied = useCallback(() => {
-    const current = stateRef.current;
+    const current = getMoneyActionState(key);
     // Only when the transaction cannot be looked up: no hash, no lookup, or
-    // the node no longer holds the ledgers it could have landed in.
+    // the node cannot show whether it was included.
     if (
       current.phase !== 'uncertain' ||
       (current.descriptor.txHash !== null &&
@@ -144,8 +192,8 @@ export function useMoneyAction({
     ) {
       return;
     }
-    dispatch({ type: 'RECONCILE' });
-    dispatch({
+    dispatchMoneyAction(key, { type: 'RECONCILE' });
+    dispatchMoneyAction(key, {
       type: 'RECONCILED',
       outcome: { status: 'expired' },
       retryDescriptor: {
@@ -153,13 +201,16 @@ export function useMoneyAction({
         message: 'You confirmed the action is not on the agreement.',
       },
     });
-  }, [lookupTransaction]);
+  }, [key, lookupTransaction]);
 
-  const dismiss = useCallback(() => dispatch({ type: 'DISMISS' }), []);
+  const dismiss = useCallback(() => {
+    dispatchMoneyAction(key, { type: 'DISMISS' });
+  }, [key]);
 
   return {
     state,
-    canSubmit: canSubmitMoneyAction(state),
+    canSubmit: !blocked && canSubmitMoneyAction(state),
+    context: getMoneyActionContext(key),
     canLookUp:
       lookupTransaction !== undefined &&
       (state.phase === 'reconciling' ||

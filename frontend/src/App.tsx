@@ -38,6 +38,7 @@ import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import { FeatureErrorBoundary } from './features/pacts/components/FeatureErrorBoundary';
 import { MoneyActionNotice } from './features/pacts/components/MoneyActionNotice';
+import { UnsettledMoneyActions } from './features/pacts/components/UnsettledMoneyActions';
 import { useMoneyAction } from './features/pacts/useMoneyAction';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
@@ -323,9 +324,11 @@ export default function App() {
 
   // PACT-111: on-chain actions run through one guard. A failure is classified
   // (shown by <MoneyActionNotice>), never retried automatically, and an unknown
-  // outcome blocks every new submission until its status has been checked.
+  // outcome anywhere in the app (here or in a journey panel) blocks every new
+  // submission until its status has been checked.
   const onChainAction = useMoneyAction({
     operation: 'On-chain action',
+    scope: 'app:on-chain',
     lookupTransaction: lookupSorobanTransaction,
   });
   const actionsLocked = isSubmitting || !onChainAction.canSubmit;
@@ -1009,6 +1012,7 @@ export default function App() {
         {/* ── Main Content ── */}
         <main className="main-content">
           <MoneyActionNotice action={onChainAction} />
+          <UnsettledMoneyActions lookupTransaction={lookupSorobanTransaction} />
           {/* Topbar */}
           <header
             className="topbar"

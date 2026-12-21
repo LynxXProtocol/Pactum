@@ -40,81 +40,83 @@ describe('tagMoneyActionError', () => {
 });
 
 describe('reconcileMoneyAction', () => {
-  const target = { txHash: HASH, validUntil: 1_000 };
+  // Built to expire at 1000, sent when the node's latest ledger was 500.
+  const target = { txHash: HASH, validUntil: 1_000, submittedLedger: 500 };
+  const notFound = (latestLedgerCloseTime?: number, oldestLedger?: number) => async () => ({
+    status: 'NOT_FOUND',
+    latestLedgerCloseTime,
+    oldestLedger,
+  });
 
   it('confirms an applied transaction', async () => {
     const lookup = vi.fn(async () => ({ status: 'SUCCESS' }));
-    await expect(reconcileMoneyAction(target, lookup, 500)).resolves.toEqual({
-      status: 'confirmed',
-    });
+    await expect(reconcileMoneyAction(target, lookup)).resolves.toEqual({ status: 'confirmed' });
     expect(lookup).toHaveBeenCalledWith(HASH);
   });
 
   it('reports a transaction that failed on-chain', async () => {
-    await expect(
-      reconcileMoneyAction(target, async () => ({ status: 'FAILED' }), 500),
-    ).resolves.toEqual({ status: 'failed' });
+    await expect(reconcileMoneyAction(target, async () => ({ status: 'FAILED' }))).resolves.toEqual(
+      { status: 'failed' },
+    );
   });
 
-  it('keeps an unseen transaction pending until it can no longer be included', async () => {
-    const lookup = async () => ({ status: 'NOT_FOUND' });
-    await expect(reconcileMoneyAction(target, lookup, 1_000)).resolves.toEqual({
+  it('keeps an unseen transaction pending until the ledger passes its expiry', async () => {
+    await expect(reconcileMoneyAction(target, notFound(1_000, 400))).resolves.toEqual({
       status: 'pending',
     });
-    await expect(reconcileMoneyAction(target, lookup, 10_000)).resolves.toEqual({
+    await expect(reconcileMoneyAction(target, notFound(1_001, 400))).resolves.toEqual({
       status: 'expired',
     });
   });
 
-  it('judges expiry by ledger close time, not the browser clock', async () => {
-    // The browser clock is ahead: by its time the transaction expired, but
-    // the ledger has not reached maxTime, so it can still be included.
-    const lookup = async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 990 });
-    await expect(reconcileMoneyAction(target, lookup, 1_040)).resolves.toEqual({
-      status: 'pending',
-    });
-    const later = async () => ({ status: 'NOT_FOUND', latestLedgerCloseTime: 1_001 });
-    await expect(reconcileMoneyAction(target, later, 900)).resolves.toEqual({ status: 'expired' });
+  it('never uses the browser clock: no ledger time means it cannot be settled', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(9_999_999_000));
+    try {
+      await expect(reconcileMoneyAction(target, notFound(undefined, 400))).resolves.toEqual({
+        status: 'unverifiable',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
-  it('allows for clock skew when the node gives no ledger time', async () => {
-    const lookup = async () => ({ status: 'NOT_FOUND' });
-    await expect(reconcileMoneyAction(target, lookup, 1_060)).resolves.toEqual({
-      status: 'pending',
+  it('requires history from the ledger it was sent in, not just from its expiry', async () => {
+    // The node dropped ledgers 500-509, in which the transaction could have
+    // landed, though it still holds ledgers from before the expiry.
+    await expect(reconcileMoneyAction(target, notFound(1_100, 510))).resolves.toEqual({
+      status: 'unverifiable',
+    });
+    await expect(reconcileMoneyAction(target, notFound(1_100, 500))).resolves.toEqual({
+      status: 'expired',
     });
   });
 
-  it('cannot settle NOT_FOUND when the node no longer holds the window', async () => {
-    const lookup = async () => ({
-      status: 'NOT_FOUND',
-      latestLedgerCloseTime: 900_000,
-      oldestLedgerCloseTime: 1_001,
-    });
-    await expect(reconcileMoneyAction(target, lookup, 900_000)).resolves.toEqual({
+  it('cannot settle NOT_FOUND without knowing when it was sent or what the node holds', async () => {
+    await expect(
+      reconcileMoneyAction({ ...target, submittedLedger: null }, notFound(1_100, 1)),
+    ).resolves.toEqual({ status: 'unverifiable' });
+    await expect(reconcileMoneyAction(target, notFound(1_100))).resolves.toEqual({
       status: 'unverifiable',
     });
   });
 
   it('never calls a transaction without an expiry expired', async () => {
-    const lookup = async () => ({ status: 'NOT_FOUND' });
-    await expect(
-      reconcileMoneyAction({ txHash: HASH, validUntil: null }, lookup, 9_999_999_999),
-    ).resolves.toEqual({ status: 'pending' });
-    await expect(
-      reconcileMoneyAction({ txHash: HASH, validUntil: 0 }, lookup, 9_999_999_999),
-    ).resolves.toEqual({ status: 'pending' });
+    const lookup = notFound(9_999_999_999, 1);
+    await expect(reconcileMoneyAction({ ...target, validUntil: null }, lookup)).resolves.toEqual({
+      status: 'pending',
+    });
+    await expect(reconcileMoneyAction({ ...target, validUntil: 0 }, lookup)).resolves.toEqual({
+      status: 'pending',
+    });
   });
 
   it('reports an unreachable lookup instead of guessing', async () => {
     const error = new Error('Failed to fetch');
     await expect(
-      reconcileMoneyAction(
-        target,
-        async () => {
-          throw error;
-        },
-        500,
-      ),
+      reconcileMoneyAction(target, async () => {
+        throw error;
+      }),
     ).resolves.toEqual({ status: 'unreachable', error });
   });
 });

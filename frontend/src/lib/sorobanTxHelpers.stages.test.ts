@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   send: vi.fn(),
   getTransaction: vi.fn(),
   authorize: vi.fn(),
+  latestLedger: vi.fn(async () => ({ sequence: 500 })),
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
@@ -79,6 +80,7 @@ vi.mock('./soroban', () => ({
     prepareTransaction: mocks.prepare,
     sendTransaction: mocks.send,
     getTransaction: mocks.getTransaction,
+    getLatestLedger: mocks.latestLedger,
   })),
 }));
 vi.mock('./xdrDecode', () => ({ decodeSimulationError: vi.fn(() => ({ message: 'decoded' })) }));
@@ -99,6 +101,10 @@ const submit = () =>
     contractId: 'test-contract',
     networkPassphrase: 'test-network',
   });
+
+function sendError(code: string) {
+  return { result: () => ({ switch: () => ({ name: code }) }) };
+}
 
 async function failure(): Promise<unknown> {
   try {
@@ -129,6 +135,7 @@ describe('submitGenericSorobanTx failure stages', () => {
       stage: 'prepare',
       txHash: null,
       validUntil: null,
+      submittedLedger: null,
     });
     mocks.prepare.mockRejectedValueOnce(new Error('HostError'));
     expect(moneyActionInfo(await failure())?.stage).toBe('prepare');
@@ -152,12 +159,40 @@ describe('submitGenericSorobanTx failure stages', () => {
       stage: 'submit',
       txHash: HASH,
       validUntil: 1_900_000_000,
+      submittedLedger: 500,
     });
   });
 
   it('tags a send the node refused as rejected', async () => {
-    mocks.send.mockResolvedValueOnce({ status: 'ERROR', hash: HASH, errorResult: 'txBadSeq' });
+    mocks.send.mockResolvedValueOnce({
+      status: 'ERROR',
+      hash: HASH,
+      errorResult: sendError('txInsufficientFee'),
+    });
     expect(moneyActionInfo(await failure())?.stage).toBe('rejected');
+  });
+
+  it('keeps a refusal that a resend can cause unknown, to be reconciled', async () => {
+    for (const code of ['txBadSeq', 'txTooLate']) {
+      mocks.send.mockResolvedValueOnce({
+        status: 'ERROR',
+        hash: HASH,
+        errorResult: sendError(code),
+      });
+      const info = moneyActionInfo(await failure());
+      expect(info?.stage).toBe('submit');
+      expect(info?.txHash).not.toBeNull();
+    }
+    mocks.send.mockResolvedValueOnce({ status: 'ERROR', hash: HASH, errorResult: 'unreadable' });
+    expect(moneyActionInfo(await failure())?.stage).toBe('submit');
+  });
+
+  it('records the ledger current before sending, or null if it cannot be read', async () => {
+    mocks.send.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(moneyActionInfo(await failure())?.submittedLedger).toBe(500);
+    mocks.latestLedger.mockRejectedValueOnce(new Error('Failed to fetch'));
+    mocks.send.mockRejectedValueOnce(new Error('socket hang up'));
+    expect(moneyActionInfo(await failure())?.submittedLedger).toBeNull();
   });
 
   it('tags a failed status lookup during confirmation as confirm', async () => {

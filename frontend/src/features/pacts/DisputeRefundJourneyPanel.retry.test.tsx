@@ -7,14 +7,38 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisputeRefundJourneyPanel } from './DisputeRefundJourneyPanel';
 import { tagMoneyActionError } from './moneyAction';
+import { reloadMoneyActionStore, resetMoneyActionStore } from './moneyActionStore';
+import { UnsettledMoneyActions } from './components/UnsettledMoneyActions';
+import { useMoneyAction } from './useMoneyAction';
 
 const BUYER = 'GBUYER7FIXTURE2345678901234567890123456789012345678901';
 const HASH = 'a'.repeat(64);
 
 afterEach(() => {
   cleanup();
+  resetMoneyActionStore();
   vi.restoreAllMocks();
 });
+
+/** Fails like a confirmation timeout: sent, outcome unknown, expiry known. */
+function timedOut(): never {
+  throw tagMoneyActionError(new Error('Transaction confirmation timed out.'), {
+    stage: 'confirm',
+    txHash: HASH,
+    validUntil: 1_000,
+    submittedLedger: 500,
+  });
+}
+
+/** Stands in for the app's own on-chain form, which shares the lock. */
+function AppActionProbe() {
+  const action = useMoneyAction({ operation: 'Attest', scope: 'app:on-chain' });
+  return (
+    <button type="button" disabled={!action.canSubmit}>
+      App action
+    </button>
+  );
+}
 
 function mount(props: Partial<Parameters<typeof DisputeRefundJourneyPanel>[0]> = {}) {
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -143,5 +167,67 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     mount({ onRaiseDispute });
     await raiseDispute();
     expect(document.body.textContent).not.toContain('project falcon');
+  });
+
+  it('locks money actions elsewhere in the app while a panel outcome is unknown', async () => {
+    render(<AppActionProbe />);
+    mount({ onRaiseDispute: vi.fn(async () => timedOut()) });
+    await raiseDispute();
+    expect((screen.getByRole('button', { name: 'App action' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('keeps an unknown outcome locked after leaving the panel and coming back', async () => {
+    const onRaiseDispute = vi.fn(async () => timedOut());
+    const first = mount({ onRaiseDispute });
+    await raiseDispute();
+    first.unmount();
+
+    // Elsewhere in the app the action is still shown and still locks.
+    const lookupTransaction = vi.fn(async () => ({ status: 'NOT_FOUND' }));
+    const banner = render(<UnsettledMoneyActions lookupTransaction={lookupTransaction} />);
+    expect(screen.getByText(/is not settled yet/).textContent).toContain('Raise dispute');
+    banner.unmount();
+
+    // A reload of the same tab restores it from session storage.
+    reloadMoneyActionStore();
+    mount({ onRaiseDispute });
+    expect(screen.getByRole('alert').textContent).toContain('Transaction status unknown');
+    expect(disputeButton().disabled).toBe(true);
+    expect(onRaiseDispute).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the user check an unknown outcome from outside its panel', async () => {
+    const first = mount({ onRaiseDispute: vi.fn(async () => timedOut()) });
+    await raiseDispute();
+    first.unmount();
+    render(<UnsettledMoneyActions lookupTransaction={async () => ({ status: 'SUCCESS' })} />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
+    });
+    expect(screen.getByRole('status').textContent).toContain('went through');
+  });
+
+  it('shows the submitted allocation when a status check confirms a resolution', async () => {
+    const onResolveDispute = vi.fn(async () => timedOut());
+    mount({ onResolveDispute, lookupTransaction: async () => ({ status: 'SUCCESS' }) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
+    });
+    expect(screen.getByRole('alert').textContent).toContain('Transaction status unknown');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
+    });
+    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect(screen.queryByRole('button', { name: 'Execute Split / Fulfilled' })).toBeNull();
+
+    // Dismissing the confirmation keeps the result, and nothing is resent.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    });
+    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect(onResolveDispute).toHaveBeenCalledTimes(1);
   });
 });
