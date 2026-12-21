@@ -1,6 +1,9 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { formatTokenAmount } from '../canonicalIntent';
 import { useApprovalReleaseJourney } from '../useApprovalReleaseJourney';
+import { describeWarningSeverity } from '../agreementAccessibility';
+import { MoneyStateBadge, useDialogFocusManagement } from '../AgreementA11yPrimitives';
+import type { MoneyStatus } from '../disputeTypes';
 import type {
   Network,
   PactApprovalDataSource,
@@ -66,6 +69,26 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
     maxStalenessMs,
   });
 
+  const intentPanelRef = useRef<HTMLDivElement>(null);
+  const intentHeadingRef = useRef<HTMLHeadingElement>(null);
+  const isIntentOpen =
+    (state.status === 'reviewing_intent' || state.status === 'signing') && Boolean(state.intent);
+
+  const { onKeyDown: handleIntentKeyDown } = useDialogFocusManagement({
+    open: isIntentOpen,
+    containerRef: intentPanelRef,
+    initialFocusRef: intentHeadingRef,
+    onEscape: cancelIntentReview,
+    escapeDisabled: state.status === 'signing',
+  });
+
+  const agreementMoneyStatus: MoneyStatus =
+    state.status === 'confirmed'
+      ? 'released_to_seller'
+      : state.status === 'disputed'
+        ? 'frozen_in_dispute'
+        : 'funded_in_escrow';
+
   const containerStyle: React.CSSProperties = {
     maxWidth: '42rem',
     width: '100%',
@@ -119,9 +142,12 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
             Pact <code>{pactId}</code> · Network <strong>{connectedNetwork}</strong>
           </p>
         </div>
-        <button type="button" onClick={() => void refresh()} style={buttonSecondary}>
-          Refresh
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <MoneyStateBadge status={agreementMoneyStatus} />
+          <button type="button" onClick={() => void refresh()} style={buttonSecondary}>
+            Refresh
+          </button>
+        </div>
       </header>
 
       <div role="status" aria-live="polite" style={{ fontSize: '0.875rem' }}>
@@ -252,14 +278,22 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
             </dl>
 
             <ul style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              {state.preview.warnings.map((w) => (
-                <li
-                  key={w.code}
-                  style={{ ...warningStyle(w.severity), padding: '0.5rem 0.75rem', borderRadius: '6px', fontSize: '0.8125rem' }}
-                >
-                  {w.message}
-                </li>
-              ))}
+              {state.preview.warnings.map((w) => {
+                const sev = describeWarningSeverity(w.severity);
+                return (
+                  <li
+                    key={w.code}
+                    role={w.severity === 'critical' ? 'alert' : 'note'}
+                    style={{ ...warningStyle(w.severity), padding: '0.5rem 0.75rem', borderRadius: '6px', fontSize: '0.8125rem' }}
+                  >
+                    <strong>
+                      <span aria-hidden="true">{sev.symbol} </span>
+                      {sev.prefix}:
+                    </strong>{' '}
+                    {w.message}
+                  </li>
+                );
+              })}
             </ul>
           </div>
         </>
@@ -273,10 +307,20 @@ export const ApprovalReleaseJourney: React.FC<ApprovalReleaseJourneyProps> = ({
 
       {(state.status === 'reviewing_intent' || state.status === 'signing') && state.intent && (
         <div
-          aria-label="Canonical signing intent"
+          ref={intentPanelRef}
+          role="region"
+          aria-labelledby="pact-canonical-intent-heading"
+          onKeyDown={handleIntentKeyDown}
           style={{ padding: '0.75rem', borderRadius: '8px', background: '#eff6ff', border: '1px solid #93c5fd' }}
         >
-          <h3 style={{ margin: '0 0 0.5rem', fontSize: '0.9375rem' }}>Canonical Intent (Pre-Sign)</h3>
+          <h3
+            id="pact-canonical-intent-heading"
+            ref={intentHeadingRef}
+            tabIndex={-1}
+            style={{ margin: '0 0 0.5rem', fontSize: '0.9375rem' }}
+          >
+            Canonical Intent (Pre-Sign)
+          </h3>
           <dl style={{ margin: '0 0 0.75rem', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '0.25rem 0.75rem', fontSize: '0.8125rem' }}>
             <dt>Intent Digest</dt>
             <dd style={{ margin: 0 }}><code>{shortHash(state.intent.intentDigest)}</code></dd>

@@ -163,6 +163,7 @@ function OfferDetails({ offer, link }: { offer: SharedPactOffer; link: ShareLink
           <dd>
             <code className="bfj-code">{offer.termsDigest}</code>
             <span className={digestMatches ? 'bfj-ok' : 'bfj-bad'}>
+              <span aria-hidden="true">{digestMatches ? '✓ ' : '✕ '}</span>
               {digestMatches ? 'Matches your link' : 'Does not match your link'}
             </span>
           </dd>
@@ -297,6 +298,7 @@ function IntentDialog({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const consentId = useId();
+  const consentDescId = useId();
   const isFund = intent.action === 'FUND_ESCROW';
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -350,7 +352,7 @@ function IntentDialog({
         <h3 id={titleId} ref={headingRef} tabIndex={-1}>
           {isFund ? 'Confirm payment into escrow' : 'Confirm acceptance of terms'}
         </h3>
-        <p>
+        <p id={consentDescId}>
           {isFund
             ? `Your wallet will ask you to send ${money(BigInt(intent.buyerDebitMinor), offer)} plus a network fee of up to ${xlmFee(BigInt(intent.networkFeeMaxStroops))}. The escrow holds ${money(BigInt(intent.amountMinor), offer)} until delivery is approved, refunded or resolved.`
             : 'Your wallet will ask you to sign this acceptance. No funds move when you accept.'}
@@ -392,6 +394,7 @@ function IntentDialog({
             id={consentId}
             type="checkbox"
             checked={agreed}
+            aria-describedby={consentDescId}
             onChange={(event) => setAgreed(event.target.checked)}
           />
           <span>

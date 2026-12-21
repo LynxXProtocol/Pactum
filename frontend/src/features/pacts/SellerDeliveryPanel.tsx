@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
+import type { AccessibleErrorItem } from './agreementAccessibility';
+import { AccessibleErrorSummary, useDialogFocusManagement } from './AgreementA11yPrimitives';
 import type {
   DeliveryRevision,
   DeliverySubmission,
@@ -127,6 +129,22 @@ export function SellerDeliveryView({
   onOpenEvidence,
   localError,
 }: SellerDeliveryViewProps) {
+  const fileErrorId = useId();
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
+  const isConfirmOpen =
+    state.phase === 'ready' &&
+    (state.confirm.status === 'dialog' || state.confirm.status === 'confirming');
+  const isConfirming = state.phase === 'ready' && state.confirm.status === 'confirming';
+
+  const { onKeyDown: handleConfirmDialogKeyDown } = useDialogFocusManagement({
+    open: isConfirmOpen,
+    containerRef: confirmDialogRef,
+    initialFocusRef: confirmHeadingRef,
+    onEscape: onCancelConfirm,
+    escapeDisabled: isConfirming,
+  });
+
   if (state.phase === 'wallet_disconnected') {
     return (
       <Wrapper>
@@ -188,6 +206,27 @@ export function SellerDeliveryView({
   const canConfirmDraft = isDraftRevision(submission, selectedRevisionId);
   const isSubmitted = submission?.status === 'submitted' || submission?.status === 'accepted';
   const history = submission ? [...submission.revisions].reverse() : [];
+  const fileErrorMessage =
+    localError ?? (upload.status === 'error' ? (upload.message ?? 'Upload failed.') : null);
+  const errorSummaryItems: AccessibleErrorItem[] = [];
+  if (refreshError) {
+    errorSummaryItems.push({ id: 'delivery-refresh-error', label: 'Refresh', message: refreshError });
+  }
+  if (fileErrorMessage) {
+    errorSummaryItems.push({
+      id: 'delivery-file-error',
+      fieldId: 'delivery-evidence-file',
+      label: 'Evidence file',
+      message: fileErrorMessage,
+    });
+  }
+  if (confirm.status === 'error') {
+    errorSummaryItems.push({
+      id: 'delivery-confirm-error',
+      label: 'Confirmation',
+      message: confirm.message ?? 'Confirmation failed.',
+    });
+  }
 
   return (
     <Wrapper>
@@ -217,6 +256,13 @@ export function SellerDeliveryView({
                     : '#b45309',
                 )}
               >
+                <span aria-hidden="true">
+                  {submission.status === 'submitted' || submission.status === 'accepted'
+                    ? '✓ '
+                    : submission.status === 'changes_requested'
+                      ? '▲ '
+                      : '○ '}
+                </span>
                 {submission.status === 'changes_requested'
                   ? 'Changes requested'
                   : submission.status === 'submitted' || submission.status === 'accepted'
@@ -252,6 +298,7 @@ export function SellerDeliveryView({
             This proof of delivery may be stale. Refresh before you confirm a revision.
           </div>
         )}
+        <AccessibleErrorSummary items={errorSummaryItems} autoFocus={false} />
         {refreshError && (
           <div role="alert" style={{ color: '#b91c1c', fontSize: '13px' }}>
             Refresh failed: {refreshError}
@@ -325,6 +372,8 @@ export function SellerDeliveryView({
             type="file"
             accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.zip,application/pdf,image/png,image/jpeg,image/webp,text/plain,application/zip"
             disabled={upload.status === 'uploading'}
+            aria-invalid={fileErrorMessage ? 'true' : undefined}
+            aria-describedby={fileErrorMessage ? fileErrorId : undefined}
             onChange={(event: ChangeEvent<HTMLInputElement>) =>
               onFileChange?.(event.target.files?.[0] ?? null)
             }
@@ -339,12 +388,16 @@ export function SellerDeliveryView({
             </div>
           )}
           {localError && (
-            <div role="alert" style={{ color: '#b91c1c', fontSize: '13px' }}>
+            <div id={fileErrorId} role="alert" style={{ color: '#b91c1c', fontSize: '13px' }}>
               {localError}
             </div>
           )}
           {upload.status === 'error' && (
-            <div role="alert" style={{ color: '#b91c1c', fontSize: '13px' }}>
+            <div
+              id={localError ? undefined : fileErrorId}
+              role="alert"
+              style={{ color: '#b91c1c', fontSize: '13px' }}
+            >
               {upload.message ?? 'Upload failed.'}
             </div>
           )}
@@ -526,9 +579,11 @@ export function SellerDeliveryView({
       {/* Confirmation dialog */}
       {(confirm.status === 'dialog' || confirm.status === 'confirming') && selectedRevision && (
         <div
+          ref={confirmDialogRef}
           role="dialog"
           aria-modal="true"
           aria-labelledby="delivery-confirm-title"
+          onKeyDown={handleConfirmDialogKeyDown}
           style={{
             position: 'fixed',
             inset: 0,
@@ -549,7 +604,12 @@ export function SellerDeliveryView({
               boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
             }}
           >
-            <h3 id="delivery-confirm-title" style={{ margin: 0 }}>
+            <h3
+              id="delivery-confirm-title"
+              ref={confirmHeadingRef}
+              tabIndex={-1}
+              style={{ margin: 0 }}
+            >
               Confirm proof of delivery submission
             </h3>
             <p style={{ margin: 0, fontSize: '13px' }}>
