@@ -506,16 +506,25 @@ export default function App() {
         setActivePage('mobile-flows');
       }
     };
+    const isLegacyPath = () => {
+      const path = window.location.pathname;
+      return path === '/pacts/seller' || path === '/pacts/create' ||
+        path === '/receipt' || path.startsWith('/receipt/') ||
+        path === '/seller' || path.startsWith('/seller/') ||
+        path === '/design/payment-pacts' || Boolean(parseDemoRoute(path)) ||
+        Boolean(parseBuyerFundingDemoRoute(path)) ||
+        path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`);
+    };
     const handlePopState = () => {
       const next = parsePactRoute(window.location.href);
-      if (next.kind === 'not-found') {
+      if (isLegacyPath()) {
         handleUrlChange();
         return;
       }
       setRoute(next);
       setPage(routeToPage(next) ?? 'pact-route');
     };
-    if (parsePactRoute(window.location.href).kind === 'not-found') handleUrlChange();
+    if (isLegacyPath()) handleUrlChange();
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
