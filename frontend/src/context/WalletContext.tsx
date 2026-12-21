@@ -744,6 +744,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const wasSocial = providerRef.current === 'web3auth';
     setWatchingFreighter(false);
     clearPersistedState();
+    clearAuthSession();
     clearPersistedAuthSession();
     const event = walletSession.disconnect('disconnect');
     if (!event) {
