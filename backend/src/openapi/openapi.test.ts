@@ -40,6 +40,9 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
     assert.ok(spec.paths['/pacts']);
+    assert.ok(spec.paths['/pacts/public-receipts']?.post?.security);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.get?.responses['200']);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.delete?.security);
     const pactInboxGet = spec.paths['/pacts']?.get;
     assert.ok(pactInboxGet);
     assert.deepEqual(
@@ -52,6 +55,9 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(pactInboxGet.responses['500']);
     assert.ok(pactInboxGet.responses['503']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries']);
+    assert.ok((spec.paths['/api/v1/pacts/{pactId}/deliveries'] as Record<string, unknown>).get);
+    assert.ok(spec.components.schemas.DeliveryHistoryResponse);
+    assert.ok(spec.components.schemas.DeliveryEvidenceRef);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries/{revision}/approve']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation/withdraw']);

@@ -1,5 +1,15 @@
 import crypto from 'node:crypto';
-import { Keypair } from '@stellar/stellar-sdk';
+import { createRequire } from 'node:module';
+
+// The backend emits CommonJS. Load the SDK's CommonJS export explicitly.
+const { Keypair } = createRequire(__filename)('@stellar/stellar-sdk') as {
+  Keypair: {
+    fromPublicKey(address: string): {
+      verifyMessage(message: string, signature: Buffer): boolean;
+      verify(message: Buffer, signature: Buffer): boolean;
+    };
+  };
+};
 import {
   ANY_STELLAR_ADDRESS_REGEX,
   AuthPurpose,

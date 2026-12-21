@@ -18,6 +18,12 @@ import type { WalletProvider } from './wallet';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
 import { SorobanRpcPool } from './sorobanRpcPool';
+import { explainTransactionEnvelope } from './wallet-adapters/transaction-explanation';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  type TransactionPreview,
+} from './transactionPreview';
 
 /**
  * Default pool of Soroban RPC endpoints, ordered by preference.
@@ -276,6 +282,11 @@ export interface CreateCommitmentParams {
   networkPassphrase?: string;
   onStatusUpdate?: (statusMessage: string) => void;
   walletProvider?: WalletProvider;
+  /**
+   * PACT-105: UI confirmation gate shown before wallet approval. Required —
+   * signing is blocked without a preview confirmation handler (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
 }
 
 export interface CreateCommitmentResult {
@@ -536,6 +547,7 @@ export async function submitCreateCommitment({
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   onStatusUpdate,
   walletProvider = 'freighter',
+  onPreview,
 }: CreateCommitmentParams): Promise<CreateCommitmentResult> {
   // 1. Parameter Validation
   if (!issuerAddress || !issuerAddress.startsWith('G')) {
@@ -656,6 +668,30 @@ export async function submitCreateCommitment({
   // NOTE: preflightSimulate is called earlier in the UI layer before
   // reaching this point. This prepareTransaction call is still required
   // to get the final prepared XDR with correct footprint for signing.
+
+  // PACT-105: preview the exact prepared transaction (signer, network,
+  // counterparty destination, no token transfer, warnings) and block any
+  // intent mismatch or unsupported operation before wallet approval.
+  const explanation = explainTransactionEnvelope(unsignedXdr, {
+    networkPassphrase,
+    signerAddress: issuerAddress,
+    expectedContractIds: [contractId],
+  });
+  const preview = buildTransactionPreview({
+    intent: {
+      action: 'create',
+      signerAddress: issuerAddress,
+      networkPassphrase,
+      destination: counterpartyAddress,
+      destinationLabel: 'Counterparty',
+      contractId,
+      functionName: 'create_commitment',
+      preparedAtMs: Date.now(),
+    },
+    explanation,
+  });
+  onStatusUpdate?.('Review the transaction preview to continue...');
+  await requireTransactionPreviewApproval(preview, onPreview);
 
   // 5. Prompt the connected wallet for a signature
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
