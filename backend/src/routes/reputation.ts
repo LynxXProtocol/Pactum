@@ -15,12 +15,16 @@ import {
 } from '../auth';
 import {
   CorrectionError,
+  NullPaidHistoryCacheClient,
+  PaidHistoryCache,
   PaidHistoryCorrectionService,
+  PaidHistoryFreshnessResolver,
   PaidHistoryProjectorStore,
+  PaidHistoryReadModel,
+  PostgresIndexerWatermark,
   PostgresPaidHistoryCorrectionStore,
   PostgresPaidHistoryProjectorStore,
   redactCorrectionForSubject,
-  toPublicPaidHistory,
 } from '../reputation/paid-history';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
@@ -32,8 +36,8 @@ const MAX_HISTORY_DAYS = 365;
 const exportCertificateSchema = z.object({
   address: z
     .string()
-    .regex(/^G[A-Z2-7]{55}$/, 'Must be a valid Stellar address')
-    .transform((addr) => addr.toUpperCase()),
+    .transform((addr) => addr.trim().toUpperCase())
+    .refine((addr) => /^G[A-Z2-7]{55}$/.test(addr), 'Must be a valid Stellar address'),
 });
 
 const validateExportRequest = (req: Request, res: Response, next: NextFunction): void => {
@@ -97,6 +101,7 @@ export interface ReputationRouterOptions {
   authService?: AuthService;
   projectorStore?: PaidHistoryProjectorStore;
   correctionService?: PaidHistoryCorrectionService;
+  paidHistoryReadModel?: PaidHistoryReadModel;
 }
 
 export function createReputationRouter(
@@ -114,6 +119,16 @@ export function createReputationRouter(
       projectorStore,
       correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
     });
+  // Cache-aside paid-history reads with versioned keys plus a freshness envelope;
+  // without Redis configured this is a rebuild-per-request read model whose only
+  // added behaviour is the explicit stale/fresh status (PACT-126 / #458).
+  const readModel =
+    options.paidHistoryReadModel ??
+    new PaidHistoryReadModel(
+      new PaidHistoryCache(new NullPaidHistoryCacheClient()),
+      correctionService,
+      new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
+    );
   const authenticate = requireAuth(authService);
 
   /**
@@ -158,11 +173,15 @@ export function createReputationRouter(
           }
         }
 
-        // Fetch verified paid-history evaluation per PACT-005
+        // Fetch verified paid-history evaluation per PACT-005. Served through the
+        // versioned cache-aware read model so certificates carry the same
+        // freshness envelope as public paid-history reads (PACT-126 / #458).
         let paidHistorySummary;
+        let paidHistoryFreshness;
         try {
-          const rebuilt = await correctionService.rebuildForSubject(address);
-          paidHistorySummary = toPublicPaidHistory(rebuilt.summary);
+          const read = await readModel.read(address);
+          paidHistorySummary = read.summary;
+          paidHistoryFreshness = read.freshness;
         } catch (error) {
           console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
           res.status(500).json({
@@ -189,6 +208,8 @@ export function createReputationRouter(
             trustScore,
             paidHistoryEligible: paidHistorySummary.eligible,
             policyVersion: paidHistorySummary.policyVersion,
+            freshnessStatus: paidHistoryFreshness.status,
+            freshnessReasons: paidHistoryFreshness.reasons,
           },
         });
       } catch (error) {
@@ -278,8 +299,10 @@ export function createReputationRouter(
     }
 
     try {
-      const rebuilt = await correctionService.rebuildForSubject(address);
-      res.status(200).json(toPublicPaidHistory(rebuilt.summary));
+      const read = await readModel.read(address);
+      res.setHeader('X-Paid-History-Cache', read.cacheHit ? 'HIT' : 'MISS');
+      res.setHeader('X-Paid-History-Freshness', read.freshness.status);
+      res.status(200).json({ ...read.summary, freshness: read.freshness });
     } catch (error) {
       console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
       res.status(500).json({ error: 'Failed to evaluate paid history' });
@@ -351,10 +374,14 @@ export function createReputationRouter(
           idempotencyKey: parsed.data.idempotencyKey,
           correctedFields: parsed.data.correctedFields,
         });
-        const rebuilt = await correctionService.rebuildForSubject(address);
+        // Reconcile the cache immediately: the corrected summary replaces any
+        // cached pre-correction entry, and the idempotent replay of this request
+        // cannot republish superseded counts.
+        const read = await readModel.refresh(address);
         res.status(201).json({
           correction,
-          summary: toPublicPaidHistory(rebuilt.summary),
+          summary: read.summary,
+          freshness: read.freshness,
         });
       } catch (error) {
         if (handleAuthError(res, error)) return;
