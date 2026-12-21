@@ -131,7 +131,7 @@ interface ApprovalRow {
   approved_at: string | number;
 }
 
-/** PostgreSQL store for migration `014_delivery_revisions.sql`. */
+/** PostgreSQL store for migration `019_delivery_revisions.sql`. */
 export class PostgresDeliveryRevisionStore implements DeliveryRevisionStore {
   constructor(private readonly pool: Queryable) {}
 

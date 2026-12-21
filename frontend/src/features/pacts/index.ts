@@ -32,7 +32,10 @@ export type {
   DemoWalkthroughLinks,
 } from './demoEngine';
 export { DEMO_AGREEMENTS, cloneDemoAgreements } from './demoAgreements';
-export { DisputeRefundJourneyPanel, type DisputeRefundJourneyPanelProps } from './DisputeRefundJourneyPanel';
+export {
+  DisputeRefundJourneyPanel,
+  type DisputeRefundJourneyPanelProps,
+} from './DisputeRefundJourneyPanel';
 export {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -50,4 +53,107 @@ export type {
   ParticipantRole,
   ResolutionRuleSummary,
   ResolvedAllocationView,
-} from './types';
+} from './disputeTypes';
+
+// Seller profile and sample-size presentation (PACT-123 / #455).
+export { default as SellerProfilePanel, SellerProfileView } from './SellerProfilePanel';
+export type { SellerProfilePanelProps, SellerProfileViewProps } from './SellerProfilePanel';
+export * from './sellerProfileTypes';
+export {
+  createHttpSellerProfileTransport,
+  deriveSellerProfileUncertainty,
+  isValidSellerAddress,
+  normalizeSellerAddress,
+  parseLegacyCountersResponse,
+  parseSellerProfileResponse,
+} from './sellerProfileApi';
+export type { HttpSellerProfileTransportOptions, SellerProfileTransport } from './sellerProfileApi';
+export * from './sellerProfileFixtures';
+export * from './sellerProfilePresentation';
+export * from './sellerProfileWorkflow';
+
+export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
+export {
+  createBrowserPasskeyCapabilityDetector,
+  type PasskeyCapabilityDetector,
+  type PasskeyCapabilityEnvironment,
+  type PasskeyCapabilityResult,
+  type PasskeyUnavailableReason,
+} from './passkeyOnboarding';
+export { NotificationCenter, type NotificationCenterProps } from './NotificationCenter';
+export {
+  buildAuthorizedPactRoute,
+  createLocalNotificationReadStateStore,
+  dedupeNotifications,
+  deriveNotificationCenterItems,
+  selectVisibleNotifications,
+} from './notificationCenterLogic';
+export {
+  createHttpNotificationCenterDataSource,
+  type HttpNotificationCenterDataSourceOptions,
+} from './notificationCenterApi';
+export type {
+  NotificationCenterDataSource,
+  NotificationCenterFetchRequest,
+  NotificationCenterItem,
+  NotificationCenterKind,
+  NotificationPreferences,
+  NotificationPreferencesInput,
+  NotificationReadStateStore,
+} from './notificationCenterTypes';
+export {
+  DEFAULT_INBOX_PAGE_SIZE,
+  MAX_INBOX_PAGE_SIZE,
+  createDeterministicInboxDataSource,
+  createHttpInboxDataSource,
+  decodeInboxCursor,
+  deriveFreshnessMeta,
+  deriveNextAction,
+  encodeInboxCursor,
+  formatInboxAmount,
+  formatInboxStatusLabel,
+  getRoleEmptyMessage,
+  normalizeInboxPageSize,
+  sanitizeInboxItem,
+  truncateAddress,
+  type FreshnessMeta,
+} from './inboxLogic';
+export {
+  InboxApiError,
+  type InboxActionUrgency,
+  type InboxAgreementItem,
+  type InboxDataSource,
+  type InboxErrorCode,
+  type InboxFreshnessState,
+  type InboxNextAction,
+  type InboxPactStatus,
+  type InboxPageRequest,
+  type InboxPageResponse,
+  type InboxRole,
+  type InboxStatusFilter,
+} from './inboxTypes';
+export {
+  MONEY_ACTION_LABELS,
+  TransactionPreviewBlockedError,
+  buildTransactionPreview,
+  formatPreviewAmount,
+  networkLabelForPassphrase,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+} from '../../lib/transactionPreview';
+export type {
+  MoneyAction,
+  MoneyActionIntent,
+  PreviewAmount,
+  PreviewBlocker,
+  PreviewBlockerCode,
+  PreviewToken,
+  TransactionPreview,
+  TransactionPreviewStatus,
+} from '../../lib/transactionPreview';
+export {
+  TransactionPreviewDialog,
+  TransactionPreviewSummary,
+  useTransactionPreviewGate,
+} from './components/TransactionPreviewDialog';

@@ -49,7 +49,7 @@ are repaired.
 
 `PaymentPactService` serves the delivery routes in `backend/src/routes/payments.ts`.
 Each command loads the pact's stored history (`deliveryStore.ts`, migration
-`014_delivery_revisions.sql`), rebuilds a `DeliveryLedger` with
+`019_delivery_revisions.sql`), rebuilds a `DeliveryLedger` with
 `DeliveryLedger.restore`, lets the ledger decide, and then stores the result.
 Uniqueness on (pact, revision), (pact, idempotency key) and (pact, approved
 revision) settles races between processes. A writer that loses reloads and lets
@@ -77,5 +77,5 @@ PACTUM_DELIVERY_TEST_DATABASE_URL='<disposable-postgres-url>' node --test dist-p
 ```
 
 Rollback: revert the route, service and store changes, then apply
-`backend/src/db/rollbacks/014_delivery_revisions_rollback.sql` manually, and only
+`backend/src/db/rollbacks/019_delivery_revisions_rollback.sql` manually, and only
 after exporting the delivery tables (see the file header).

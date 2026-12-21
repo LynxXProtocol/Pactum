@@ -50,7 +50,7 @@ interface FakeClientOptions {
   getEvents: (
     request: Parameters<LocalIndexerRpcClient['getEvents']>[0],
   ) => ReturnType<LocalIndexerRpcClient['getEvents']>;
-  commitments?: Record<number, Record<string, unknown> | null>;
+  commitments?: Record<string, Record<string, unknown> | null>;
 }
 
 function fakeClient(options: FakeClientOptions): LocalIndexerRpcClient {
@@ -60,7 +60,7 @@ function fakeClient(options: FakeClientOptions): LocalIndexerRpcClient {
     getCommitment: async (id) =>
       options.commitments && id in options.commitments
         ? options.commitments[id]
-        : rawCommitment(id),
+        : rawCommitment(Number(id)),
   };
 }
 
@@ -87,7 +87,7 @@ describe('pollOnce', () => {
     });
     const [commitment] = await listCommitments();
     expect(commitment).toMatchObject({
-      id: 42,
+      id: '42',
       issuer: ISSUER,
       counterparty: COUNTERPARTY,
       status: 'Pending',
@@ -131,7 +131,7 @@ describe('pollOnce', () => {
     await pollOnce(attestClient, { contractId: CONTRACT_ID, lookbackLedgers: 500 });
 
     const [commitment] = await listCommitments();
-    expect(commitment).toMatchObject({ id: 1, status: 'Fulfilled', outcome: 'Fulfilled' });
+    expect(commitment).toMatchObject({ id: '1', status: 'Fulfilled', outcome: 'Fulfilled' });
   });
 
   it('sets status to Disputed on a disputed event without touching outcome', async () => {
@@ -146,7 +146,7 @@ describe('pollOnce', () => {
     await pollOnce(disputeClient, { contractId: CONTRACT_ID, lookbackLedgers: 500 });
 
     const [commitment] = await listCommitments();
-    expect(commitment).toMatchObject({ id: 1, status: 'Disputed', outcome: null });
+    expect(commitment).toMatchObject({ id: '1', status: 'Disputed', outcome: null });
   });
 
   it('recovers from a retention-window error by resetting to latest - lookback, dropping stale local records', async () => {

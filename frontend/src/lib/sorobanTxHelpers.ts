@@ -1,15 +1,13 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
-import type { WalletProvider } from './wallet';
+import { walletSession, type WalletProvider } from './wallet';
+import type { WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
   assertExplanationMatchesIntent,
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import {
-  assertPaymentReadiness,
-  type WalletReadinessCheckInput,
-} from './walletReadiness';
+import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -20,6 +18,42 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+  type MoneyAction,
+  type MoneyActionIntent,
+  type TransactionPreview,
+} from './transactionPreview';
+
+/** Maps Soroban method names to preview money actions (PACT-105). */
+const METHOD_ACTIONS: Readonly<Record<string, MoneyAction>> = {
+  create_commitment: 'create',
+  create_pact: 'create',
+  accept: 'accept',
+  fund: 'fund',
+  fund_escrow: 'fund',
+  approve: 'approve_release',
+  release: 'approve_release',
+  refund: 'refund',
+  dispute: 'dispute',
+  resolve_dispute: 'resolve_dispute',
+  attest: 'attest',
+  transfer: 'transfer',
+  init: 'init_registry',
+};
+
+export interface TransactionPreviewOptions {
+  /** Economic intent shown to the user; defaults are derived from the call. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  /**
+   * UI gate: resolves true only when the user confirms the preview.
+   * Required — a money action must never reach the wallet without the
+   * preview being shown and explicitly confirmed (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
+}
 
 const BASE_FEE = '100000';
 
@@ -38,11 +72,19 @@ export async function submitGenericSorobanTx({
   walletProvider = 'freighter',
   onStatusUpdate,
   onExplain,
+  previewIntent,
+  onPreview,
   rpcUrls,
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   readiness,
+  session = walletSession,
+  expectedSessionEpoch,
+  requireActiveSession = false,
+  assetId,
+  allowedAssets,
+  operationKey,
 }: {
   methodName: string;
   args: xdr.ScVal[];
@@ -51,6 +93,10 @@ export async function submitGenericSorobanTx({
   onStatusUpdate?: (msg: string) => void;
   /** Optional callback receiving the bounded, hash-bound explanation before signing. */
   onExplain?: (explanation: TransactionExplanation) => void;
+  /** PACT-105: economic intent + UI confirmation gate shown before signing. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  /** Required confirmation gate; signing is blocked without it. */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -62,8 +108,65 @@ export async function submitGenericSorobanTx({
    * source, the prepared transaction fee, and fails closed before signing.
    */
   readiness?: WalletReadinessCheckInput;
+  /**
+   * Optional host-owned session coordinator (PACT-064). When provided — or when
+   * `requireActiveSession` is true — every boundary (before RPC, before signing,
+   * and before submission) fails closed if address, network, or epoch changed.
+   */
+  session?: WalletSessionCoordinator;
+  /** Expected monotonic wallet session epoch captured when the user initiated the action. */
+  expectedSessionEpoch?: number;
+  /** Require an active session even when no explicit `session` coordinator was passed. */
+  requireActiveSession?: boolean;
+  /** Optional asset identifier checked against `allowedAssets` before signing. */
+  assetId?: string;
+  /** Optional allowlist of supported asset identifiers on the active network. */
+  allowedAssets?: readonly string[];
+  /** Optional caller-provided idempotency/duplicate-submission key scoped to the session epoch. */
+  operationKey?: string;
 }) {
-  onStatusUpdate?.('Initializing Soroban RPC connection pool...');
+  const assertTxSession = (phase: string) => {
+    if (!session) return;
+    if (requireActiveSession || session.getSnapshot().epoch > 0) {
+      session.assertSessionMatches({
+        epoch: expectedSessionEpoch,
+        address: signerAddress,
+        provider: walletProvider,
+        networkPassphrase,
+        assetId,
+        allowedAssets,
+      });
+    } else if (expectedSessionEpoch !== undefined) {
+      session.assertSessionMatches({
+        epoch: expectedSessionEpoch,
+        address: signerAddress,
+        provider: walletProvider,
+        networkPassphrase,
+        assetId,
+        allowedAssets,
+      });
+    }
+    void phase;
+  };
+
+  const guardHandle =
+    session && (requireActiveSession || session.getSnapshot().epoch > 0)
+      ? session.beginProtectedOperation(
+          operationKey ?? `${contractId}:${methodName}:${signerAddress}`,
+          {
+            epoch: expectedSessionEpoch,
+            address: signerAddress,
+            provider: walletProvider,
+            networkPassphrase,
+            assetId,
+            allowedAssets,
+          },
+        )
+      : null;
+
+  try {
+    assertTxSession('preflight');
+    onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
 
   onStatusUpdate?.('Fetching sequence number for account...');
@@ -97,6 +200,13 @@ export async function submitGenericSorobanTx({
       methodName,
     );
   }
+  if (readiness) {
+    await assertPaymentReadiness({
+      ...readiness,
+      sourceAddress: signerAddress,
+      feeStroops: BigInt(preparedTx.fee),
+    });
+  }
   const unsignedXdr = preparedTx.toXDR();
 
   // Fail closed: decode and verify canonical transaction intent before any wallet signs.
@@ -114,6 +224,40 @@ export async function submitGenericSorobanTx({
   });
   onExplain?.(explanation);
 
+  assertTxSession('pre-sign');
+  // PACT-105: every money action shows signer/network/token/amounts/
+  // destination/warnings and blocks intent mismatch or unsupported
+  // operations before the wallet is asked to approve anything.
+  const action = previewIntent?.action ?? METHOD_ACTIONS[methodName] ?? 'transfer';
+  // Dispute stake token/amount/destination come from the stake transfer the
+  // signer authorizes in the exact prepared transaction (the registry pulls
+  // it through its configured DisputeToken contract — not assumed XLM). When
+  // the prepared transaction does not establish a stake transfer, no stake
+  // intent is invented and the preview blocks signing. A caller-supplied
+  // intent still wins here, but is then validated against that transfer and
+  // blocked on any mismatch.
+  const stakeIntent =
+    action === 'dispute' || action === 'resolve_dispute'
+      ? stakeIntentFromExplanation(explanation)
+      : null;
+  const preview = buildTransactionPreview({
+    intent: {
+      ...(stakeIntent ?? {}),
+      ...previewIntent,
+      // Signer/network/contract/function always come from the actual call,
+      // never from caller-supplied preview data.
+      action,
+      signerAddress,
+      networkPassphrase,
+      contractId,
+      functionName: methodName,
+      preparedAtMs: Date.now(),
+    },
+    explanation,
+  });
+  onStatusUpdate?.('Review the transaction preview to continue...');
+  await requireTransactionPreviewApproval(preview, onPreview);
+
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
   const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
     address: signerAddress,
@@ -122,6 +266,8 @@ export async function submitGenericSorobanTx({
 
   if (!signedXdr) throw new Error('Transaction signing was cancelled.');
 
+  // Guard against wallet/network changes that occurred while the signing popup was open.
+  assertTxSession('pre-submit');
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');
   const signedTx = TransactionBuilder.fromXDR(signedXdr, networkPassphrase);
   const sendResult = await pool.sendTransaction(signedTx);
@@ -170,6 +316,9 @@ export async function submitGenericSorobanTx({
 
   onStatusUpdate?.('Transaction confirmed successfully on-chain!');
   return { hash: txHash, status: 'SUCCESS' };
+  } finally {
+    guardHandle?.release();
+  }
 }
 
 /**
@@ -195,7 +344,27 @@ export async function submitAuthorizedSorobanTx({
   credentialId?: string;
 }) {
   txParams.onStatusUpdate?.('Verifying device authority...');
+  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+    txParams.session.assertSessionMatches({
+      epoch: txParams.expectedSessionEpoch,
+      address: txParams.signerAddress,
+      provider: txParams.walletProvider,
+      networkPassphrase: txParams.networkPassphrase,
+      assetId: txParams.assetId,
+      allowedAssets: txParams.allowedAssets,
+    });
+  }
   const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
+  if (txParams.session && (txParams.requireActiveSession || txParams.session.getSnapshot().epoch > 0)) {
+    txParams.session.assertSessionMatches({
+      epoch: txParams.expectedSessionEpoch,
+      address: txParams.signerAddress,
+      provider: txParams.walletProvider,
+      networkPassphrase: txParams.networkPassphrase,
+      assetId: txParams.assetId,
+      allowedAssets: txParams.allowedAssets,
+    });
+  }
   txParams.onStatusUpdate?.(
     `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
   );
@@ -207,7 +376,8 @@ export async function submitAttest(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -219,6 +389,7 @@ export async function submitAttest(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
 
@@ -227,7 +398,8 @@ export async function submitDispute(
   reason: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -239,6 +411,13 @@ export async function submitDispute(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
+    previewIntent: {
+      destinationLabel: 'Dispute stake escrow (registry)',
+      ...previewOptions.previewIntent,
+    },
   });
 }
 
@@ -247,7 +426,8 @@ export async function submitResolve(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -259,13 +439,24 @@ export async function submitResolve(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
+    // The registry pays the stake itself, so if the prepared transaction
+    // does not establish the stake transfer, signing blocks rather than
+    // previewing an assumed XLM stake.
+    previewIntent: {
+      destinationLabel: 'Stake paid to',
+      ...previewOptions.previewIntent,
+    },
   });
 }
 
 export async function submitInitRegistry(
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   return submitGenericSorobanTx({
     methodName: 'init',
@@ -273,5 +464,6 @@ export async function submitInitRegistry(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }

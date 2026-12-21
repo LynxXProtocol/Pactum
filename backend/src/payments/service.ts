@@ -33,6 +33,10 @@ import {
   toEvidenceRef,
   type EvidenceMetadataReader,
 } from './evidenceReferences';
+import {
+  paymentLogger as defaultPaymentLogger,
+  type PaymentStructuredLogger,
+} from './structuredLogger';
 
 const STELLAR_ADDRESS_PATTERN = /^G[A-Z2-7]{55}$/;
 
@@ -86,6 +90,7 @@ export interface PaymentPactServiceDeps {
    * reference `evidenceIds` fail closed with 503.
    */
   evidence?: EvidenceMetadataReader;
+  paymentLogger?: PaymentStructuredLogger;
 }
 
 /**
@@ -182,6 +187,7 @@ function toApprovalStateView(state: SettlementApprovalState): DeliveryApprovalSt
  */
 export class PaymentPactService {
   readonly escalation: DeadlineEscalation;
+  private readonly paymentLogger: PaymentStructuredLogger;
   private readonly clock: Clock;
   private readonly deliveries: DeliveryRevisionStore;
   /** Approval state read by `DeadlineEscalation`, refreshed before each escalation call. */
@@ -190,6 +196,7 @@ export class PaymentPactService {
   constructor(private readonly deps: PaymentPactServiceDeps) {
     this.clock = deps.clock ?? { nowSeconds: () => Math.floor(Date.now() / 1000) };
     this.deliveries = deps.deliveries ?? new InMemoryDeliveryRevisionStore();
+    this.paymentLogger = deps.paymentLogger ?? defaultPaymentLogger;
     this.escalation = new DeadlineEscalation({
       pacts: deps.pacts,
       policies: deps.policies,
@@ -199,9 +206,14 @@ export class PaymentPactService {
       },
       clock: this.clock,
       onEvent: (event) => {
-        logger.info(`Escalation event: ${event.type}`, {
+        const isWithdraw = event.type === 'escalation.withdrawn';
+        this.paymentLogger.logStateChange({
+          pactId: event.pactId,
+          action: event.type,
+          fromState: isWithdraw ? 'escalated' : 'overdue',
+          toState: isWithdraw ? 'withdrawn' : 'escalated',
           correlationId: getCorrelationId(),
-          ...event,
+          details: { ...event },
         });
       },
     });
@@ -274,9 +286,14 @@ export class PaymentPactService {
 
   private logEvents(events: readonly DeliveryEvent[]): void {
     for (const event of events) {
-      logger.info(`Settlement event: ${event.type}`, {
+      const isApproval = event.type === 'delivery.approved';
+      this.paymentLogger.logStateChange({
+        pactId: event.pactId,
+        action: event.type,
+        fromState: isApproval ? 'delivered' : 'funded',
+        toState: isApproval ? 'approved' : 'delivered',
         correlationId: getCorrelationId(),
-        ...event,
+        details: { ...event },
       });
     }
   }

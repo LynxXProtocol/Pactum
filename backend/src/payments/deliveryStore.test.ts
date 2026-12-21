@@ -27,11 +27,11 @@ const PACT = 'pact-079-pg';
 
 function migrationSql(): string {
   const candidates = [
-    path.resolve(__dirname, '../../../src/db/migrations/014_delivery_revisions.sql'),
-    path.resolve(__dirname, '../db/migrations/014_delivery_revisions.sql'),
+    path.resolve(__dirname, '../../../src/db/migrations/019_delivery_revisions.sql'),
+    path.resolve(__dirname, '../db/migrations/019_delivery_revisions.sql'),
   ];
   const found = candidates.find((file) => fs.existsSync(file));
-  if (!found) throw new Error('migration 014_delivery_revisions.sql not found');
+  if (!found) throw new Error('migration 019_delivery_revisions.sql not found');
   return fs.readFileSync(found, 'utf8');
 }
 

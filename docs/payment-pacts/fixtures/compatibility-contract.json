@@ -120,11 +120,13 @@
       "method": "POST",
       "path": "/reputation/export/certificate",
       "aliases": ["/api/reputation/export/certificate"],
-      "version": "legacy",
+      "version": "pact-088.v1",
       "legacyRead": false,
       "source": "backend/src/routes/reputation.ts:47",
       "successStatuses": [200],
-      "errorStatuses": [400, 500]
+      "errorStatuses": [400, 401, 403, 500],
+      "breaking": true,
+      "breakingReason": "PACT-088: Endpoint now requires authentication and derives trust score from verified sources only. Request schema changed: 'did' and 'trustScore' parameters removed, 'address' parameter added. Response includes verifiedData envelope."
     },
     {
       "id": "reputation.encrypted.submit",
