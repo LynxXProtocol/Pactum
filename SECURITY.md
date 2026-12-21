@@ -83,6 +83,14 @@ Pactum consists of multiple architectural layers with distinct security models:
   - Dependency vulnerabilities with verifiable exploit paths.
 - _Note_: The frontend does not handle or store user private key material directly; wallet interactions are delegated to external Stellar wallet providers (e.g. Freighter).
 
+### Layer 4: Payment Pacts Settlement, Governance & Authority Model (`packages/settlement/`, `contracts/pact_bridge/`, `contracts/timelock/`) — **Critical**
+
+- **Threat Model & Authority Matrix**: See [`docs/security/funds-and-authority-threat-model.md`](./docs/security/funds-and-authority-threat-model.md) (`pact-004.v1`) and [`docs/security/production-hardening.md`](./docs/security/production-hardening.md) for actor powers (`admin`, `timelock_admin`, `timelock_guardian`, `pause_guardian`, `resolver`, `provider`, `relayer`, `sponsor`, `buyer`, `seller`), compromise containment, and fund-loss / stuck-fund recovery procedures.
+- **Deployed-Code Security Review & Findings Gate (`PACT-154` / `#520`)**: See [`docs/security/deployed-code-security-review.md`](./docs/security/deployed-code-security-review.md), [`docs/security/security-review-gate.mjs`](./docs/security/security-review-gate.mjs), and [`docs/security/fixtures/security-review-package.json`](./docs/security/fixtures/security-review-package.json) for artifact provenance mapping, active findings, and fail-closed launch disposition checks.
+- **Enforced Boundaries**:
+  - On-chain reentrancy guards (`contracts/registry/src/reentrancy.rs`), 7-day timelock upgrades (`contracts/timelock/src/lib.rs`), intake-vs-exit pause separation (`contracts/registry/src/pausable.rs`), and immutable provider `code_hash` pinning (`contracts/pact_bridge/src/lib.rs`).
+  - Off-chain fail-closed authority, replay, freshness, immutability, and concurrency checks (`AuthorityBoundaryGuard` in `packages/settlement/src/threatModel.ts`, `ScopedSigningService` in `backend/src/kms/scopedSigning.ts`, `ServiceAccessGuard` in `backend/src/security/hardening.ts`).
+
 ---
 
 ## 4. Out of Scope

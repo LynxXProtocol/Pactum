@@ -1,0 +1,23 @@
+name: Settlement Tests (@pactum/settlement)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-settlement-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-settlement-node-
+  - name: Install workspace dependencies
+    run: npm ci -w packages/settlement --include-workspace-root=false
+    shell: bash
+  - name: Typecheck, test and build settlement
+    working-directory: packages/settlement
+    run: npm run ci
+    shell: bash

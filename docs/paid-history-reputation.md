@@ -227,7 +227,78 @@ The bounded result is a limit, not a clean win: the closed ring still reaches th
 eligibility floor, which is exactly why the projection surfaces the residual
 identity-diversity uncertainty instead of a single trust number.
 
-## 7. Validation commands
+## 7. Freshness and cache reconciliation (PACT-126 / issue #458)
+
+Public paid-history claims must stay aligned with the indexed settlement state. Two
+behaviors were added without changing the `pact-005.v1` summary semantics:
+
+1. **Versioned cache keys and invalidation after final facts/corrections.**
+   `backend/src/reputation/paid-history/readModel.ts` adds a Redis cache-aside read
+   model for `GET /reputation/:address/paid-history`.
+
+   - Keys are `paid_history:<policyVersion>:<subject>`, so bumping
+     `PAID_HISTORY_POLICY_VERSION` (and the mirrored
+     `PAID_HISTORY_CACHE_KEY_VERSION`) orphans every previously written entry instead
+     of serving superseded counts under a new policy.
+   - A cached entry is served only when its embedded policy version, subject, and
+     SHA-256 digest over the canonical public summary all verify. A foreign-version
+     entry, a subject mismatch, a corrupt digest, or a Redis read failure is a miss
+     and the summary is rebuilt from the projection and corrections. Cache failures
+     therefore degrade to slower reads, never to resurrected counts.
+   - Invalidation triggers: a newly projected final settlement fact deletes the
+     subject's entry (`CacheInvalidatingPaidHistoryProjectorStore` wrapping the
+     PACT-117 store boundary; duplicates and excluded outcomes do not invalidate), and
+     the corrections route reconciles the entry in place after an appended
+     correction, so an idempotent correction replay cannot republish pre-correction
+     counts. A missed delete is bounded by `PAID_HISTORY_CACHE_TTL_SECONDS`
+     (default 60s).
+   - One shared correction service (backed by the invalidating projector store) serves
+     the reputation router, the PACT-127 public-receipts router, and the read model, so
+     every paid-history consumer reconciles the same versioned cache.
+   - The PACT-088 certificate export evaluates paid history through the read model and
+     reports `verifiedData.freshnessStatus` / `verifiedData.freshnessReasons`
+     alongside its existing verified fields.
+   - The legacy trust-score cache key is versioned the same way
+     (`trust_score:v1:<address>` via `REPUTATION_CACHE_KEY_VERSION` in
+     `backend/src/cache/reputationCache.ts`).
+
+2. **Explicit stale status when the indexer cannot establish freshness.**
+   `backend/src/reputation/paid-history/freshness.ts` compares the ledger evidence
+   behind a summary against the deterministic indexer watermark and attaches a
+   `freshness` envelope to paid-history responses:
+
+   - `freshness.status`: `fresh` | `stale`.
+   - `freshness.reasons`, deterministically ordered:
+     `indexer_watermark_read_failed` (checkpoint read threw),
+     `indexer_watermark_unavailable` (no committed checkpoint),
+     `fact_ledger_unknown` (an active final fact carries no ledger attribution),
+     `settlement_projection_behind` (a fact's ledger exceeds the watermark).
+   - `freshness.indexedLedgerSequence`: the committed watermark ledger when known,
+     `null` otherwise. The envelope carries status, reason codes, and ledger numbers
+     only, so it is diagnosable without exposing private settlement data.
+
+   Interface assumptions: the watermark is read from the `indexer_checkpoint` table
+   owned by the deterministic indexer stack that PACT-074 reconciliation also reads;
+   final facts arrive through the PACT-117 projector boundary with optional ledger
+   attribution; corrections arrive through the append-only correction log. None of
+   those dependencies is re-implemented here.
+
+   Response-contract change (additive): `GET /reputation/:address/paid-history` and
+   the `POST /reputation/:address/paid-history/corrections` response now include the
+   `freshness` envelope next to the unchanged public summary fields, and the GET
+   response carries `X-Paid-History-Cache` and `X-Paid-History-Freshness` headers.
+   Existing summary fields and the `pact-005.v1` policy version are unchanged.
+
+Tests live in
+[`freshness-cache.test.ts`](../backend/src/reputation/paid-history/freshness-cache.test.ts)
+and cover cache-aside reuse, invalidation after final facts, correction
+reconciliation plus idempotent replay, foreign-version/subject/digest misses, Redis
+read/write failures, and every stale reason code. The certificate route suite
+(`backend/src/routes/reputation.certificate.test.ts`) asserts that exported
+certificates carry the freshness envelope and that a self-declared actor header cannot
+authenticate; it runs as part of `npm test` from `backend/`.
+
+## 8. Validation commands
 
 From `backend/`:
 
@@ -239,13 +310,16 @@ This compiles with `tsconfig.indexer-test.json` and runs every `*.test.js` under
 `dist-indexer-test/src`, including the paid-history fixture, edge-case, and privacy
 tests.
 
-Observed result on Node `v24.21.0` after
+Observed result on Node `v24.18.0` after
 `npm ci --ignore-scripts --no-audit --no-fund --engine-strict=false` (the workspace
 pins Node `>=22.22.0 <23` via `.nvmrc`/`engines`, so a supported Node must be used for
-an unmodified `npm ci`): `tests 145`, `pass 141`, `fail 0`, `skipped 4` (the 4 skipped
-tests are pre-existing PostgreSQL integration tests). The paid-history suites report 65
-passing tests: 30 from the PACT-005 policy suite and 35 from the PACT-119 uncertainty,
-projection, idempotency, concurrency, and collusion-bound suites.
+an unmodified `npm ci`): `tests 170`, `pass 166`, `fail 0`, `skipped 4` (the 4 skipped
+tests are pre-existing PostgreSQL integration tests). The focused reputation run
+(cache + paid-history suites, including the PACT-126 freshness/cache suite) reports
+79 passing tests with 0 failures; the PACT-126 additions are the 7 tests in
+[`freshness-cache.test.ts`](../backend/src/reputation/paid-history/freshness-cache.test.ts)
+plus 2 new versioned-key/invalidation tests in
+`backend/src/cache/reputationCache.test.ts`.
 
 `npm run test:indexer` shells out to the POSIX `find` command, so on plain Windows
 PowerShell run the compiled suites directly instead:
@@ -256,12 +330,18 @@ $files = Get-ChildItem -Recurse -Path dist-indexer-test/src -Filter *.test.js | 
 node --test $files
 ```
 
-The PACT-119 suites can also be run on their own:
+The PACT-119 and PACT-126 suites can also be run on their own:
 
 ```powershell
-node --test dist-indexer-test/src/reputation/paid-history/paid-history.test.js dist-indexer-test/src/reputation/paid-history/paid-history-projection.test.js
+node --test dist-indexer-test/src/reputation/paid-history/paid-history.test.js dist-indexer-test/src/reputation/paid-history/paid-history-projection.test.js dist-indexer-test/src/reputation/paid-history/freshness-cache.test.js
 ```
 
+Observed result for that focused run: `tests 79`, `pass 79`, `fail 0`, `skipped 0`.
+The backend production build also compiles cleanly:
+
+```powershell
+node ..\node_modules\typescript\bin\tsc
+```
 
 From `zk/` (legacy score remains unchanged and is labeled legacy):
 
@@ -272,5 +352,5 @@ npm test
 Observed result after `npm ci --ignore-scripts`: `tests 29`, `pass 29`, `fail 0`.
 The circuit suite is skipped because `build/` artifacts were not generated.
 
-Rust contract changes are comment-only documentation in this PR; run `cargo test` in
+Rust contract sources are untouched by this change; run `cargo test` in
 `contracts/registry` only when a Rust toolchain is available.

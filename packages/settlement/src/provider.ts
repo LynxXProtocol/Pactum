@@ -8,6 +8,14 @@ import {
 } from './strkey.js';
 export type EscrowNetwork = 'testnet' | 'mainnet' | 'futurenet';
 
+export type EscrowAccountType = 'G' | 'C';
+
+export interface EscrowAccountSupport {
+  readonly signerTypes: readonly EscrowAccountType[];
+  readonly partyTypes: readonly EscrowAccountType[];
+  readonly trustlineModel?: 'classic_g_only' | 'sac_and_classic';
+}
+
 export type EscrowProviderCapability =
   | 'deploy'
   | 'read'
@@ -77,6 +85,8 @@ export interface EscrowOperationResult {
 export interface EscrowProviderAdapter {
   readonly providerId: string;
   readonly capabilities: EscrowProviderCapabilities;
+  readonly accountSupport?: EscrowAccountSupport;
+  readonly requireExplicitAssetIssuer?: boolean;
   deploy?(ctx: EscrowOperationContext): Promise<EscrowOperationResult>;
   read?(req: EscrowReadRequest): Promise<EscrowStateSnapshot>;
   fund?(ctx: EscrowOperationContext): Promise<EscrowOperationResult>;
@@ -84,6 +94,18 @@ export interface EscrowProviderAdapter {
   release?(ctx: EscrowOperationContext): Promise<EscrowOperationResult>;
   refund?(ctx: EscrowOperationContext): Promise<EscrowOperationResult>;
   dispute?(ctx: EscrowOperationContext): Promise<EscrowOperationResult>;
+}
+
+export interface EscrowReconcileRequest extends EscrowReadRequest {
+  readonly expectedStatus?: EscrowLifecycleStatus;
+  readonly expectedFundedAmount?: bigint;
+  readonly expectedAssetCode?: string;
+  readonly expectedAssetIssuer?: string;
+}
+
+export interface EscrowReconcileResult {
+  readonly recovered: boolean;
+  readonly snapshot: EscrowStateSnapshot;
 }
 
 function digestContext(capability: EscrowProviderCapability, ctx: EscrowOperationContext): string {
@@ -138,8 +160,9 @@ export class EscrowProviderBoundary {
         pactId: req.pactId,
       });
     }
+    let snapshot: EscrowStateSnapshot;
     try {
-      return await this.adapter.read!(req);
+      snapshot = await this.adapter.read!(req);
     } catch (err) {
       if (err instanceof SettlementError) throw err;
       throw new SettlementError('PROVIDER_OUTAGE', 'Escrow provider read failed', {
@@ -147,6 +170,64 @@ export class EscrowProviderBoundary {
         pactId: req.pactId,
       });
     }
+    if (snapshot.contractAddress !== req.contractAddress || snapshot.pactId !== req.pactId) {
+      throw new SettlementError(
+        'CONTRADICTORY_PROVIDER_STATE',
+        'Provider read snapshot does not match requested pact/contract',
+        { pactId: req.pactId, providerId: this.adapter.providerId },
+      );
+    }
+    return snapshot;
+  }
+
+  async reconcileAfterOutage(req: EscrowReconcileRequest): Promise<EscrowReconcileResult> {
+    const snapshot = await this.read(req);
+
+    if (req.expectedAssetCode && snapshot.assetCode !== req.expectedAssetCode) {
+      throw new SettlementError('ASSET_MISMATCH', 'Provider snapshot asset code mismatch', {
+        pactId: req.pactId,
+        providerId: this.adapter.providerId,
+      });
+    }
+    if (
+      req.expectedAssetIssuer !== undefined &&
+      (snapshot.assetIssuer ?? undefined) !== req.expectedAssetIssuer
+    ) {
+      throw new SettlementError('ASSET_MISMATCH', 'Provider snapshot asset issuer mismatch', {
+        pactId: req.pactId,
+        providerId: this.adapter.providerId,
+      });
+    }
+
+    if (
+      (snapshot.status === 'released' || snapshot.status === 'refunded') &&
+      snapshot.fundedAmount !== 0n
+    ) {
+      throw new SettlementError(
+        'CONTRADICTORY_PROVIDER_STATE',
+        `Terminal escrow status "${snapshot.status}" has non-zero remaining balance`,
+        { pactId: req.pactId, status: snapshot.status },
+      );
+    }
+
+    if (snapshot.status === 'funded' && snapshot.fundedAmount < snapshot.targetAmount) {
+      throw new SettlementError(
+        'PARTIAL_FUNDING',
+        'Escrow fundedAmount is below targetAmount',
+        { pactId: req.pactId },
+      );
+    }
+
+    const statusMatches = req.expectedStatus ? snapshot.status === req.expectedStatus : true;
+    const amountMatches =
+      req.expectedFundedAmount !== undefined
+        ? snapshot.fundedAmount === req.expectedFundedAmount
+        : true;
+
+    return {
+      recovered: statusMatches && amountMatches,
+      snapshot,
+    };
   }
 
   async deploy(ctx: EscrowOperationContext): Promise<EscrowOperationResult> {
@@ -204,9 +285,35 @@ export class EscrowProviderBoundary {
         pactId: ctx.pactId,
       });
     }
-    if (!isValidAccountAddress(ctx.signerAddress)) {
-      throw new SettlementError('SIGNER_AUTHORITY_INVALID', 'Invalid signer account address', {
+    const allowedSigners = this.adapter.accountSupport?.signerTypes ?? (['G'] as const);
+    const isGSigner = isValidAccountAddress(ctx.signerAddress);
+    const isCSigner = isValidContractAddress(ctx.signerAddress);
+    const signerAllowed =
+      (isGSigner && allowedSigners.includes('G')) || (isCSigner && allowedSigners.includes('C'));
+    if (!signerAllowed) {
+      throw new SettlementError('SIGNER_AUTHORITY_INVALID', 'Invalid or unsupported signer address', {
         pactId: ctx.pactId,
+        providerId: this.adapter.providerId,
+      });
+    }
+    const isNativeAsset = ctx.assetCode === 'XLM' || ctx.assetCode === 'native';
+    if (isNativeAsset) {
+      if (ctx.assetIssuer !== undefined && ctx.assetIssuer !== '') {
+        throw new SettlementError('ASSET_MISMATCH', 'Native asset must not specify an issuer', {
+          pactId: ctx.pactId,
+        });
+      }
+    } else if (ctx.assetIssuer !== undefined && ctx.assetIssuer !== '') {
+      if (!isValidAccountAddress(ctx.assetIssuer)) {
+        throw new SettlementError('ASSET_MISMATCH', 'Issued asset requires a valid G-account issuer', {
+          pactId: ctx.pactId,
+          assetCode: ctx.assetCode,
+        });
+      }
+    } else if (this.adapter.requireExplicitAssetIssuer) {
+      throw new SettlementError('ASSET_MISMATCH', 'Issued asset requires an explicit assetIssuer', {
+        pactId: ctx.pactId,
+        assetCode: ctx.assetCode,
       });
     }
     if (ctx.amount <= 0n) {

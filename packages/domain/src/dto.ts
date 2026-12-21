@@ -34,6 +34,7 @@ import {
   PACT_CONTRACT_VERSION,
   isSupportedContractVersion,
 } from './versions.js';
+import { PACT_PAYMENT_LIFECYCLE_VERSION, isPactPaymentState, type PactPaymentLifecycleV1 } from './payment-lifecycle.js';
 
 export const PACT_STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 
@@ -54,6 +55,8 @@ export interface PactDtoV1 {
   readonly amount_minor: string | null;
   /** Known asset code; `null` when not available from the indexer. */
   readonly asset: string | null;
+  /** Additive PACT-015 payment state; absent in older v1 payloads. */
+  readonly payment_lifecycle?: PactPaymentLifecycleV1;
 }
 
 /** Shape accepted from existing backend/frontend callers before v1 adoption. */
@@ -204,6 +207,8 @@ export function toPactDtoV1(input: LegacyCommitmentLike): PactDtoV1 {
     encrypted: input.encrypted === true,
     amount_minor: amountMinor,
     asset: input.asset ?? null,
+    // Legacy work status/reputation is not an authoritative payment source.
+    payment_lifecycle: Object.freeze({ version: PACT_PAYMENT_LIFECYCLE_VERSION, state: null }),
   });
 }
 
@@ -383,6 +388,20 @@ export function validatePactDtoV1(value: unknown): {
   }
   if (dto.asset !== null && (typeof dto.asset !== 'string' || dto.asset.length === 0)) {
     push('asset', 'invalid_asset', 'asset must be a non-empty string or null.');
+  }
+  if (dto.payment_lifecycle !== undefined) {
+    const payment = dto.payment_lifecycle;
+    if (typeof payment !== 'object' || payment === null || Array.isArray(payment)) {
+      push('payment_lifecycle', 'invalid_payment_lifecycle', 'payment_lifecycle must be an object.');
+    } else {
+      const snapshot = payment as Record<string, unknown>;
+      if (snapshot.version !== PACT_PAYMENT_LIFECYCLE_VERSION) {
+        push('payment_lifecycle.version', 'unsupported_payment_lifecycle_version', `Expected ${PACT_PAYMENT_LIFECYCLE_VERSION}.`);
+      }
+      if (snapshot.state !== null && !isPactPaymentState(snapshot.state)) {
+        push('payment_lifecycle.state', 'invalid_payment_state', 'state must be a known payment state or null.');
+      }
+    }
   }
 
   if (

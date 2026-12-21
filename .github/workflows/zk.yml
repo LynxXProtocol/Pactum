@@ -1,89 +1,93 @@
 name: ZK Circuits & Soroban Fraud Verifier
-
-on:
+'on':
   push:
-    branches: [main, 'fix/**', 'feat/**']
+    branches:
+    - fix/**
+    - feat/**
     paths:
-      - 'zk/**'
-      - 'contracts/fraud_verifier/**'
-  pull_request:
-    paths:
-      - 'zk/**'
-      - 'contracts/fraud_verifier/**'
-
+    - zk/**
+    - contracts/fraud_verifier/**
 jobs:
   soroban-verifier:
     name: Soroban Fraud Verifier (cargo test)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+    - name: Install Rust 1.100.0 (rust-toolchain.toml)
+      uses: dtolnay/rust-toolchain@1.100.0
+      with:
+        targets: wasm32-unknown-unknown
+    - name: Cache Cargo registry
+      uses: actions/cache@v4
+      with:
+        path: '~/.cargo/registry
 
-      - name: Install Rust 1.100.0 (rust-toolchain.toml)
-        uses: dtolnay/rust-toolchain@1.100.0
-        with:
-          targets: wasm32-unknown-unknown
+          ~/.cargo/git
 
-      - name: Cache Cargo registry
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            contracts/target
-          key: ${{ runner.os }}-cargo-fraud-${{ hashFiles('contracts/fraud_verifier/Cargo.toml') }}
-          restore-keys: ${{ runner.os }}-cargo-fraud-
+          contracts/target
 
-      - name: Build WASM artifact
-        working-directory: contracts/fraud_verifier
-        run: cargo build --target wasm32-unknown-unknown --release --locked
-
-      - name: Run tests
-        working-directory: contracts/fraud_verifier
-        run: cargo test --features testutils --locked 2>&1
-
+          '
+        key: ${{ runner.os }}-cargo-fraud-${{ hashFiles('contracts/fraud_verifier/Cargo.toml') }}
+        restore-keys: ${{ runner.os }}-cargo-fraud-
+    - name: Build WASM artifact
+      working-directory: contracts/fraud_verifier
+      run: cargo build --target wasm32-unknown-unknown --release --locked
+    - name: Run tests
+      working-directory: contracts/fraud_verifier
+      run: cargo test --features testutils --locked 2>&1
   zk-crosscheck:
     name: ZK TypeScript Cross-Check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+    - uses: actions/checkout@v4
+    - name: Set up Node.js (.nvmrc)
+      uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - name: Install Rust 1.100.0 (for hash_helper)
+      uses: dtolnay/rust-toolchain@1.100.0
+    - name: Build Poseidon hash helper for cross-check test
+      working-directory: contracts/fraud_verifier
+      run: cargo build --bin hash_helper --locked
+    - name: Install dependencies (strict, no scripts)
+      run: npm ci -w zk --include-workspace-root=false --ignore-scripts
+    - name: Compile Circom circuits (verify they remain valid)
+      working-directory: zk
+      run: '# Same pinned circom as ci.yml''s zk-tests job; keep version and
 
-      - name: Set up Node.js (.nvmrc)
-        uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: 'npm'
-          cache-dependency-path: package-lock.json
+        # checksum in sync between the two workflows.
 
-      - name: Install Rust 1.100.0 (for hash_helper)
-        uses: dtolnay/rust-toolchain@1.100.0
+        curl -sSL -o circom https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
 
-      - name: Build Poseidon hash helper for cross-check test
-        working-directory: contracts/fraud_verifier
-        run: cargo build --bin hash_helper --locked
+        echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom" | sha256sum --check -
 
-      - name: Install dependencies (strict, no scripts)
-        run: npm ci -w zk --include-workspace-root=false --ignore-scripts
+        chmod +x circom
 
-      - name: Compile Circom circuits (verify they remain valid)
-        working-directory: zk
-        run: |
-          # Same pinned circom as ci.yml's zk-tests job; keep version and
-          # checksum in sync between the two workflows.
-          curl -sSL -o circom https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64
-          echo "85342c7ff332d948df7c0c50ecf201e6129349aef550ce873f3c811b79fe53a3  circom" | sha256sum --check -
-          chmod +x circom
-          sudo mv circom /usr/local/bin/
-          mkdir -p artifacts
-          # circomlib is a devDependency hoisted by npm workspaces, so it can land in
-          # either this package's own node_modules or the monorepo root's -- same
-          # fallback circomlibCircuits resolution as scripts/build-circuit.mjs.
-          #
-          # Only fraud_proof.circom declares a `component main`; batch_merkle.circom and
-          # commitment_hash.circom are template-only libraries it includes, so circom has
-          # no entry point to compile them standalone ("No main specified"). Compiling
-          # fraud_proof.circom alone already fully parses and validates both.
-          circom circuits/fraud_proof.circom --r1cs --sym -o artifacts/ -l node_modules -l ../node_modules
+        sudo mv circom /usr/local/bin/
 
-      - name: Run cross-check tests
-        working-directory: zk
-        run: npm test
+        mkdir -p artifacts
+
+        # circomlib is a devDependency hoisted by npm workspaces, so it can land in
+
+        # either this package''s own node_modules or the monorepo root''s -- same
+
+        # fallback circomlibCircuits resolution as scripts/build-circuit.mjs.
+
+        #
+
+        # Only fraud_proof.circom declares a `component main`; batch_merkle.circom and
+
+        # commitment_hash.circom are template-only libraries it includes, so circom has
+
+        # no entry point to compile them standalone ("No main specified"). Compiling
+
+        # fraud_proof.circom alone already fully parses and validates both.
+
+        circom circuits/fraud_proof.circom --r1cs --sym -o artifacts/ -l node_modules -l ../node_modules
+
+        '
+    - name: Run cross-check tests
+      working-directory: zk
+      run: npm test

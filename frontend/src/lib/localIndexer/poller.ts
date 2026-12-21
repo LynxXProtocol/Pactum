@@ -1,3 +1,4 @@
+import { formatOnChainId } from '@pactum/domain';
 import type { rpc } from '@stellar/stellar-sdk';
 
 import type { Commitment, CommitmentStatus } from '@/lib/api';
@@ -12,7 +13,7 @@ export interface LocalIndexerRpcClient {
     request: rpc.Api.GetEventsRequest,
   ): Promise<{ events: RawContractEvent[]; cursor?: string }>;
   /** Reads `get_commitment(id)` and returns its decoded fields, or `null` if it can't be read. */
-  getCommitment(id: number): Promise<Record<string, unknown> | null>;
+  getCommitment(id: string): Promise<Record<string, unknown> | null>;
 }
 
 export interface PollOptions {
@@ -97,7 +98,7 @@ function toCommitment(raw: Record<string, unknown>): Commitment | null {
   const status = statusFromEnum(rawStatus);
 
   return {
-    id: Number(id),
+    id: formatOnChainId(id),
     issuer,
     counterparty,
     terms_hash: bytesToHex(termsHash),
@@ -166,7 +167,7 @@ export async function pollOnce(
     if (!parsed) continue;
 
     if (parsed.type === 'created') {
-      const raw = await client.getCommitment(Number(parsed.commitmentId));
+      const raw = await client.getCommitment(parsed.commitmentId);
       const commitment = raw ? toCommitment(raw) : null;
       if (commitment) {
         await upsertCommitment(commitment);
@@ -177,14 +178,14 @@ export async function pollOnce(
 
     if (parsed.type === 'attested' || parsed.type === 'resolved') {
       const status = outcomeToStatus(parsed.outcome);
-      await patchCommitmentStatus(Number(parsed.commitmentId), { status, outcome: status });
+      await patchCommitmentStatus(parsed.commitmentId, { status, outcome: status });
       continue;
     }
 
     if (parsed.type === 'disputed') {
       // Outcome is left untouched — a dispute contests the current outcome, it doesn't set a new
       // one. Mirrors frontend/src/store/useStore.ts's `applyEvent` handling of the same event.
-      await patchCommitmentStatus(Number(parsed.commitmentId), { status: 'Disputed' });
+      await patchCommitmentStatus(parsed.commitmentId, { status: 'Disputed' });
     }
   }
 

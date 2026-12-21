@@ -58,6 +58,22 @@ export {
 } from './lifecycle.js';
 
 export {
+  PACT_PAYMENT_LIFECYCLE_VERSION,
+  PACT_PAYMENT_STATES,
+  PACT_PAYMENT_TRANSITIONS,
+  PACT_PAYMENT_TRANSITION_FIXTURES,
+  PACT_PAYMENT_TRANSITION_ERROR_FIXTURES,
+  evaluatePactPaymentTransition,
+  isPactPaymentState,
+  validatePactPaymentLifecycleV1,
+  type PactPaymentLifecycleV1,
+  type PactPaymentState,
+  type PactPaymentTransitionErrorCode,
+  type PactPaymentTransitionFixture,
+  type PactPaymentTransitionResult,
+} from './payment-lifecycle.js';
+
+export {
   PACT_ACCEPTED_FIELDS,
   PACT_MONEY_ACTIONS,
   PACT_MONEY_RULES_VERSION,
@@ -198,3 +214,18 @@ export {
   type BaseUnits,
   type DecimalPrecisionOptions,
 } from './amounts.js';
+
+export {
+  DETERMINISTIC_REPUTATION_FIXTURES,
+  LEGACY_SCORE_MODELS,
+  REPUTATION_RULES_VERSION,
+  computeDeterministicReputation,
+  labelLegacyScore,
+  type DeterministicReputationSummary,
+  type LabeledLegacyScore,
+  type LegacyScoreModel,
+  type ReputationOutcomeCounts,
+  type ReputationRatesBasisPoints,
+  type ReputationRatesPercent,
+  type ReputationRuleFixture,
+} from './reputation.js';

@@ -17,3 +17,16 @@ export * from './provider';
 export * from './chain';
 export * from './authority';
 export * from './soroban';
+
+/** PACT-063 serialized Soroban submission and retry coordination. */
+export * from './submission';
+
+/** PACT-064 host-owned wallet session synchronization. */
+export * from './session';
+
+export * from './capabilities';
+export * from './readiness';
+export * from './signing';
+
+/** PACT-060 persistent transaction attempt lifecycle and resume. */
+export * from './attempts';

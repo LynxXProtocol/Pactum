@@ -10,6 +10,13 @@ import {
   PostgresPactStore,
   PactValidationError,
   PactTerms,
+  PactVersionRecord,
+  PACT_TERMS_HASH_VERSION,
+  canonicalizePactTerms,
+  comparePactVersions,
+  computeLegacyTermsHash,
+  computeTermsHash,
+  verifyTermsHash,
 } from './index';
 
 const BASE_TERMS: PactTerms = {
@@ -318,6 +325,185 @@ describe('Versioned draft and invitation APIs (#496)', () => {
           nowMs: nowMs + 5000,
         }),
       PactConflictError,
+    );
+  });
+});
+
+describe('Immutable terms hashing and version comparison (#429)', () => {
+  test('canonicalizes supported terms and separates hash domains/versions', () => {
+    const metadataA: PactTerms = {
+      ...BASE_TERMS,
+      metadata: { z: 'last', a: 'first' },
+    };
+    const metadataB: PactTerms = {
+      ...BASE_TERMS,
+      dueAt: '2026-12-31T00:00:00Z',
+      metadata: { a: 'first', z: 'last' },
+    };
+
+    assert.deepEqual(canonicalizePactTerms(metadataA), canonicalizePactTerms(metadataB));
+    assert.equal(computeTermsHash(metadataA), computeTermsHash(metadataB));
+    assert.equal(
+      computeTermsHash(BASE_TERMS),
+      computeTermsHash({ ...BASE_TERMS, metadata: {} }),
+    );
+    assert.notEqual(computeTermsHash(BASE_TERMS), computeLegacyTermsHash(BASE_TERMS));
+    assert.notEqual(
+      computeTermsHash(BASE_TERMS),
+      computeTermsHash(BASE_TERMS, { version: 'pact-terms.v2' }),
+    );
+    assert.notEqual(
+      computeTermsHash(BASE_TERMS),
+      computeTermsHash(BASE_TERMS, { domain: 'pactum.payment-pact.other' }),
+    );
+
+    const hash = computeTermsHash(BASE_TERMS);
+    assert.equal(
+      verifyTermsHash(BASE_TERMS, hash, { version: PACT_TERMS_HASH_VERSION }),
+      true,
+    );
+    assert.equal(verifyTermsHash(BASE_TERMS, hash, { version: 'pact-terms.v999' }), false);
+    assert.equal(verifyTermsHash({ ...BASE_TERMS, amountMinor: 50_001 }, hash), false);
+
+    const legacyHash = computeLegacyTermsHash(BASE_TERMS);
+    assert.equal(computeLegacyTermsHash(BASE_TERMS), legacyHash);
+    assert.equal(verifyTermsHash(BASE_TERMS, legacyHash), true);
+    assert.equal(verifyTermsHash(BASE_TERMS, legacyHash, { allowLegacy: false }), false);
+  });
+
+  test('rejects unsupported or malformed terms before hashing', () => {
+    assert.throws(
+      () => canonicalizePactTerms({ ...BASE_TERMS, amountMinor: 10.5 }),
+      PactValidationError,
+    );
+    assert.throws(
+      () => canonicalizePactTerms({ ...BASE_TERMS, unknownField: 'not supported' }),
+      PactValidationError,
+    );
+  });
+
+  test('compares material and party changes deterministically', () => {
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const parties = { seller, buyer: null, resolver: null };
+    const from: PactVersionRecord = {
+      pactId: 'pact-compare-fixture',
+      version: 1,
+      terms: BASE_TERMS,
+      termsHash: computeTermsHash(BASE_TERMS),
+      termsHashVersion: PACT_TERMS_HASH_VERSION,
+      parties,
+      createdBy: seller,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      frozen: false,
+    };
+    const toTerms: PactTerms = {
+      ...BASE_TERMS,
+      title: 'Website redesign milestone 2',
+      amountMinor: 55_000,
+    };
+    const to: PactVersionRecord = {
+      ...from,
+      version: 2,
+      terms: toTerms,
+      termsHash: computeTermsHash(toTerms),
+      parties: { ...parties, buyer },
+    };
+
+    const comparison = comparePactVersions(from, to);
+    assert.equal(comparison.materialChange, true);
+    assert.equal(comparison.termsHashEqual, false);
+    assert.equal(comparison.storedTermsHashEqual, false);
+    assert.equal(
+      comparison.changes.some(
+        (change) => change.field === 'amountMinor' && change.kind === 'amount' && change.material,
+      ),
+      true,
+    );
+    assert.equal(
+      comparison.changes.some((change) => change.field === 'title' && !change.material),
+      true,
+    );
+    assert.deepEqual(
+      comparison.partyChanges.map((change) => change.role),
+      ['buyer'],
+    );
+  });
+
+  test('authorizes and validates version comparison at the store boundary', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const outsider = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS });
+    await store.updateDraft({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      expectedVersion: 1,
+      terms: { ...BASE_TERMS, dueAt: '2027-01-15T00:00:00.000Z' },
+    });
+
+    const comparison = await store.compareVersions({
+      pactId: draft.id,
+      fromVersion: 1,
+      toVersion: 2,
+      actorAddresses: [seller],
+    });
+    assert.equal(comparison.materialChange, true);
+    assert.equal(
+      comparison.changes.some((change) => change.field === 'dueAt' && change.kind === 'deadline'),
+      true,
+    );
+
+    await assert.rejects(
+      () =>
+        store.compareVersions({
+          pactId: draft.id,
+          fromVersion: 1,
+          toVersion: 2,
+          actorAddresses: [outsider],
+        }),
+      (error: unknown) => error instanceof PactForbiddenError && error.code === 'PACT_ACCESS_DENIED',
+    );
+    await assert.rejects(
+      () =>
+        store.compareVersions({
+          pactId: draft.id,
+          fromVersion: 0,
+          toVersion: 2,
+          actorAddresses: [seller],
+        }),
+      (error: unknown) => error instanceof PactValidationError && error.code === 'INVALID_VERSION',
+    );
+  });
+
+  test('rejects an invitation pinned to parties that changed in the draft', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const replacementSeller = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+
+    await store.updateRole({
+      pactId: draft.id,
+      targetRole: 'seller',
+      newAddress: replacementSeller,
+      actorAddresses: [seller],
+    });
+
+    await assert.rejects(
+      () =>
+        store.acceptInvitation({
+          rawToken: token,
+          buyerAddress: buyer,
+          actorAddresses: [buyer],
+        }),
+      (error: unknown) => error instanceof PactConflictError && error.code === 'PARTIES_CHANGED',
     );
   });
 });
