@@ -202,4 +202,23 @@ describe('EscrowProviderBoundary (#479)', () => {
       status: 503,
     });
   });
+
+  it('enforces G vs C account signer policy and asset issuer validity', async () => {
+    const gOnlyBoundary = new EscrowProviderBoundary(makeAdapter());
+    await expect(
+      gOnlyBoundary.fund(makeContext({ signerAddress: TEST_CONTRACT_ID })),
+    ).rejects.toMatchObject({ code: 'SIGNER_AUTHORITY_INVALID', status: 403 });
+
+    const cCapableBoundary = new EscrowProviderBoundary(
+      makeAdapter({ accountSupport: { signerTypes: ['G', 'C'], partyTypes: ['G', 'C'] } }),
+    );
+    const res = await cCapableBoundary.fund(
+      makeContext({ operationId: 'op-c-signer', signerAddress: TEST_CONTRACT_ID }),
+    );
+    expect(res.status).toBe('funded');
+
+    await expect(
+      gOnlyBoundary.fund(makeContext({ assetCode: 'USDC', assetIssuer: 'INVALID_ISSUER' })),
+    ).rejects.toMatchObject({ code: 'ASSET_MISMATCH', status: 422 });
+  });
 });

@@ -1,3 +1,5 @@
+import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
+import { PaidHistoryCorrectionService, PostgresPaidHistoryCorrectionStore, PostgresPaidHistoryProjectorStore } from './reputation/paid-history';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -6,7 +8,14 @@ import exportRouter from './routes/export';
 import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
-import { createPactsRouter, PostgresPactStore } from './routes/pacts';
+import {
+  PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  createIndexerPactInboxAsOfProvider,
+  createPactsRouter,
+  PostgresPactStore,
+} from './routes/pacts';
+import { PostgresIndexerStore } from './indexer/store';
+import { createNotificationPreferencesRouter } from './routes/notifications';
 import { AuthService, PostgresAuthStore } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
@@ -24,8 +33,8 @@ import {
   ReadinessOptions,
 } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
-import { correlationIdMiddleware } from './middleware/correlationId';
 import { errorHandler } from './middleware/errorHandler';
+import { redactReceiptPath } from './middleware/receiptPath';
 import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
@@ -185,7 +194,7 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, req.path, res.statusCode.toString()).observe(duration);
+    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
   });
   next();
 });
@@ -208,9 +217,22 @@ const sharedPactStore = new PostgresPactStore(pool);
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
 
-const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService);
+const publicReceiptsRouter = createPublicReceiptsRouter(sharedAuthService, new PostgresReceiptLinkStore(pool), new PaidHistoryCorrectionService({ projectorStore: new PostgresPaidHistoryProjectorStore(pool), correctionStore: new PostgresPaidHistoryCorrectionStore(pool) }));
+app.use('/pacts/public-receipts', publicReceiptsRouter);
+app.use('/api/pacts/public-receipts', publicReceiptsRouter);
+
+const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
+  inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),
+  inboxFreshnessMaxAgeSeconds: Number(
+    process.env.PACT_INBOX_FRESHNESS_MAX_AGE_SECONDS ??
+      PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
+  ),
+});
 app.use('/pacts', pactsRouter);
 app.use('/api/pacts', pactsRouter);
+const notificationPreferencesRouter = createNotificationPreferencesRouter(sharedAuthService);
+app.use('/notifications', notificationPreferencesRouter);
+app.use('/api/notifications', notificationPreferencesRouter);
 
 app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Export endpoint: GET /commitments/export/:address?format=csv|pdf  (Issue #209)

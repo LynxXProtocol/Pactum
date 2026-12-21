@@ -1,3 +1,80 @@
+# Funding prerequisite guidance (PACT-061 / #370)
+
+New users need to know what must be true before they can fund a Payment Pact.
+This feature adds a guide page in the dashboard at **Funding Prerequisites** and
+a link to it from **Create Commitment**.
+
+## What it explains
+
+- **Supported network and asset.** Payment Pacts on Testnet launch accept
+  `testnet` and the native XLM asset (`native` in the accepted policy
+  allow-list). An issued Stellar asset (for example `USDC:ISSUER`) is supported
+  only when the accepted policy allow-lists that exact `CODE:ISSUER` key.
+- **Recipient readiness.** The recipient (seller) must be a valid Stellar public
+  address (`G...`), different from the buyer wallet. The guide checks the
+  recipient account on Stellar Testnet Horizon. An inactive account is reported
+  as `missing`; an issued asset also needs a trustline on the recipient.
+- **Testnet funding.** A new wallet or recipient can get free Testnet XLM from
+  Stellar Friendbot. The guide uses the connected public address only and shows
+  loading, success and error results.
+- **Fiat cash-out.** The guide states that Pactum has no fiat cash-out or
+  bank-withdrawal integration. Do not add fiat claims until a real supported
+  integration exists.
+
+## Public contract
+
+`fundingPrerequisites.ts` holds the framework-free rules:
+
+- `assessFundingPrerequisites(input)` returns per-check status
+  (`pass`, `action_required`, `blocked`), `ready`, and `blockingReasons`.
+- `checkRecipientReadiness(address, asset, options)` queries Horizon
+  `/accounts/{address}` and returns `ready`, `missing`, or `missing_trustline`.
+- `isSecretKey(value)` detects a Stellar secret seed. Secret keys are rejected
+  before any network call and are never echoed in messages.
+- `FIAT_CASH_OUT_NOTICE` is the single product statement about fiat cash-out.
+
+Status is always shown with a symbol and a text label, never colour alone.
+
+## Assumptions and compatibility
+
+- The accepted policy asset allow-list is the same contract used by
+  `packages/settlement` (`SettlementPolicy.supportedAssets`). The launch default
+  is `['native']`, matching `packages/settlement/tests/fixtures.ts`.
+- Recipient readiness reads Stellar Testnet Horizon. A Horizon outage shows an
+  explicit error with retry; it is never treated as ready.
+- This change is additive. No existing route, contract entry point or settlement
+  API changes. The **Create Commitment** page adds a guidance callout only.
+
+## Manual walkthrough
+
+1. Open the dashboard and choose **Funding Prerequisites** in the sidebar (or
+   the link on **Create Commitment**).
+2. With no wallet connected, confirm the guide says the wallet is disconnected
+   and offers **Connect Wallet**. No field asks for a secret key.
+3. Connect a Stellar Testnet wallet. Confirm the buyer wallet check becomes
+   **Ready** with the shortened public address.
+4. Press **Fund wallet with Testnet XLM via Friendbot** and confirm the loading
+   then success or error message appears.
+5. Enter a valid recipient `G...` address and press **Check recipient
+   readiness**. Confirm the loading state, then the active/inactive result.
+   Confirm the summary becomes ready only when every check is Ready.
+6. Confirm the **Fiat cash-out** section says it is not supported.
+7. Resize to a narrow screen and confirm buttons stack and status text remains
+   readable.
+
+Screenshots from this walkthrough:
+
+- `screenshots/funding-disconnected.png` — disconnected wallet state.
+- `screenshots/funding-recipient-missing.png` — inactive recipient state on a narrow screen.
+- `screenshots/funding-ready.png` — all prerequisites ready (public testnet addresses only).
+
+## Checks
+
+```bash
+cd frontend
+npm run test -- src/features/pacts
+npm run build
+```
 # Seller proof of delivery and revisions (PACT-100 / #442)
 
 Primary module: `frontend/src/features/pacts/`.
@@ -66,3 +143,57 @@ local walkthroughs and tests.
   loading/retry, file validation, upload progress, retry with the same idempotency
   key, explicit confirmation/cancel/receipt, confirmation retry, and private evidence
   opened through the authenticated transport with a local blob URL only.
+
+# Seller profile and sample-size presentation (PACT-123 / #455)
+
+Primary module: `frontend/src/features/pacts/` (`SellerProfilePanel.tsx`,
+`sellerProfileApi.ts`, `sellerProfilePresentation.ts`, `sellerProfileWorkflow.ts`,
+`sellerProfileFixtures.ts`, `sellerProfileTypes.ts`).
+
+## User workflow
+
+1. Open **Lookup & Profile -> Seller Profile** (`#nav-seller-profile`,
+   `#page-seller-profile`) or deep-link to `/seller/:address`. Enter a public seller
+   address and submit, or use the connected-wallet fallback when no explicit lookup
+   is set.
+2. Explicit **wallet-disconnected**, **loading**, **empty**, **error** (retryable when
+   temporary), **stale** and **refresh-failure** states are rendered. A failed refresh
+   keeps the last loaded profile visible with Retry refresh / Dismiss actions.
+3. Verified paid-history counts come only from the allowlisted PACT-005 summary
+   (`GET /reputation/:address/paid-history`). The panel shows sample-size eligibility,
+   threshold progress, repeated-client cap exclusions, uncounted categories
+   (refunded / disputed / cancelled), uncertainty, limitations, aggregate diagnostics
+   and freshness.
+4. Additive PACT-119 projection fields (`projectionVersion: 'pact-119.v1'`,
+   `uncertainty`, `projectedAt`, `digest`, `stale`) are accepted when present. When a
+   bare PACT-005 summary is returned the documented PACT-119 uncertainty envelope is
+   derived client-side and labelled as derived. Incomplete or inconsistent projections
+   are rejected with `VALIDATION`.
+5. Legacy counters from `GET /reputation/:address` load separately and render in an
+   amber dashed **Legacy / self-attested reputation** section labelled "Not verified
+   payment history". They are never added to verified counts, and a legacy endpoint
+   failure never blocks the verified profile.
+
+The dashboard remote renders the same host-exposed module via
+`host/SellerProfilePanel` so both surfaces share one parser, privacy guard and
+workflow. Full contract, state, privacy, responsive and screenshot details live in
+[`docs/design/seller-profile-presentation.md`](../../../../docs/design/seller-profile-presentation.md).
+
+## Tests
+
+- `sellerProfileApi.test.ts` — response parsing, PACT-119 derivation/projection
+  validation, privacy-field rejection, legacy dual-shape parsing, HTTP error mapping.
+- `sellerProfileWorkflow.test.ts` — reducer phases, refresh failure retention, fixture
+  transport scenarios (including stale projections and address matching).
+- `SellerProfilePanel.test.tsx` — deterministic SSR markup for every state plus the
+  threshold/cap/freshness/limitations view-model derivation, legacy separation,
+  accessibility labels and privacy notes.
+- `SellerProfilePanel.interaction.test.tsx` — jsdom interaction tests: wallet
+  disconnect/connect, loading, retry, refresh failure, stale, empty, legacy failure,
+  and no fetch before an address exists.
+
+## Buyer acceptance and funding (PACT-093 / #501)
+
+See [`buyerFunding/README.md`](./buyerFunding/README.md) for the buyer share-link
+journey: terms review, canonical-intent consent, funding states, invariants and
+rollback.

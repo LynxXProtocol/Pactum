@@ -1,0 +1,52 @@
+name: NPM Audit (sdk/js)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Check if package.json has dependencies to audit
+    id: check
+    run: |
+      FILE="sdk/js/package.json"
+      if [ ! -f "$FILE" ] || [ ! -s "$FILE" ]; then
+        echo "has_deps=false" >> "$GITHUB_OUTPUT"
+        echo "::notice title=Skipped::sdk/js/package.json is missing or empty. Skipping audit."
+        exit 0
+      fi
+
+      # Check if the package.json has any dependencies
+      HAS_DEPS=$(node -e "
+        const pkg = require('./$FILE');
+        const hasDeps = pkg.dependencies && Object.keys(pkg.dependencies).length > 0;
+        console.log(hasDeps ? 'true' : 'false');
+      ")
+
+      if [ "$HAS_DEPS" = "true" ]; then
+        echo "has_deps=true" >> "$GITHUB_OUTPUT"
+      else
+        echo "has_deps=false" >> "$GITHUB_OUTPUT"
+        echo "::notice title=Skipped::sdk/js/package.json has no production dependencies. Skipping audit."
+      fi
+    shell: bash
+  - name: Set up Node.js (.nvmrc)
+    if: steps.check.outputs.has_deps == 'true'
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Cache npm dependencies
+    if: steps.check.outputs.has_deps == 'true'
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-npm-audit-sdk/js-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-npm-audit-sdk/js-
+  - name: Install dependencies
+    if: steps.check.outputs.has_deps == 'true'
+    run: npm ci -w sdk/js --include-workspace-root=false --ignore-scripts --omit=dev
+    shell: bash
+  - name: Run npm audit
+    if: steps.check.outputs.has_deps == 'true'
+    run: |
+      echo "🔍 Running npm audit for workspace sdk/js..."
+      npm audit -w sdk/js --omit=dev --audit-level=high
+    shell: bash
