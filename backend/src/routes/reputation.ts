@@ -15,12 +15,16 @@ import {
 } from '../auth';
 import {
   CorrectionError,
+  NullPaidHistoryCacheClient,
+  PaidHistoryCache,
   PaidHistoryCorrectionService,
+  PaidHistoryFreshnessResolver,
   PaidHistoryProjectorStore,
+  PaidHistoryReadModel,
+  PostgresIndexerWatermark,
   PostgresPaidHistoryCorrectionStore,
   PostgresPaidHistoryProjectorStore,
   redactCorrectionForSubject,
-  toPublicPaidHistory,
 } from '../reputation/paid-history';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
@@ -28,9 +32,12 @@ const DEFAULT_HISTORY_DAYS = 30;
 const MAX_HISTORY_DAYS = 365;
 
 // Zod schema for validating the export certificate request
+// Updated to remove self-reported trustScore per PACT-088
 const exportCertificateSchema = z.object({
-  did: z.string().min(1, 'DID is required'),
-  trustScore: z.number().min(0).max(100, 'Trust score must be between 0 and 100'),
+  address: z
+    .string()
+    .transform((addr) => addr.trim().toUpperCase())
+    .refine((addr) => /^G[A-Z2-7]{55}$/.test(addr), 'Must be a valid Stellar address'),
 });
 
 const validateExportRequest = (req: Request, res: Response, next: NextFunction): void => {
@@ -94,6 +101,7 @@ export interface ReputationRouterOptions {
   authService?: AuthService;
   projectorStore?: PaidHistoryProjectorStore;
   correctionService?: PaidHistoryCorrectionService;
+  paidHistoryReadModel?: PaidHistoryReadModel;
 }
 
 export function createReputationRouter(
@@ -102,33 +110,110 @@ export function createReputationRouter(
   options: ReputationRouterOptions = {},
 ): Router {
   const router = Router();
-  const authService = options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
-  const projectorStore =
-    options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
+  const authService =
+    options.authService ?? new AuthService({ store: new PostgresAuthStore(pool) });
+  const projectorStore = options.projectorStore ?? new PostgresPaidHistoryProjectorStore(pool);
   const correctionService =
     options.correctionService ??
     new PaidHistoryCorrectionService({
       projectorStore,
       correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
     });
+  // Cache-aside paid-history reads with versioned keys plus a freshness envelope;
+  // without Redis configured this is a rebuild-per-request read model whose only
+  // added behaviour is the explicit stale/fresh status (PACT-126 / #458).
+  const readModel =
+    options.paidHistoryReadModel ??
+    new PaidHistoryReadModel(
+      new PaidHistoryCache(new NullPaidHistoryCacheClient()),
+      correctionService,
+      new PaidHistoryFreshnessResolver(new PostgresIndexerWatermark(pool)),
+    );
   const authenticate = requireAuth(authService);
 
-  // POST /export/certificate - Exports a Reputation Certificate (VC)
+  /**
+   * POST /export/certificate - Exports a Reputation Certificate (VC)
+   *
+   * PACT-088: This endpoint now derives trust score from verified facts only.
+   * Caller-provided scores are no longer accepted. The certificate is issued based on:
+   * 1. Authenticated ownership of the address
+   * 2. Verified on-chain trust score from Soroban (if available)
+   * 3. Verified paid-history eligibility evaluation (PACT-005 policy)
+   *
+   * The returned certificate is versioned and contains only objective, verifiable data.
+   */
   router.post(
     '/export/certificate',
+    authenticate,
     validateExportRequest,
     async (req: Request, res: Response, next: NextFunction) => {
       try {
-        const { did, trustScore } = req.body;
+        const { address } = req.body;
+        const actorAddresses = getSubjectAddresses(req.auth!);
+        const isOwner = subjectControlsAddress(req.auth, address);
 
-        // Generate the Verifiable Credential using our KMS-backed service
-        const token = await CertificateService.generateReputationCertificate(did, trustScore);
+        if (!isOwner) {
+          res.status(403).json({
+            error: 'FORBIDDEN',
+            message: 'You can only export a certificate for an address you control',
+          });
+          return;
+        }
+
+        // Fetch verified trust score from Soroban if available
+        let trustScore: number | null = null;
+        if (sorobanClient) {
+          try {
+            trustScore = await sorobanClient.getTrustScore(address);
+          } catch (error) {
+            console.warn(
+              `[reputation] Could not fetch on-chain trust score for ${address}:`,
+              error,
+            );
+          }
+        }
+
+        // Fetch verified paid-history evaluation per PACT-005. Served through the
+        // versioned cache-aware read model so certificates carry the same
+        // freshness envelope as public paid-history reads (PACT-126 / #458).
+        let paidHistorySummary;
+        let paidHistoryFreshness;
+        try {
+          const read = await readModel.read(address);
+          paidHistorySummary = read.summary;
+          paidHistoryFreshness = read.freshness;
+        } catch (error) {
+          console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
+          res.status(500).json({
+            error: 'Failed to evaluate verified paid history',
+          });
+          return;
+        }
+
+        // Construct DID from verified address
+        const did = `did:pactum:${address}`;
+
+        // Generate the Verifiable Credential with verified data
+        const token = await CertificateService.generateReputationCertificate(
+          did,
+          trustScore,
+          paidHistorySummary,
+        );
 
         res.status(200).json({
           message: 'Certificate generated successfully',
           certificate: token,
+          verifiedData: {
+            address,
+            trustScore,
+            paidHistoryEligible: paidHistorySummary.eligible,
+            policyVersion: paidHistorySummary.policyVersion,
+            freshnessStatus: paidHistoryFreshness.status,
+            freshnessReasons: paidHistoryFreshness.reasons,
+          },
         });
       } catch (error) {
+        if (handleAuthError(res, error)) return;
         console.error('Error generating certificate:', error);
         res.status(500).json({
           error: 'Internal Server Error',
@@ -214,8 +299,10 @@ export function createReputationRouter(
     }
 
     try {
-      const rebuilt = await correctionService.rebuildForSubject(address);
-      res.status(200).json(toPublicPaidHistory(rebuilt.summary));
+      const read = await readModel.read(address);
+      res.setHeader('X-Paid-History-Cache', read.cacheHit ? 'HIT' : 'MISS');
+      res.setHeader('X-Paid-History-Freshness', read.freshness.status);
+      res.status(200).json({ ...read.summary, freshness: read.freshness });
     } catch (error) {
       console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
       res.status(500).json({ error: 'Failed to evaluate paid history' });
@@ -239,7 +326,8 @@ export function createReputationRouter(
       if (!isReviewer && !isSubject) {
         res.status(403).json({
           error: 'FORBIDDEN',
-          message: 'Only the subject or an authorized reviewer may inspect paid-history corrections',
+          message:
+            'Only the subject or an authorized reviewer may inspect paid-history corrections',
         });
         return;
       }
@@ -286,10 +374,14 @@ export function createReputationRouter(
           idempotencyKey: parsed.data.idempotencyKey,
           correctedFields: parsed.data.correctedFields,
         });
-        const rebuilt = await correctionService.rebuildForSubject(address);
+        // Reconcile the cache immediately: the corrected summary replaces any
+        // cached pre-correction entry, and the idempotent replay of this request
+        // cannot republish superseded counts.
+        const read = await readModel.refresh(address);
         res.status(201).json({
           correction,
-          summary: toPublicPaidHistory(rebuilt.summary),
+          summary: read.summary,
+          freshness: read.freshness,
         });
       } catch (error) {
         if (handleAuthError(res, error)) return;

@@ -29,7 +29,7 @@ describe('Immutable Database Migration Tooling (Pactum #125)', () => {
 });
 
 describe('Migration Prefix Collision Guard (Pactum #232)', () => {
-  it('should verify that all live migrations in migrations/ have unique sequential prefixes', () => {
+  it('should verify that all live migrations in migrations/ have unique prefixes except grandfathered historical files', () => {
     const migrationsDir = path.join(__dirname, 'migrations');
     const files = fs.readdirSync(migrationsDir).filter((f: string) => f.endsWith('.sql'));
 
@@ -39,8 +39,51 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
       true,
       `Live migrations contain collisions or invalid format: ${result.errors.join('; ')}`,
     );
-    assert.equal(result.duplicates.size, 0);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013', '019']);
     assert.ok(files.length >= 11, `Expected at least 11 migrations, found ${files.length}`);
+  });
+
+  it('should preserve the applied migration filenames and keep the inbox migration separate', () => {
+    const migrationsDir = path.join(__dirname, 'migrations');
+    const files = new Set(
+      fs.readdirSync(migrationsDir).filter((f: string) => f.endsWith('.sql')),
+    );
+
+    for (const preservedName of [
+      '012_auth_and_pacts.sql',
+      '012_profile_data_controls.sql',
+      '012_transaction_intents.sql',
+      '013_evidence.sql',
+      '013_paid_history_facts_and_corrections.sql',
+    ]) {
+      assert.equal(files.has(preservedName), true, `Missing preserved migration ${preservedName}`);
+    }
+    assert.equal(files.has('015_pact_inbox_indexes.sql'), true);
+  });
+
+  it('should reject new files that reuse a grandfathered migration prefix', () => {
+    const withNewCollision = [
+      '012_auth_and_pacts.sql',
+      '012_profile_data_controls.sql',
+      '012_transaction_intents.sql',
+      '012_new_feature.sql',
+    ];
+
+    const result = validateMigrationPrefixList(withNewCollision);
+    assert.equal(result.valid, false);
+    assert.equal(result.duplicates.get('012')?.length, 4);
+    assert.ok(
+      result.errors.some((err: string) => err.includes("Duplicate migration prefix '012'")),
+    );
+  });
+
+  it('rejects new files sharing the historical 019 prefix', () => {
+    const result = validateMigrationPrefixList([
+      '019_delivery_revisions.sql',
+      '019_pact_payment_projections.sql',
+      '019_new_feature.sql',
+    ]);
+    assert.equal(result.valid, false);
   });
 
   it('should detect duplicate numeric prefixes across multiple migration files', () => {
@@ -76,6 +119,6 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
     const result = validateMigrationPrefixList(validList);
     assert.equal(result.valid, true);
     assert.equal(result.errors.length, 0);
-    assert.equal(result.duplicates.size, 0);
+    assert.deepEqual([...result.duplicates.keys()].sort(), []);
   });
 });

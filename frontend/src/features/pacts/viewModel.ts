@@ -17,7 +17,7 @@ export interface SafePactParty {
 }
 
 export interface SafePactSummary {
-  id: number;
+  id: Commitment['id'];
   status: Commitment['status'];
   outcome: Commitment['outcome'];
   dueAt: number;
@@ -82,8 +82,8 @@ export function buildPactViewModel(input: BuildPactViewModelInput): PactViewMode
     id: commitment.id,
     status: commitment.status,
     outcome: commitment.outcome,
-    dueAt: commitment.due_at,
-    stale: commitment.status === 'Pending' && commitment.due_at * 1000 < nowMs,
+    dueAt: Number(commitment.due_at),
+    stale: commitment.status === 'Pending' && Number(commitment.due_at) * 1000 < nowMs,
     parties: showParties
       ? [
           { address: commitment.issuer, role: 'issuer' },

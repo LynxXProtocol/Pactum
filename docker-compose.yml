@@ -95,6 +95,7 @@ services:
       PACTUM_NETWORK: ${PACTUM_NETWORK:-testnet}
       SOROBAN_RPC_URL: ${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org:443}
       SOROBAN_NETWORK_PASSPHRASE: ${SOROBAN_NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}
+      # Default matches config/networks/testnet.json (verified by `npm run check:manifests`).
       SOROBAN_CONTRACT_ID: ${SOROBAN_CONTRACT_ID:-CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E}
       REDIS_CLUSTER_NODES: redis-node-0:6379,redis-node-1:6379,redis-node-2:6379,redis-node-3:6379,redis-node-4:6379,redis-node-5:6379
       REPUTATION_CACHE_TTL_SECONDS: ${REPUTATION_CACHE_TTL_SECONDS:-300}
@@ -140,6 +141,7 @@ services:
       PACTUM_NETWORK: ${PACTUM_NETWORK:-testnet}
       SOROBAN_RPC_URL: ${SOROBAN_RPC_URL:-https://soroban-testnet.stellar.org:443}
       SOROBAN_NETWORK_PASSPHRASE: ${SOROBAN_NETWORK_PASSPHRASE:-Test SDF Network ; September 2015}
+      # Default matches config/networks/testnet.json (verified by `npm run check:manifests`).
       SOROBAN_CONTRACT_ID: ${SOROBAN_CONTRACT_ID:-CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E}
       REDIS_CLUSTER_NODES: redis-node-0:6379,redis-node-1:6379,redis-node-2:6379,redis-node-3:6379,redis-node-4:6379,redis-node-5:6379
       INDEXER_FINALITY_DEPTH: ${INDEXER_FINALITY_DEPTH:-2}

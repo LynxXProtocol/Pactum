@@ -13,6 +13,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { getCorrelationId, withCorrelationContext } from '../logger/correlation';
 import { logger } from '../logger/logger';
+import { SponsorshipBudget } from '../sponsorship/sponsorshipBudget';
 
 export enum CommitmentStatus {
   Pending = 0,
