@@ -1,0 +1,196 @@
+name: Promote release artifacts
+
+# PACT-138 (issue #462): safe, repeatable promotion of ONE tested artifact
+# set through staging and then production. The promotion manifest
+# (scripts/ci/promotion-manifest.mjs) pins the git SHA and a SHA-256 for
+# every artifact; each environment re-verifies checksums before deploying
+# and fails closed on any mismatch, missing/extra file, skipped staging,
+# or missing production approval. See docs/DEPLOYMENT.md.
+#
+# This workflow never rebuilds artifacts: it downloads the exact artifact
+# bundle a previous build/test run produced and promotes those bytes.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Environment to promote to
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      artifact_run_id:
+        description: Workflow run id that produced the tested artifact bundle
+        required: true
+        type: string
+      git_sha:
+        description: Git SHA the artifacts were built from
+        required: true
+        type: string
+      staged_manifest_digest:
+        description: >-
+          Production only: digest of the manifest staging accepted
+          (printed by the staging promotion run)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  # One promotion per environment at a time; never cancel a promotion
+  # mid-flight (a half-promoted environment is worse than a queued one).
+  group: promote-${{ inputs.target_environment }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify promotion manifest and checksums
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      manifest_digest: ${{ steps.manifest.outputs.digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download tested artifact bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: promotion/artifacts
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Create and verify promotion manifest (fail closed)
+        id: manifest
+        env:
+          TARGET: ${{ inputs.target_environment }}
+          GIT_SHA: ${{ inputs.git_sha }}
+          STAGED_DIGEST: ${{ inputs.staged_manifest_digest }}
+          # The dispatching operator is the approval record for production;
+          # the production environment's required-reviewers rule (repo
+          # settings) is the second, independent approval gate.
+          APPROVED_BY: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = "staging" ]; then
+            FROM=build
+          else
+            FROM=staging
+            if [ -z "$STAGED_DIGEST" ]; then
+              echo "::error::Production promotion requires staged_manifest_digest" >&2
+              exit 1
+            fi
+          fi
+          # Manifest lists every file in the bundle; verify then re-hashes
+          # them and rejects extras, so the deployed set is exactly this set.
+          (cd promotion/artifacts && find . -type f -print0 | sort -z) > promotion/files.bin
+          mapfile -d '' -t FILES < promotion/files.bin
+          FILES=("${FILES[@]#./}")
+          APPROVAL_ARGS=()
+          if [ "$TARGET" = "production" ]; then
+            APPROVAL_ARGS=(--approved-by "$APPROVED_BY")
+          fi
+          node scripts/ci/promotion-manifest.mjs create \
+            --git-sha "$GIT_SHA" --from "$FROM" --to "$TARGET" \
+            --root promotion/artifacts "${APPROVAL_ARGS[@]}" \
+            --out promotion/manifest.json \
+            "${FILES[@]}" 
+          if [ "$TARGET" = "production" ]; then
+            node scripts/ci/promotion-manifest.mjs verify \
+              --manifest promotion/manifest.json --root promotion/artifacts \
+              --to production --approved-by "$APPROVED_BY" \
+              --staged-manifest-digest "$STAGED_DIGEST"
+          else
+            node scripts/ci/promotion-manifest.mjs verify \
+              --manifest promotion/manifest.json --root promotion/artifacts \
+              --to staging
+          fi
+          DIGEST="$(node -e "console.log(require('./promotion/manifest.json').digest)")"
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "Promotion manifest digest: $DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload verified bundle for the deploy job
+        uses: actions/upload-artifact@v4
+        with:
+          name: promotion-bundle-${{ inputs.target_environment }}
+          path: promotion/
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    name: Deploy verified artifacts
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Environment protection rules (required reviewers for production,
+    # branch restrictions) are configured in repository settings; this job
+    # cannot start until they pass. See docs/DEPLOYMENT.md.
+    environment:
+      name: ${{ inputs.target_environment }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Download verified bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: promotion-bundle-${{ inputs.target_environment }}
+          path: promotion
+
+      - name: Re-verify checksums immediately before deploy
+        env:
+          TARGET: ${{ inputs.target_environment }}
+          STAGED_DIGEST: ${{ inputs.staged_manifest_digest }}
+          APPROVED_BY: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = "production" ]; then
+            node scripts/ci/promotion-manifest.mjs verify \
+              --manifest promotion/manifest.json --root promotion/artifacts \
+              --to production --approved-by "$APPROVED_BY" \
+              --staged-manifest-digest "$STAGED_DIGEST"
+          else
+            node scripts/ci/promotion-manifest.mjs verify \
+              --manifest promotion/manifest.json --root promotion/artifacts \
+              --to staging
+          fi
+
+      # Staging bring-up additionally runs the fail-closed staging guard
+      # against the environment's own env file (never committed):
+      #   node deploy/payment-pacts/staging/validate-staging.mjs --env .env.staging
+
+      # The environment-specific deploy command consumes ONLY the verified
+      # files under promotion/artifacts. It is intentionally not a rebuild:
+      # what staging tested is byte-for-byte what production receives.
+      # Operators wire the real deploy target here per docs/DEPLOYMENT.md;
+      # until then this step records the verified promotion in the summary.
+      - name: Record promotion
+        env:
+          TARGET: ${{ inputs.target_environment }}
+          GIT_SHA: ${{ inputs.git_sha }}
+          DIGEST: ${{ needs.verify.outputs.manifest_digest }}
+        run: |
+          {
+            echo "### Promotion to $TARGET"
+            echo "- git SHA: \`$GIT_SHA\`"
+            echo "- manifest digest: \`$DIGEST\`"
+            echo "- artifacts: verified checksums under promotion/artifacts"
+          } >> "$GITHUB_STEP_SUMMARY"
