@@ -22,6 +22,7 @@
 
 import {
   Address,
+  Asset,
   FeeBumpTransaction,
   Networks,
   StrKey,
@@ -88,6 +89,7 @@ export interface ExplainedAssetAmount {
   readonly assetId: string;
   readonly amountRaw: string;
   readonly amountFormatted?: string;
+  readonly decimals?: number;
   readonly assetSupported: boolean;
 }
 
@@ -96,6 +98,21 @@ export interface ExplainedFeeBump {
   readonly maxFeeStroops: string;
   readonly innerTxHash: string;
   readonly outerSignatureCount: number;
+}
+
+/**
+ * A SEP-41 `transfer(from, to, amount)` the signer authorizes inside a
+ * Soroban auth entry's invocation tree (e.g. the registry dispute stake,
+ * which the registry pulls from the caller through its configured
+ * DisputeToken contract). Decoded from the exact prepared transaction, so
+ * token contract and amount are authoritative — never assumed.
+ */
+export interface ExplainedAuthorizedTransfer {
+  /** Token contract the transfer is authorized on. */
+  readonly contractId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly transfer: ExplainedAssetAmount;
 }
 
 export interface ExplainedSorobanCall {
@@ -112,6 +129,8 @@ export interface ExplainedSorobanCall {
   readonly recipient?: string;
   readonly sender?: string;
   readonly transfer?: ExplainedAssetAmount;
+  /** Token transfers authorized in this call's auth-entry invocation trees. */
+  readonly authorizedTransfers?: readonly ExplainedAuthorizedTransfer[];
   readonly authorizers: readonly string[];
   readonly sourceAccount?: string;
 }
@@ -230,12 +249,15 @@ const KNOWN_PACT_ACTIONS: Readonly<Record<string, string>> = Object.freeze({
   approve: 'Approve token allowance',
 });
 
-const DEFAULT_ALLOWED_PASSPHRASES: readonly string[] = Object.freeze([
-  PACTUM_NETWORK_PASSPHRASE,
-  Networks.TESTNET,
-  Networks.STANDALONE,
-  'Standalone Network ; February 2017',
-]);
+// Resolve after module initialization because wallet re-exports this module.
+function defaultAllowedPassphrases(): readonly string[] {
+  return Object.freeze([
+    PACTUM_NETWORK_PASSPHRASE,
+    Networks.TESTNET,
+    Networks.STANDALONE,
+    'Standalone Network ; February 2017',
+  ]);
+}
 
 const DEFAULT_KNOWN_ASSETS: Readonly<Record<string, KnownAssetInfo>> = Object.freeze({
   native: Object.freeze({ code: 'XLM', decimals: 7 }),
@@ -397,6 +419,68 @@ function extractSorobanAuthAddresses(
   return addresses;
 }
 
+/**
+ * Walks auth-entry invocation trees (bounded depth/count) and decodes every
+ * SEP-41 `transfer(from, to, amount)` the signer is being asked to authorize
+ * as a sub-call — e.g. the dispute stake the registry pulls through its
+ * configured DisputeToken contract. This is the authoritative token/amount
+ * for such sub-calls: it comes from the exact prepared transaction.
+ */
+function extractAuthorizedTransfers(
+  authEntries: readonly xdr.SorobanAuthorizationEntry[] | undefined,
+  knownAssets: Readonly<Record<string, KnownAssetInfo>>,
+  networkPassphrase: string,
+): ExplainedAuthorizedTransfer[] {
+  if (!authEntries || authEntries.length === 0) return [];
+  const transfers: ExplainedAuthorizedTransfer[] = [];
+  const visit = (invocation: xdr.SorobanAuthorizedInvocation, depth: number): void => {
+    if (depth > MAX_SCVAL_DEPTH || transfers.length >= MAX_SCVAL_ITEMS) return;
+    try {
+      const fn = invocation.function();
+      if (fn.switch().name === 'sorobanAuthorizedFunctionTypeContractFn') {
+        const call = fn.contractFn();
+        const functionName = call.functionName().toString('utf8');
+        const args = call.args();
+        if (functionName === 'transfer' && args.length >= 3) {
+          const from = tryExtractAddress(args[0]);
+          const to = tryExtractAddress(args[1]);
+          const amountRaw = tryExtractIntegerString(args[2]);
+          const contractId = Address.fromScAddress(call.contractAddress()).toString();
+          if (from && to && amountRaw !== undefined) {
+            const assetMeta = resolveContractAsset(contractId, knownAssets, networkPassphrase);
+            transfers.push({
+              contractId,
+              from,
+              to,
+              transfer: {
+                assetCode: assetMeta.assetCode,
+                assetId: assetMeta.assetId,
+                amountRaw,
+                amountFormatted: formatAtomicAmount(amountRaw, assetMeta.decimals),
+                decimals: assetMeta.decimals,
+                assetSupported: assetMeta.assetSupported,
+              },
+            });
+          }
+        }
+      }
+      for (const sub of invocation.subInvocations()) visit(sub, depth + 1);
+    } catch {
+      // Ignore a malformed invocation node without crashing the explanation;
+      // a stake transfer that cannot be decoded simply is not established,
+      // and the preview layer blocks signing in that case.
+    }
+  };
+  for (const entry of authEntries) {
+    try {
+      visit(entry.rootInvocation(), 0);
+    } catch {
+      // Ignore malformed auth entry without crashing.
+    }
+  }
+  return transfers;
+}
+
 function resolveClassicAsset(
   asset: { isNative?: () => boolean; code?: string; issuer?: string } | undefined,
   knownAssets: Readonly<Record<string, KnownAssetInfo>>,
@@ -425,7 +509,20 @@ function resolveClassicAsset(
 function resolveContractAsset(
   contractId: string,
   knownAssets: Readonly<Record<string, KnownAssetInfo>>,
+  networkPassphrase?: string,
 ): { assetCode: string; assetId: string; decimals: number; assetSupported: boolean } {
+  // The native asset's Stellar Asset Contract is XLM, not an unknown token:
+  // a transfer authorized on it (e.g. a dispute stake configured to the
+  // native SAC) is established as XLM from the contract id itself.
+  if (networkPassphrase) {
+    try {
+      if (contractId === Asset.native().contractId(networkPassphrase)) {
+        return { assetCode: 'XLM', assetId: 'native', decimals: 7, assetSupported: true };
+      }
+    } catch {
+      // Unknown passphrase: fall through to the known-assets table.
+    }
+  }
   const info = knownAssets[contractId];
   if (info) {
     return {
@@ -503,7 +600,7 @@ export function explainTransactionEnvelope(
 
   const networkPassphrase = options.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE;
   const allowedPassphrases =
-    options.allowedNetworkPassphrases ?? DEFAULT_ALLOWED_PASSPHRASES;
+    options.allowedNetworkPassphrases ?? defaultAllowedPassphrases();
   assertAllowedNetwork(networkPassphrase, allowedPassphrases);
 
   let rawEnvelope: xdr.TransactionEnvelope;
@@ -621,9 +718,11 @@ export function explainTransactionEnvelope(
       }
 
       const invokeArgs = hostFn.invokeContract();
-      const contractId = StrKey.encodeContract(
-        Buffer.from(invokeArgs.contractAddress().contractId()),
-      );
+      const contractHash = invokeArgs.contractAddress().contractId();
+      if (!(contractHash instanceof Uint8Array) || contractHash.length !== 32) {
+        throw new Error('Invalid contract address in transaction envelope');
+      }
+      const contractId = StrKey.encodeContract(Buffer.from(contractHash));
       const functionName = invokeArgs.functionName().toString('utf8');
       const scArgs = invokeArgs.args();
       const boundedArgs = scArgs.slice(0, MAX_SCVAL_ITEMS).map((a) => summarizeBoundedScVal(a).summary);
@@ -632,6 +731,19 @@ export function explainTransactionEnvelope(
       }
 
       const authAddresses = extractSorobanAuthAddresses(invokeOp.auth());
+      const authorizedTransfers = extractAuthorizedTransfers(
+        invokeOp.auth(),
+        knownAssets,
+        networkPassphrase,
+      );
+      for (const authorized of authorizedTransfers) {
+        if (!authorized.transfer.assetSupported) {
+          hasUnsupportedAssets = true;
+          uncertaintyWarnings.push(
+            `Operation #${index} authorizes a transfer on an unrecognized token contract (${authorized.contractId.slice(0, 8)}...${authorized.contractId.slice(-4)}).`,
+          );
+        }
+      }
       for (const authAddr of authAddresses) {
         addSignerRole(
           signerRoles,
@@ -668,7 +780,7 @@ export function explainTransactionEnvelope(
         recipient = tryExtractAddress(scArgs[1]);
         const amountRaw = tryExtractIntegerString(scArgs[2]);
         if (amountRaw !== undefined) {
-          const assetMeta = resolveContractAsset(contractId, knownAssets);
+          const assetMeta = resolveContractAsset(contractId, knownAssets, networkPassphrase);
           if (!assetMeta.assetSupported) {
             hasUnsupportedAssets = true;
             uncertaintyWarnings.push(
@@ -680,14 +792,24 @@ export function explainTransactionEnvelope(
             assetId: assetMeta.assetId,
             amountRaw,
             amountFormatted: formatAtomicAmount(amountRaw, assetMeta.decimals),
+            decimals: assetMeta.decimals,
             assetSupported: assetMeta.assetSupported,
           };
         }
       } else if (
-        (functionName === 'fund' ||
-          functionName === 'fund_escrow' ||
-          functionName === 'create_commitment' ||
+        (functionName === 'create_commitment' ||
+          functionName === 'create_milestone_commitment' ||
           functionName === 'create_pact') &&
+        scArgs.length >= 2
+      ) {
+        // Args by role: (issuer, counterparty, terms_hash, due_at,
+        // resolver, ...). The resolver may be a contract address — it is
+        // not an asset contract, and vote_threshold is not an amount.
+        // Creating a commitment moves no tokens.
+        sender = tryExtractAddress(scArgs[0]);
+        recipient = tryExtractAddress(scArgs[1]);
+      } else if (
+        (functionName === 'fund' || functionName === 'fund_escrow') &&
         scArgs.length >= 2
       ) {
         // Inspect bounded args for address + integer amount hints without assuming private memo fields
@@ -705,7 +827,7 @@ export function explainTransactionEnvelope(
         }
         const assetContractArg = addresses.find((a) => a.startsWith('C'));
         if (assetContractArg && amounts.length >= 1) {
-          const assetMeta = resolveContractAsset(assetContractArg, knownAssets);
+          const assetMeta = resolveContractAsset(assetContractArg, knownAssets, networkPassphrase);
           if (!assetMeta.assetSupported) {
             hasUnsupportedAssets = true;
             uncertaintyWarnings.push(
@@ -720,6 +842,7 @@ export function explainTransactionEnvelope(
               amounts[amounts.length - 1],
               assetMeta.decimals,
             ),
+            decimals: assetMeta.decimals,
             assetSupported: assetMeta.assetSupported,
           };
         }
@@ -743,6 +866,7 @@ export function explainTransactionEnvelope(
         ...(recipient ? { recipient } : {}),
         ...(sender ? { sender } : {}),
         ...(transfer ? { transfer } : {}),
+        ...(authorizedTransfers.length > 0 ? { authorizedTransfers } : {}),
         authorizers: authAddresses,
         ...(opSource ? { sourceAccount: opSource } : {}),
       });
@@ -762,6 +886,7 @@ export function explainTransactionEnvelope(
         assetId: assetMeta.assetId,
         amountRaw: op.amount,
         amountFormatted: op.amount,
+        decimals: assetMeta.decimals,
         assetSupported: assetMeta.assetSupported,
       };
       operations.push({
@@ -784,6 +909,7 @@ export function explainTransactionEnvelope(
         assetId: assetMeta.assetId,
         amountRaw: op.startingBalance,
         amountFormatted: op.startingBalance,
+        decimals: assetMeta.decimals,
         assetSupported: assetMeta.assetSupported,
       };
       operations.push({

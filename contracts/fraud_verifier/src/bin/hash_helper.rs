@@ -10,6 +10,21 @@ fn decode_hex(s: &str) -> Vec<u8> {
 }
 
 fn main() {
+    // Debug builds of the field arithmetic need more than the 1 MiB default
+    // main-thread stack on Windows. Run the hash on a thread with a stack size
+    // that matches the 8 MiB default used on Linux CI runners.
+    let result = std::thread::Builder::new()
+        .name("hash_helper".to_owned())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(run)
+        .expect("failed to spawn hash_helper thread")
+        .join();
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+fn run() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
         eprintln!("Usage: hash_helper <num_inputs> <hex_input_1> ...");

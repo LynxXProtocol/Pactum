@@ -1,8 +1,5 @@
 import { ZodError } from 'zod';
-import {
-  isSettlementError,
-  type SettlementErrorCode,
-} from '@pactum/settlement';
+import { isSettlementError, type SettlementErrorCode } from '@pactum/settlement';
 import { redactSensitiveData } from '../logger/logger';
 
 export type ApplicationErrorCode =
@@ -16,6 +13,7 @@ export type ApplicationErrorCode =
   | 'SERVICE_UNAVAILABLE'
   | 'TRANSACTION_FAILED'
   | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'EVIDENCE_REFERENCE_INVALID'
   | 'INTERNAL_ERROR';
 
 export interface ApiErrorBody {
@@ -30,7 +28,7 @@ export interface ApiErrorEnvelope {
   error: ApiErrorBody;
 }
 
-const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = {
+const SETTLEMENT_SAFE_MESSAGES: Readonly<Partial<Record<SettlementErrorCode, string>>> = {
   PACT_NOT_FOUND: 'The requested payment pact was not found.',
   POLICY_NOT_FOUND: 'The accepted settlement policy for this pact could not be found.',
   POLICY_MISMATCH: 'The pact policy version does not match the accepted policy.',
@@ -42,16 +40,18 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = 
   INSUFFICIENT_FUNDS: 'The buyer has insufficient available balance to fund this pact.',
   DELIVERY_EMPTY: 'Delivery content cannot be empty.',
   DIGEST_MISMATCH: 'The provided content or evidence digest does not match the payload.',
-  IDEMPOTENCY_KEY_REUSED:
-    'This idempotency key was already used with a different request payload.',
+  IDEMPOTENCY_KEY_REUSED: 'This idempotency key was already used with a different request payload.',
   REVISION_CONFLICT:
     'The expected revision does not match the current pact revision. Reload and retry.',
-  REVISION_LIMIT_EXCEEDED: 'The maximum number of delivery revisions for this pact has been reached.',
+  REVISION_LIMIT_EXCEEDED:
+    'The maximum number of delivery revisions for this pact has been reached.',
   REVISION_NOT_FOUND: 'The requested delivery revision was not found.',
   STALE_REVISION: 'Only the latest delivery revision can be approved.',
-  APPROVAL_REQUIRED: 'Buyer approval of the latest delivery revision is required before settlement.',
+  APPROVAL_REQUIRED:
+    'Buyer approval of the latest delivery revision is required before settlement.',
   INVALID_REQUEST: 'The request is invalid.',
-  CANONICAL_DUE_TIME_MISMATCH: 'The pact due time does not match the canonical registry commitment.',
+  CANONICAL_DUE_TIME_MISMATCH:
+    'The pact due time does not match the canonical registry commitment.',
   DEADLINE_NOT_ELAPSED: 'The delivery deadline and grace window have not elapsed yet.',
   DELIVERY_ALREADY_SUBMITTED: 'A delivery revision has already been submitted for this pact.',
   UNSUPPORTED_NETWORK: 'The pact network is not supported by the accepted settlement policy.',
@@ -60,7 +60,7 @@ const SETTLEMENT_SAFE_MESSAGES: Readonly<Record<SettlementErrorCode, string>> = 
   ESCALATION_NOT_AVAILABLE: 'Escalation is not currently available for this pact.',
 };
 
-const APP_SAFE_MESSAGES: Readonly<Record<ApplicationErrorCode, string>> = {
+const APP_SAFE_MESSAGES: Readonly<Partial<Record<ApplicationErrorCode, string>>> = {
   ...SETTLEMENT_SAFE_MESSAGES,
   UNAUTHORIZED: 'Authentication is required to perform this action.',
   FORBIDDEN: 'You do not have permission to perform this action.',
@@ -71,6 +71,8 @@ const APP_SAFE_MESSAGES: Readonly<Record<ApplicationErrorCode, string>> = {
   SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Please retry shortly.',
   TRANSACTION_FAILED: 'Blockchain transaction submission failed.',
   IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header or idempotencyKey field is required.',
+  EVIDENCE_REFERENCE_INVALID:
+    'Every evidence id must name evidence the pact seller uploaded to this pact.',
   INTERNAL_ERROR: 'An unexpected internal error occurred.',
 };
 
@@ -84,6 +86,7 @@ const APP_STATUS_BY_CODE: Readonly<Partial<Record<ApplicationErrorCode, number>>
   SERVICE_UNAVAILABLE: 503,
   TRANSACTION_FAILED: 502,
   IDEMPOTENCY_KEY_REQUIRED: 400,
+  EVIDENCE_REFERENCE_INVALID: 422,
   INTERNAL_ERROR: 500,
 };
 
@@ -122,7 +125,8 @@ export class AppError extends Error {
     this.name = 'AppError';
     this.code = options.code;
     this.status = options.status ?? APP_STATUS_BY_CODE[options.code] ?? 500;
-    this.safeMessage = options.safeMessage ?? APP_SAFE_MESSAGES[options.code];
+    this.safeMessage =
+      options.safeMessage ?? APP_SAFE_MESSAGES[options.code] ?? 'Payment pact operation rejected.';
     this.details = sanitizeErrorDetails(options.details);
     if (options.cause !== undefined) {
       (this as { cause?: unknown }).cause = options.cause;
@@ -171,7 +175,7 @@ export function toAppError(err: unknown): AppError {
       safeMessage: APP_SAFE_MESSAGES.VALIDATION_ERROR,
       internalMessage: err.message,
       details: {
-        fields: err.errors.map((issue) => ({
+        fields: err.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         })),
@@ -204,5 +208,8 @@ export function toAppError(err: unknown): AppError {
 }
 
 export function getSafeMessageForCode(code: ApplicationErrorCode): string {
-  return APP_SAFE_MESSAGES[code];
+  return APP_SAFE_MESSAGES[code] ?? 'Payment pact operation rejected.';
 }
+
+export { SupportError, isSupportError } from './supportErrors';
+export type { SupportErrorCode, SupportErrorDetails } from './supportErrors';

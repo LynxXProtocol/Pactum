@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "contract": "fraud_verifier",
+  "crate": "pactum-fraud-verifier",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/fraud_verifier/src/lib.rs",
+  "abiHash": "sha256:592aa024ec8a6f7e30e3a20d705b360a61d72171096e100de2a883e577501ccd",
+  "methodCount": 6,
+  "typeCount": 2,
+  "errorCount": 0,
+  "methods": [
+    {
+      "name": "get_stake",
+      "params": [],
+      "returns": "i128"
+    },
+    {
+      "name": "is_batch_fraudulent",
+      "params": [
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "is_slashed",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "register_batch",
+      "params": [
+        {
+          "name": "sequencer",
+          "type": "Address"
+        },
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        },
+        {
+          "name": "claimed_batch_root",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "register_sequencer",
+      "params": [
+        {
+          "name": "sequencer",
+          "type": "Address"
+        },
+        {
+          "name": "stake",
+          "type": "i128"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "submit_fraud_proof",
+      "params": [
+        {
+          "name": "challenger",
+          "type": "Address"
+        },
+        {
+          "name": "batch_ledger_seq",
+          "type": "u32"
+        },
+        {
+          "name": "leaf_pos",
+          "type": "u32"
+        },
+        {
+          "name": "commitment",
+          "type": "CommitmentData"
+        },
+        {
+          "name": "proof",
+          "type": "MerkleProof"
+        }
+      ],
+      "returns": "bool"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::CommitmentData",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "types::MerkleProof",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "siblings",
+          "type": "Vec<BytesN<32>>"
+        },
+        {
+          "name": "path_bits",
+          "type": "Vec<u32>"
+        }
+      ]
+    }
+  ],
+  "errors": []
+}
