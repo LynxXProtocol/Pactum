@@ -37,6 +37,7 @@ export type OpenApiOperation = {
   tags?: string[];
   parameters?: OpenApiParameter[];
   requestBody?: OpenApiRequestBody;
+  security?: Array<Record<string, string[]>>;
   responses: Record<string, OpenApiResponse>;
 };
 
@@ -62,6 +63,7 @@ export type OpenApiSpec = {
   servers: Array<{ url: string; description?: string }>;
   paths: Record<string, OpenApiPathItem>;
   components: {
+    securitySchemes?: Record<string, unknown>;
     schemas: Record<string, unknown>;
   };
 };
@@ -75,57 +77,59 @@ export function zodToOpenApiSchema(schema: any): Record<string, unknown> {
   }
 
   const def = schema._def;
-  const typeName = def.typeName;
+  const typeName = def.type;
 
   switch (typeName) {
-    case 'ZodString': {
+    case 'string': {
       const res: Record<string, unknown> = { type: 'string' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minLength = check.value;
-          if (check.kind === 'max') res.maxLength = check.value;
-          if (check.kind === 'datetime') res.format = 'date-time';
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'min_length' || c.check === 'min') res.minLength = c.minimum ?? c.value;
+          if (c.check === 'max_length' || c.check === 'max') res.maxLength = c.maximum ?? c.value;
+          if (c.check === 'string_format' && c.format === 'datetime') res.format = 'date-time';
         }
       }
       return res;
     }
-    case 'ZodNumber': {
+    case 'number': {
       const res: Record<string, unknown> = { type: 'number' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minimum = check.value;
-          if (check.kind === 'max') res.maximum = check.value;
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'greater_than' || c.check === 'min') res.minimum = c.value ?? c.minimum;
+          if (c.check === 'less_than' || c.check === 'max') res.maximum = c.value ?? c.maximum;
         }
       }
       return res;
     }
-    case 'ZodBoolean':
+    case 'boolean':
       return { type: 'boolean' };
-    case 'ZodEnum':
+    case 'enum':
       return {
         type: 'string',
-        enum: def.values,
+        enum: schema.options ?? Object.values(def.entries ?? {}),
       };
-    case 'ZodOptional':
+    case 'optional':
       return zodToOpenApiSchema(def.innerType);
-    case 'ZodNullable':
+    case 'nullable':
       return {
         ...zodToOpenApiSchema(def.innerType),
         nullable: true,
       };
-    case 'ZodArray':
+    case 'array':
       return {
         type: 'array',
-        items: zodToOpenApiSchema(def.type),
+        items: zodToOpenApiSchema(def.element ?? def.type),
       };
-    case 'ZodObject': {
+    case 'object': {
       const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
       const properties: Record<string, unknown> = {};
       const required: string[] = [];
 
       for (const [key, propSchema] of Object.entries(shape as Record<string, any>)) {
         properties[key] = zodToOpenApiSchema(propSchema);
-        if (propSchema._def?.typeName !== 'ZodOptional') {
+        if (propSchema?._def?.type !== 'optional') {
           required.push(key);
         }
       }
@@ -267,6 +271,80 @@ export function buildOpenApiSpec(): OpenApiSpec {
                 },
               },
             },
+          },
+        },
+      },
+      '/notifications/preferences': {
+        get: {
+          summary: 'Get notification preferences',
+          description:
+            'Returns optional email reminder consent and the user timezone. Required in-app settlement notifications remain enabled independently.',
+          tags: ['Notifications'],
+          security: [{ ActorAddress: [] }],
+          responses: {
+            '200': { description: 'Current notification preferences' },
+            '401': { description: 'Authentication required' },
+            '503': { description: 'Preferences could not be loaded' },
+          },
+        },
+        patch: {
+          summary: 'Update notification preferences',
+          description:
+            'Updates optional email reminder consent and/or an IANA timezone. Enabling email reminders is explicit consent. The response includes a one-time unsubscribe token; store it securely when configuring email delivery.',
+          tags: ['Notifications'],
+          security: [{ ActorAddress: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    emailReminders: { type: 'boolean' },
+                    timezone: {
+                      type: 'string',
+                      minLength: 1,
+                      maxLength: 100,
+                      example: 'Africa/Lagos',
+                    },
+                  },
+                  additionalProperties: false,
+                  minProperties: 1,
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Preferences updated' },
+            '400': { description: 'Invalid preferences or timezone' },
+            '401': { description: 'Authentication required' },
+            '503': { description: 'Preferences could not be saved' },
+          },
+        },
+      },
+      '/notifications/unsubscribe': {
+        post: {
+          summary: 'Unsubscribe from optional email reminders',
+          description:
+            'Processes an opaque one-click unsubscribe token. This does not disable required in-app settlement notifications.',
+          tags: ['Notifications'],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: { token: { type: 'string' } },
+                  required: ['token'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          },
+          responses: {
+            '200': { description: 'Email reminders disabled' },
+            '404': { description: 'Invalid or already-used unsubscribe token' },
+            '503': { description: 'Unsubscribe could not be processed' },
           },
         },
       },
@@ -435,6 +513,290 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/public-receipts': {
+        post: {
+          summary: 'Publish a consented completion receipt',
+          description:
+            'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['pactId', 'consentVersion', 'publish'],
+                  properties: {
+                    pactId: { type: 'string', minLength: 1, maxLength: 128 },
+                    consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                    publish: { type: 'boolean', enum: [true] },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Existing or newly created consent link',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['token', 'sharePath', 'consentVersion'],
+                    properties: {
+                      token: { type: 'string' },
+                      sharePath: { type: 'string' },
+                      consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'Explicit consent is missing or invalid' },
+            '401': { description: 'Authentication required' },
+            '404': { description: 'No eligible verified receipt for this subject' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+      },
+      '/pacts/public-receipts/{token}': {
+        get: {
+          summary: 'Read a public completion receipt',
+          description: 'Returns settlement evidence only. A receipt does not certify work quality.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Allowlisted public evidence',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
+                    properties: {
+                      version: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                      network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
+                      contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
+                      outcome: { type: 'string', enum: ['paid', 'late'] },
+                      transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+                    },
+                  },
+                },
+              },
+            },
+            '404': { description: 'Unknown, revoked or no longer eligible' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+        delete: {
+          summary: 'Revoke a public receipt link',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
+          responses: {
+            '204': { description: 'Link revoked' },
+            '401': { description: 'Authentication required' },
+            '404': { description: 'Link not found or not owned by this subject' },
+            '503': { description: 'Receipt service unavailable' },
+          },
+        },
+      },
+      '/pacts': {
+        get: {
+          summary: 'List Authenticated User Pact Inbox',
+          description:
+            'Returns a stable cursor-paginated inbox of active and historical pacts where the authenticated subject is buyer, seller, or resolver (including linked addresses). Supports role, payment_status, and work_status filters plus as-of ledger and data-freshness metadata. Mounted at /pacts and /api/pacts. Compatibility: a bare request with no query string keeps the legacy unpaged behavior and reports limit as the returned item count; supplying any query parameter opts into pagination with default limit 20.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'role',
+              in: 'query',
+              required: false,
+              description: 'Filter by the authenticated subject role in the pact.',
+              schema: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+            },
+            {
+              name: 'payment_status',
+              in: 'query',
+              required: false,
+              description:
+                'Filter by canonical funding/payment status. Values are never collapsed or inferred beyond the injected projection boundary.',
+              schema: {
+                type: 'string',
+                enum: [
+                  'draft',
+                  'awaiting_funding',
+                  'funding_pending',
+                  'funded',
+                  'released',
+                  'refunded',
+                  'cancelled',
+                ],
+              },
+            },
+            {
+              name: 'work_status',
+              in: 'query',
+              required: false,
+              description: 'Filter by independent delivery/work approval status.',
+              schema: {
+                type: 'string',
+                enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+              },
+            },
+            {
+              name: 'cursor',
+              in: 'query',
+              required: false,
+              description:
+                'Opaque keyset cursor returned as next_cursor. Legacy unversioned {time,id} cursors are accepted; malformed or unsupported versions fail closed with 400.',
+              schema: { type: 'string', minLength: 1, maxLength: 1024 },
+            },
+            {
+              name: 'limit',
+              in: 'query',
+              required: false,
+              description:
+                'Maximum number of inbox items to return. Omitted on a request with at least one query parameter defaults to 20; a bare request without query parameters remains legacy-unpaged.',
+              schema: { type: 'integer', default: 20, minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Stable keyset-paginated pact inbox page with freshness metadata',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: [
+                      'items',
+                      'next_cursor',
+                      'limit',
+                      'has_more',
+                      'filter',
+                      'as_of',
+                      'freshness',
+                    ],
+                    properties: {
+                      items: {
+                        type: 'array',
+                        items: { $ref: '#/components/schemas/PactInboxItem' },
+                      },
+                      next_cursor: { type: 'string', nullable: true },
+                      limit: {
+                        type: 'integer',
+                        minimum: 0,
+                        maximum: 100,
+                        description:
+                          'Applied page size. 1-100 for paged requests; a legacy bare request reports the returned item count, including 0 for an empty legacy response.',
+                      },
+                      has_more: { type: 'boolean' },
+                      filter: {
+                        type: 'object',
+                        properties: {
+                          role: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+                          payment_status: {
+                            type: 'string',
+                            enum: [
+                              'draft',
+                              'awaiting_funding',
+                              'funding_pending',
+                              'funded',
+                              'released',
+                              'refunded',
+                              'cancelled',
+                            ],
+                          },
+                          work_status: {
+                            type: 'string',
+                            enum: [
+                              'no_delivery',
+                              'awaiting_approval',
+                              'approved',
+                              'approval_stale',
+                            ],
+                          },
+                        },
+                      },
+                      as_of: {
+                        type: 'object',
+                        required: [
+                          'ledger_sequence',
+                          'ledger_hash',
+                          'ledger_closed_at',
+                          'observed_at',
+                        ],
+                        properties: {
+                          ledger_sequence: { type: 'integer', nullable: true },
+                          ledger_hash: { type: 'string', nullable: true },
+                          ledger_closed_at: { type: 'string', format: 'date-time', nullable: true },
+                          observed_at: { type: 'string', format: 'date-time' },
+                        },
+                      },
+                      freshness: {
+                        type: 'object',
+                        required: ['status', 'age_seconds', 'max_age_seconds'],
+                        properties: {
+                          status: { type: 'string', enum: ['fresh', 'stale', 'unknown'] },
+                          age_seconds: { type: 'integer', nullable: true },
+                          max_age_seconds: { type: 'integer' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': {
+              description:
+                'Malformed filter, limit, unknown query parameter, or invalid/unsupported cursor',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      error: { type: 'string' },
+                      message: { type: 'string' },
+                      details: { type: 'array', items: { type: 'object' } },
+                    },
+                  },
+                },
+              },
+            },
+            '401': { description: 'Missing or invalid bearer session token' },
+            '500': {
+              description: 'Unexpected pact inbox store failure (sanitized message)',
+            },
+            '503': {
+              description:
+                'Injected payment/work projection or ledger freshness metadata is unavailable',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/PactInboxError' },
+                },
+              },
+            },
+          },
+        },
+      },
       '/reputation/{address}': {
         get: {
           summary: 'Get Account Reputation',
@@ -470,8 +832,18 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/reputation/export/certificate': {
         post: {
           summary: 'Export Reputation Certificate (Verifiable Credential)',
-          description: 'Generates a KMS-signed Verifiable Credential token for a DID.',
+          description:
+            'Generates a KMS-signed Verifiable Credential containing verified reputation data. PACT-088: Credentials now derive from verified facts only (on-chain trust score + PACT-005 paid-history evaluation). Requires authentication and ownership of the address.',
           tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match body address)',
+              schema: { type: 'string' },
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -479,29 +851,462 @@ export function buildOpenApiSpec(): OpenApiSpec {
                 schema: {
                   type: 'object',
                   properties: {
-                    did: { type: 'string', example: 'did:pactum:GABC123...' },
-                    trustScore: { type: 'number', minimum: 0, maximum: 100 },
+                    address: {
+                      type: 'string',
+                      pattern: '^G[A-Z2-7]{55}$',
+                      example: 'GABC123...',
+                      description: 'Stellar address to generate certificate for',
+                    },
                   },
-                  required: ['did', 'trustScore'],
+                  required: ['address'],
                 },
               },
             },
           },
           responses: {
             '200': {
-              description: 'Certificate generated successfully',
+              description: 'Certificate generated successfully with verified data',
               content: {
                 'application/json': {
                   schema: {
                     type: 'object',
                     properties: {
                       message: { type: 'string' },
-                      certificate: { type: 'string' },
+                      certificate: {
+                        type: 'string',
+                        description: 'JWT-encoded W3C Verifiable Credential',
+                      },
+                      verifiedData: {
+                        type: 'object',
+                        properties: {
+                          address: { type: 'string' },
+                          trustScore: {
+                            type: 'number',
+                            nullable: true,
+                            description: 'On-chain trust score (null if archived or unavailable)',
+                          },
+                          paidHistoryEligible: { type: 'boolean' },
+                          policyVersion: { type: 'string' },
+                        },
+                      },
                     },
                   },
                 },
               },
             },
+            '400': { description: 'Invalid Stellar address format' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested address' },
+            '500': { description: 'Failed to generate certificate' },
+          },
+        },
+      },
+      '/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions',
+          description:
+            'Deterministically compares two pinned pact versions, reporting canonical terms hash equality, field-level material changes (amount, asset, deadline), and party changes. Only pact participants may compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              description: 'Earlier version number (alias: from)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              description: 'Later version number (alias: to)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed version query parameters' },
+            '401': { description: 'Missing authentication' },
+            '403': { description: 'Caller is not a pact participant' },
+            '404': { description: 'Pact or pinned version not found' },
+            '409': { description: 'Stored terms hash integrity mismatch' },
+          },
+        },
+      },
+      '/api/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions (API Alias)',
+          description: 'Alias of /pacts/{pactId}/versions/compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/pacts/disputes/cases': {
+        get: {
+          summary: 'List Eligible Resolver Dispute Cases',
+          description:
+            'Returns active disputes assigned to the authenticated resolver. Conflict-of-interest cases are excluded and access is audited without exposing private pact terms.',
+          tags: ['Payment Pacts'],
+          responses: {
+            '200': { description: 'Eligible resolver cases' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '500': { description: 'Resolver case query failed' },
+          },
+        },
+      },
+      '/pacts/profile/{address}/export': {
+        get: {
+          summary: 'Export Owned Pact Metadata & Profile Settings',
+          description:
+            'Exports authenticated owner profile settings and owned pact metadata with exact integer/decimal amounts, separating app-hosted data from immutable chain evidence.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match path address)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Structured profile and owned pact export',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed Stellar address' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested profile' },
+          },
+        },
+      },
+      '/pacts/profile/{address}/access': {
+        get: {
+          summary: 'Get Visibility-Controlled Profile Summary',
+          description:
+            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Target Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Visible profile summary',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '401': { description: 'Authentication required for counterparty-restricted profile' },
+            '403': { description: 'Profile is private or restricted' },
+          },
+        },
+        patch: {
+          summary: 'Update App-Hosted Profile Visibility Controls',
+          description:
+            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion).',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the owner',
+              schema: { type: 'string' },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    visibility: {
+                      type: 'string',
+                      enum: ['private', 'counterparties_only', 'public'],
+                    },
+                    allowPublicProfile: { type: 'boolean' },
+                    allowReputationIndexing: { type: 'boolean' },
+                    displayName: { type: 'string', nullable: true, maxLength: 80 },
+                    expectedVersion: { type: 'integer', minimum: 1 },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Updated profile visibility settings',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed input' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Forbidden' },
+            '409': { description: 'Optimistic concurrency version conflict' },
+          },
+        },
+      },
+      '/pacts/profile/{address}/app-data': {
+        delete: {
+          summary: 'Delete App-Hosted Profile & Pact Metadata',
+          description:
+            'Idempotently deletes mutable app-hosted profile and private pact metadata while explicitly preserving immutable Stellar/Soroban chain evidence references.',
+          tags: ['Profile Access'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              description: 'Owner Stellar public key (G... 56 characters)',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the owner',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: true,
+              description: 'Unique idempotency key (8-128 URL-safe chars)',
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description:
+                'Deletion result showing app records removed and immutable chain evidence preserved',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Missing or malformed Idempotency-Key or address' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Forbidden' },
+            '409': { description: 'Idempotency-Key reused for a different account' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/open': {
+        post: {
+          summary: 'Open Dispute on Accepted Pact (Buyer or Seller)',
+          description:
+            'Opens an active dispute on an accepted pact. Enforces participant authorization and Idempotency-Key replay protection.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Dispute opened' },
+            '200': { description: 'Idempotent replay of already-opened dispute' },
+            '400': { description: 'Malformed request or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may open a dispute' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Pact state or idempotency conflict' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence': {
+        post: {
+          summary: 'Submit Private Dispute Evidence (Buyer or Seller)',
+          description:
+            'Validates content type via magic bytes, encrypts payload at rest (AES-256-GCM), and records idempotent participant evidence metadata without exposing plaintext.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Evidence recorded' },
+            '200': { description: 'Idempotent replay of recorded evidence' },
+            '400': { description: 'Malformed payload or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Only pact buyer or seller may submit evidence' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active or idempotency conflict' },
+            '413': { description: 'Evidence exceeds size cap' },
+            '415': { description: 'Unsupported or spoofed content type' },
+          },
+        },
+        get: {
+          summary: 'List Restricted Dispute Evidence Metadata',
+          description:
+            'Returns sanitized evidence metadata to buyer, seller, or the assigned resolver while the dispute is active. Resolver access is revoked after resolution.',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'List of sanitized evidence metadata records' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied or resolver access revoked' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/evidence/{evidenceId}/read-token': {
+        post: {
+          summary: 'Issue Short-Lived Evidence Read Token',
+          description:
+            'Issues a short-lived signed token for authorized buyer, seller, or active-dispute resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'evidenceId', in: 'path', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Signed short-lived read token issued' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or evidence not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/rationales': {
+        post: {
+          summary: 'Append Immutable Decision Rationale (Resolver Only)',
+          description:
+            'Appends a hash-chained, immutable decision rationale entry recorded by the designated pact resolver.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Rationale appended' },
+            '200': { description: 'Idempotent replay of appended rationale' },
+            '400': { description: 'Malformed rationale or missing Idempotency-Key' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '409': { description: 'Dispute missing or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'List Append-Only Decision Rationales',
+          description:
+            'Returns the ordered hash-chained decision rationale entries to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Ordered decision rationale chain' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact not found' },
+          },
+        },
+      },
+      '/pacts/{id}/disputes/allocations': {
+        post: {
+          summary: 'Execute Resolver Payout & Refund Allocation (Resolver Only)',
+          description:
+            'Executes an idempotent, conserved resolver payout/refund/fee allocation strictly to the agreed pact parties while appending an immutable decision rationale and closing the dispute.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' } },
+          ],
+          responses: {
+            '201': { description: 'Resolver allocation finalized' },
+            '200': { description: 'Idempotent replay of finalized allocation' },
+            '400': { description: 'Invalid recipient, sum mismatch, or malformed payload' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '404': { description: 'Pact not found' },
+            '409': { description: 'Dispute not active, already resolved, or idempotency conflict' },
+          },
+        },
+        get: {
+          summary: 'Fetch Finalized Resolver Allocation',
+          description:
+            'Returns the finalized resolver allocation record to authorized pact participants (buyer, seller, resolver).',
+          tags: ['Payment Pacts'],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: {
+            '200': { description: 'Finalized resolver allocation' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Access denied' },
+            '404': { description: 'Pact or allocation not found' },
           },
         },
       },
@@ -524,10 +1329,745 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/api/v1/pacts/{pactId}/deliveries': {
+        get: {
+          summary: 'List Delivery Revisions (Buyer or Seller)',
+          description:
+            'Returns every delivery revision of the pact, oldest first, with its linked evidence metadata, its previous-revision reference, the approvals and the current approval state. Only the pact buyer or seller may read it. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Unique payment pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: false,
+              description: 'Stellar public key (G...) of the buyer or seller acting',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Delivery history',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliveryHistoryResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing or invalid authentication',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer or seller (FORBIDDEN)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '404': {
+              description: 'Pact not found (PACT_NOT_FOUND)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+          },
+        },
+        post: {
+          summary: 'Submit Delivery Revision (Seller)',
+          description:
+            'Records an immutable delivery revision for a funded, active payment pact. Requires the seller role and an Idempotency-Key. Link uploaded evidence with `evidenceIds` (each must be evidence the seller uploaded to this pact); the revision then lists that evidence and its `evidenceDigest` is the sha256 of the canonical `pact-079.delivery-evidence.v1` manifest. The legacy inline `evidence` string is still accepted. Each revision keeps a reference to the revision before it. A stale `expectedRevision` is rejected with 409 REVISION_CONFLICT carrying `currentRevision` and `nextRevision`. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Unique payment pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: false,
+              description:
+                'Stellar public key (G...) of the pact seller. Required without a bearer session; optional with one.',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+            {
+              name: 'Idempotency-Key',
+              in: 'header',
+              required: true,
+              description: 'Caller-supplied idempotency key scoped per pact',
+              schema: { type: 'string', minLength: 1, maxLength: 128 },
+            },
+            {
+              name: 'X-Correlation-Id',
+              in: 'header',
+              required: false,
+              description: 'Optional request correlation ID echoed in response and logs',
+              schema: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,128}$' },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/SubmitDeliveryRequest' },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Delivery revision recorded',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliverySubmissionResponse' },
+                },
+              },
+            },
+            '200': {
+              description: 'Idempotent replay of an already recorded delivery revision',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliverySubmissionResponse' },
+                },
+              },
+            },
+            '400': {
+              description: 'Validation or missing idempotency key error',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing actor authentication',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '403': {
+              description: 'Caller is not the pact seller (SELLER_ROLE_REQUIRED)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '409': {
+              description:
+                'State, concurrency, or idempotency conflict (REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, PACT_NOT_FUNDED, PACT_ALREADY_SETTLED, PACT_FROZEN, REVISION_LIMIT_EXCEEDED)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '422': {
+              description:
+                'Content, digest or evidence validation failure (DIGEST_MISMATCH, DELIVERY_EMPTY, EVIDENCE_REFERENCE_INVALID with details.reason not_found or not_uploaded_by_seller)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '503': {
+              description:
+                'Evidence linking is unavailable (SERVICE_UNAVAILABLE); nothing was recorded, retry later',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/pacts/{pactId}/deliveries/{revision}/approve': {
+        post: {
+          summary: 'Approve Delivery Revision (Buyer)',
+          description:
+            'Binds buyer approval to an exact delivery revision and contentDigest. Requires the buyer role. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'revision',
+              in: 'path',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar public key (G...) of the pact buyer',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/ApproveDeliveryRequest' },
+              },
+            },
+          },
+          responses: {
+            '200': {
+              description: 'Delivery revision approved (or idempotent duplicate approval)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliveryApprovalResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing actor authentication',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer (BUYER_ROLE_REQUIRED)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '404': {
+              description: 'Pact or revision not found',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '409': {
+              description: 'Stale revision (STALE_REVISION) or invalid pact state',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '422': {
+              description: 'Digest mismatch (DIGEST_MISMATCH)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/pacts/{pactId}/escalation': {
+        get: {
+          summary: 'Assess Deadline Escalation Eligibility',
+          description:
+            'Deterministically assesses whether a pact is past dueAt + accepted policy graceSeconds and eligible for buyer escalation.',
+          tags: ['Payment Pacts'],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic deadline assessment',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeadlineAssessmentResponse' },
+                },
+              },
+            },
+            '404': {
+              description: 'Pact not found',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+          },
+        },
+        post: {
+          summary: 'Open Deadline Escalation (Buyer)',
+          description:
+            'Opens a buyer deadline escalation (refund or dispute) once dueAt + graceSeconds has elapsed.',
+          tags: ['Payment Pacts'],
+          security: [{ ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar public key (G...) of the pact buyer',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          requestBody: {
+            required: false,
+            content: {
+              'application/json': {
+                schema: { $ref: '#/components/schemas/OpenEscalationRequest' },
+              },
+            },
+          },
+          responses: {
+            '201': {
+              description: 'Escalation opened',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/EscalationResponse' },
+                },
+              },
+            },
+            '200': {
+              description: 'Existing open escalation returned idempotently',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/EscalationResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing actor authentication',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer (BUYER_ROLE_REQUIRED)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '409': {
+              description: 'Deadline not elapsed (DEADLINE_NOT_ELAPSED) or escalation unavailable',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/api/v1/pacts/{pactId}/escalation/withdraw': {
+        post: {
+          summary: 'Withdraw Deadline Escalation (Buyer)',
+          description: 'Withdraws an open deadline escalation for a payment pact.',
+          tags: ['Payment Pacts'],
+          security: [{ ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar public key (G...) of the pact buyer',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Escalation withdrawn',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/EscalationWithdrawResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing actor authentication',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer (BUYER_ROLE_REQUIRED)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '409': {
+              description: 'No open escalation to withdraw',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+          },
+        },
+      },
     },
     components: {
+      securitySchemes: {
+        ActorAddress: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-Actor-Address',
+          description:
+            'Stellar public key (G...) identifying the acting Buyer or Seller. On servers configured with sessions it only selects one of the addresses the bearer session controls.',
+        },
+        BearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          bearerFormat: 'Pactum session token',
+          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>. Required for delivery routes when sessions are configured.',
+        },
+      },
       schemas: {
         Commitment: commitmentOpenApiSchema,
+        PactInboxItem: {
+          type: 'object',
+          required: [
+            'id',
+            'seller',
+            'buyer',
+            'resolver',
+            'status',
+            'currentVersion',
+            'acceptedVersion',
+            'termsHash',
+            'terms',
+            'createdAt',
+            'updatedAt',
+            'acceptedAt',
+            'role',
+            'paymentStatus',
+            'workStatus',
+          ],
+          properties: {
+            id: { type: 'string' },
+            seller: { type: 'string' },
+            buyer: { type: 'string', nullable: true },
+            resolver: { type: 'string', nullable: true },
+            status: { type: 'string', enum: ['draft', 'accepted', 'frozen', 'cancelled'] },
+            currentVersion: { type: 'integer' },
+            acceptedVersion: { type: 'integer', nullable: true },
+            termsHash: { type: 'string' },
+            terms: { type: 'object' },
+            createdAt: { type: 'string', format: 'date-time' },
+            updatedAt: { type: 'string', format: 'date-time' },
+            acceptedAt: { type: 'string', format: 'date-time', nullable: true },
+            role: { type: 'string', enum: ['buyer', 'seller', 'resolver'] },
+            paymentStatus: {
+              type: 'string',
+              enum: [
+                'draft',
+                'awaiting_funding',
+                'funding_pending',
+                'funded',
+                'released',
+                'refunded',
+                'cancelled',
+              ],
+            },
+            workStatus: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+            },
+          },
+        },
+        PactInboxError: {
+          type: 'object',
+          required: ['error', 'message'],
+          properties: {
+            error: { type: 'string' },
+            message: { type: 'string' },
+          },
+        },
+        ApiError: {
+          type: 'object',
+          required: ['error'],
+          properties: {
+            error: {
+              type: 'object',
+              required: ['code', 'message', 'status', 'correlationId'],
+              properties: {
+                code: { type: 'string' },
+                message: { type: 'string' },
+                status: { type: 'integer' },
+                correlationId: { type: 'string' },
+                details: { type: 'object', additionalProperties: true },
+              },
+            },
+          },
+        },
+        SubmitDeliveryRequest: {
+          type: 'object',
+          description: 'Send exactly one of `evidenceIds` (uploaded evidence) or `evidence` (legacy inline payload).',
+          required: ['expectedRevision', 'content'],
+          properties: {
+            expectedRevision: { type: 'integer', minimum: 1 },
+            content: { type: 'string', minLength: 1 },
+            evidence: { type: 'string', description: 'Legacy inline evidence payload.' },
+            evidenceIds: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 20,
+              uniqueItems: true,
+              description: 'Ids of evidence the seller uploaded to this pact (PACT-075).',
+              items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' },
+            },
+            idempotencyKey: { type: 'string', minLength: 1, maxLength: 128 },
+            declaredContentDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+            declaredEvidenceDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+          },
+        },
+        ApproveDeliveryRequest: {
+          type: 'object',
+          required: ['contentDigest'],
+          properties: {
+            contentDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+          },
+        },
+        OpenEscalationRequest: {
+          type: 'object',
+          properties: {
+            remedy: { type: 'string', enum: ['refund', 'dispute'] },
+          },
+        },
+        DeliveryRevision: {
+          type: 'object',
+          required: [
+            'pactId',
+            'revision',
+            'seller',
+            'contentDigest',
+            'evidenceDigest',
+            'idempotencyKey',
+            'submittedAt',
+          ],
+          properties: {
+            pactId: { type: 'string' },
+            revision: { type: 'integer' },
+            seller: { type: 'string' },
+            contentDigest: { type: 'string' },
+            evidenceDigest: { type: 'string' },
+            previousRevision: { type: 'integer', nullable: true },
+            previousContentDigest: { type: 'string', nullable: true },
+            idempotencyKey: { type: 'string' },
+            submittedAt: { type: 'integer' },
+            evidence: {
+              type: 'array',
+              description: 'Uploaded evidence linked to this revision. Empty for legacy inline evidence.',
+              items: { $ref: '#/components/schemas/DeliveryEvidenceRef' },
+            },
+          },
+        },
+        DeliveryEvidenceRef: {
+          type: 'object',
+          required: ['evidenceId', 'version', 'sha256', 'contentType', 'sizeBytes'],
+          properties: {
+            evidenceId: { type: 'string' },
+            version: { type: 'integer', minimum: 1 },
+            sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+            contentType: { type: 'string' },
+            sizeBytes: { type: 'integer', minimum: 1 },
+          },
+        },
+        DeliveryApprovalState: {
+          type: 'object',
+          required: ['status', 'latestRevision', 'approvedRevision'],
+          properties: {
+            status: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+            },
+            latestRevision: { type: 'integer', nullable: true },
+            approvedRevision: { type: 'integer', nullable: true },
+          },
+        },
+        DeliveryHistoryResponse: {
+          type: 'object',
+          required: ['correlationId', 'pactId', 'approvalState', 'revisions', 'approvals'],
+          properties: {
+            correlationId: { type: 'string' },
+            pactId: { type: 'string' },
+            approvalState: { $ref: '#/components/schemas/DeliveryApprovalState' },
+            revisions: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryRevision' },
+            },
+            approvals: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryApproval' },
+            },
+          },
+        },
+        DeliverySubmissionResponse: {
+          type: 'object',
+          required: ['correlationId', 'duplicate', 'revision'],
+          properties: {
+            correlationId: { type: 'string' },
+            duplicate: { type: 'boolean' },
+            revision: { $ref: '#/components/schemas/DeliveryRevision' },
+          },
+        },
+        DeliveryApproval: {
+          type: 'object',
+          required: ['pactId', 'revision', 'buyer', 'contentDigest', 'approvedAt'],
+          properties: {
+            pactId: { type: 'string' },
+            revision: { type: 'integer' },
+            buyer: { type: 'string' },
+            contentDigest: { type: 'string' },
+            approvedAt: { type: 'integer' },
+          },
+        },
+        DeliveryApprovalResponse: {
+          type: 'object',
+          required: ['correlationId', 'duplicate', 'approval'],
+          properties: {
+            correlationId: { type: 'string' },
+            duplicate: { type: 'boolean' },
+            approval: { $ref: '#/components/schemas/DeliveryApproval' },
+          },
+        },
+        DeadlineAssessment: {
+          type: 'object',
+          required: [
+            'pactId',
+            'eligibility',
+            'dueAt',
+            'graceSeconds',
+            'escalationDeadlineAt',
+            'overdueSeconds',
+            'deliveryState',
+            'remedies',
+            'policyId',
+            'policyVersion',
+          ],
+          properties: {
+            pactId: { type: 'string' },
+            eligibility: {
+              type: 'string',
+              enum: [
+                'not_due',
+                'eligible',
+                'delivered',
+                'not_funded',
+                'settled',
+                'frozen',
+                'invalid_due_time',
+              ],
+            },
+            dueAt: { type: 'integer' },
+            graceSeconds: { type: 'integer' },
+            escalationDeadlineAt: { type: 'integer' },
+            overdueSeconds: { type: 'integer' },
+            nextEvaluationAt: { type: 'integer', nullable: true },
+            deliveryState: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approval_stale', 'approved'],
+            },
+            remedies: { type: 'array', items: { type: 'string', enum: ['refund', 'dispute'] } },
+            policyId: { type: 'string' },
+            policyVersion: { type: 'integer' },
+            escalation: { $ref: '#/components/schemas/Escalation', nullable: true },
+          },
+        },
+        DeadlineAssessmentResponse: {
+          type: 'object',
+          required: ['correlationId', 'assessment'],
+          properties: {
+            correlationId: { type: 'string' },
+            assessment: { $ref: '#/components/schemas/DeadlineAssessment' },
+          },
+        },
+        Escalation: {
+          type: 'object',
+          required: [
+            'pactId',
+            'attempt',
+            'buyer',
+            'remedy',
+            'dueAt',
+            'escalatedAt',
+            'deadlineAt',
+            'policyId',
+            'policyVersion',
+            'reputationEffect',
+            'status',
+          ],
+          properties: {
+            pactId: { type: 'string' },
+            attempt: { type: 'integer' },
+            buyer: { type: 'string' },
+            remedy: { type: 'string', enum: ['refund', 'dispute'] },
+            dueAt: { type: 'integer' },
+            escalatedAt: { type: 'integer' },
+            deadlineAt: { type: 'integer' },
+            policyId: { type: 'string' },
+            policyVersion: { type: 'integer' },
+            latestContentDigest: { type: 'string', nullable: true },
+            latestRevision: { type: 'integer', nullable: true },
+            reputationEffect: { type: 'string', enum: ['none'] },
+            status: { type: 'string', enum: ['open', 'withdrawn'] },
+            withdrawnAt: { type: 'integer', nullable: true },
+          },
+        },
+        EscalationResponse: {
+          type: 'object',
+          required: ['correlationId', 'duplicate', 'escalation'],
+          properties: {
+            correlationId: { type: 'string' },
+            duplicate: { type: 'boolean' },
+            escalation: { $ref: '#/components/schemas/Escalation' },
+          },
+        },
+        EscalationWithdrawResponse: {
+          type: 'object',
+          required: ['correlationId', 'escalation'],
+          properties: {
+            correlationId: { type: 'string' },
+            escalation: { $ref: '#/components/schemas/Escalation' },
+          },
+        },
       },
     },
   };

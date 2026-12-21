@@ -1,0 +1,5445 @@
+{
+  "schemaVersion": "pact-051.v1",
+  "issueRef": "PACT-051 / #415",
+  "environment": "testnet-pinned-local-host",
+  "network": "testnet",
+  "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "artifactHashes": {
+    "artifactFile": {
+      "path": "tests/payment-pacts/artifacts/local-host-provider.artifact.json",
+      "sha256": "34a75a2bf3abdc1406ad9ccad4d48504361bd816a6d81f9e08141db4351f0932"
+    },
+    "testnetManifest": {
+      "path": "config/networks/testnet.json",
+      "sha256": "271e998db6a0868e3eefd44334829ebc85873cfc7aafd4391c6429e5ae68243a"
+    },
+    "contracts": {
+      "registry": {
+        "contractId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+        "codeHash": null,
+        "codeHashStatus": "pending-pact-045",
+        "abiVersion": "1.0.0",
+        "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
+        "abiFile": "config/networks/abi/registry.abi.json",
+        "abiFileSha256": "ae1fe2e50019a20cd53bdc3e98fa72e58767ce21d2db80c29ef19377368069f1",
+        "sourceFiles": {
+          "contracts/registry/src/lib.rs": "29dcc13708191d7a88ad1a32dcb3e8ea425872c7165ad2f72fade6b9780b8fed",
+          "contracts/registry/src/commitments.rs": "7ccc1b8e0e37c0ed3dd7969b2326857ea4bcfc6f7c408c2e994a88b9a267e833",
+          "contracts/registry/src/attestation.rs": "d4778cf0000c21eabf0e88c4375c8f96a792b6f39a294c478c85a7d797bd073f",
+          "contracts/registry/src/disputes.rs": "d099a3b757441192228e4601d2368ab588d9e92fa4cb70912711c1d95521b99e",
+          "contracts/registry/src/errors.rs": "c303703e26a2fb976d57c821fd6c9170e6b3f67da1326742aff116f857ae3fc6"
+        }
+      },
+      "pact_bridge": {
+        "contractId": null,
+        "codeHash": null,
+        "codeHashStatus": "pending-pact-045",
+        "abiVersion": "1.0.0",
+        "abiHash": "sha256:28096c4155609135d622fc19d89815c83bbdaf39fb0d1e6734924100ccdb7c89",
+        "abiFile": "config/networks/abi/pact_bridge.abi.json",
+        "abiFileSha256": "68e7fb78c45e1d423c79ed0ad1364b1ef0764d70bd56345eeb898949d3bd6ae2",
+        "sourceFiles": {
+          "contracts/pact_bridge/src/lib.rs": "be6f68905eda147d60667006c688b8638ad88410aef4d6387ac41bc73750e959",
+          "contracts/pact_bridge/src/types.rs": "d4ff9ffb787b61fcf1f6903c995f5cc3e3f5dd98842f96617aab2c1066bff18b",
+          "contracts/pact_bridge/src/errors.rs": "4d1f7a0d435572e4ef7271015047653c737ba59039abd4c4dbe69b44f5dc0872"
+        }
+      }
+    },
+    "fixtures": {
+      "dataFile": "tests/payment-pacts/fixtures/fixtures.json",
+      "dataSha256": "25c3dcd8409ee879e4b65ca10936d6d57b209bb19533707dac5f9d567d2b07bc",
+      "manifestFile": "tests/payment-pacts/fixtures/fixtures.manifest.json",
+      "manifestSha256": "d067008fb1882deddce30d8a87560ecfa9958756010d9ef8d0657659eb21348a",
+      "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472"
+    },
+    "roles": {
+      "buyer": "GDNVCDCT5S2BJUOH4TCRPLTZMI7D7J7MSCNLPDA6RU2WMEOSFFYW37YX",
+      "seller": "GCBWC2IFYPUUL3RMECP3V4E2LAQHJIBHVI5ITCZIIQ2GPGGNBRBJGHI5",
+      "resolver": "GCW3YKL3J64LXAEGZWFVXERZMCVMNLYQ6V4HUXZMD74YFBCYDUZLMYFJ",
+      "admin": "GAAH6KPDLXIC33CS3DFWA4PJHFESYSUZGOR34CUHNHND24FND5SS5QQ3",
+      "outsider": "GAVPK5AYGCPM5CESQQUJJCNLUSGW3UZEYAZM4TRX6B6LTNA7CJY6BLGH",
+      "escrow": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+    },
+    "provider": {
+      "providerId": "pactum-local-host-provider",
+      "providerVersion": 1,
+      "providerAddress": "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526",
+      "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT",
+      "assetAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      "derivedCodeHash": "7b977a745d9b7d6b38a68cb7d23ef8628ce240d782d728d258c778e5d4688c54"
+    }
+  },
+  "fixtureCoverage": [
+    {
+      "id": "pactum:testnet:pending:0001",
+      "status": "Pending",
+      "scenario": "created"
+    },
+    {
+      "id": "pactum:testnet:fulfilled:0002",
+      "status": "Fulfilled",
+      "scenario": "attested"
+    },
+    {
+      "id": "pactum:testnet:late:0003",
+      "status": "Late",
+      "scenario": "attested-late"
+    },
+    {
+      "id": "pactum:testnet:breached:0004",
+      "status": "Breached",
+      "scenario": "attested-breached"
+    },
+    {
+      "id": "pactum:testnet:disputed:0005",
+      "status": "Disputed",
+      "scenario": "disputed"
+    },
+    {
+      "id": "pactum:testnet:breached:0006",
+      "status": "Breached",
+      "scenario": "resolved_dispute"
+    }
+  ],
+  "summary": {
+    "totalScenarios": 5,
+    "passedScenarios": 5,
+    "totalSteps": 74,
+    "acceptedSteps": 37,
+    "rejectedSteps": 37,
+    "rolesRequired": [
+      "admin",
+      "buyer",
+      "escrow",
+      "outsider",
+      "resolver",
+      "seller"
+    ],
+    "rolesExercised": [
+      "admin",
+      "buyer",
+      "escrow",
+      "outsider",
+      "resolver",
+      "seller"
+    ],
+    "allPassed": true,
+    "allConserved": true
+  },
+  "invariants": [
+    {
+      "name": "artifact_hashes_verified",
+      "passed": true,
+      "detail": "pinned registry, pact_bridge, ABI files, contract sources, fixture data, and fixture manifest match their recorded SHA-256 digests"
+    },
+    {
+      "name": "abi_interface_verified",
+      "passed": true,
+      "detail": "every scenario method exists in the pinned ABI or provider artifact and every contract error uses a pinned ABI error name"
+    },
+    {
+      "name": "every_role_exercised",
+      "passed": true,
+      "detail": "roles exercised: admin, buyer, escrow, outsider, resolver, seller"
+    },
+    {
+      "name": "authorization_boundaries_enforced",
+      "passed": true,
+      "detail": "37 rejected transition(s) matched expected auth/role errors"
+    },
+    {
+      "name": "funds_conservation",
+      "passed": true,
+      "detail": "credited === released + refunded + fees + remaining for every transition and scenario"
+    },
+    {
+      "name": "rejected_transitions_atomic",
+      "passed": true,
+      "detail": "every rejected call restored state and balances exactly"
+    },
+    {
+      "name": "state_transition_evidence_complete",
+      "passed": true,
+      "detail": "74 transition(s) carry before/after state, balances, and digests"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "registry_lifecycle_every_role",
+      "title": "Registry lifecycle authorization matrix for buyer, seller, resolver, admin, and outsider",
+      "fixturePactId": "pactum:testnet:fulfilled:0002",
+      "passed": true,
+      "transitionCount": 20,
+      "acceptedCount": 6,
+      "rejectedCount": 14,
+      "rolesExercised": [
+        "admin",
+        "buyer",
+        "outsider",
+        "resolver",
+        "seller"
+      ],
+      "finalBalances": {
+        "credited": "0",
+        "released": "0",
+        "refunded": "0",
+        "fees": "0",
+        "remaining": "0"
+      },
+      "finalConservation": {
+        "conserved": true,
+        "nonNegative": true,
+        "equalsSum": true
+      },
+      "transitions": [
+        {
+          "index": 1,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": false,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "607328a9d1f02f73941ae1f72f0608a0da78d8466afa77fe6f6cc720cd8f316e"
+        },
+        {
+          "index": 2,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AlreadyInitialized",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 6,
+            "name": "AlreadyInitialized"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "6a0b806eb3fbe21fb80ba768a55adba9de4e2e1f141d40974a48b24af5c90b0e"
+        },
+        {
+          "index": 3,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "seller",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "registry",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "42b384d0c5d294c4e67adc80c7d21f48942a3f9aee49d8a406e09955cc0f20e1"
+        },
+        {
+          "index": 4,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "registry",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "e83d1a781ef2558c287e683bfcba9193533946db19bd5d4b85132b7ff8d13c0e"
+        },
+        {
+          "index": 5,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "DueAtInPast",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 1,
+            "name": "DueAtInPast"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "39e0892e1065e863cd52a589109909bd45416a09b810babd2ee66ec089d71403"
+        },
+        {
+          "index": 6,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 1
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "52b635604eafd435f610b906bc3db70292f1dba2b069a4adcc48ba5c5cd89a9c"
+        },
+        {
+          "index": 7,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 2
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "52a4c58b25dfb072b937d4653165d70e5d5afb851475f6de927a1c01bb4bea87"
+        },
+        {
+          "index": 8,
+          "contract": "registry",
+          "method": "attest",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "Unauthorized",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 4,
+            "name": "Unauthorized"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "c018af1932322754a26f7295ef25d50bfcb6322921550a08d80e5a226a7c68eb"
+        },
+        {
+          "index": 9,
+          "contract": "registry",
+          "method": "attest",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "Unauthorized",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 4,
+            "name": "Unauthorized"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "88beea858a2d9a90db7804c4e3a1da51d7672f5e3d08044abcfdfb33dd34aba4"
+        },
+        {
+          "index": 10,
+          "contract": "registry",
+          "method": "attest",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidOutcome",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 5,
+            "name": "InvalidOutcome"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "4c4c704b20ffacd8876536ad771dee69512870d10f772a46c749e87cc5d47e10"
+        },
+        {
+          "index": 11,
+          "contract": "registry",
+          "method": "dispute",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidTransition",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 9,
+            "name": "InvalidTransition"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "7877f9349481c79a19d5b85e999b4988e783227dbeb407baa1349f24d305a85a"
+        },
+        {
+          "index": 12,
+          "contract": "registry",
+          "method": "attest",
+          "actorRole": "seller",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Fulfilled"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "083d8aaa4bd0fb1d2472d5b04d724bd708c3ffb52d8752b53fa0d1d7b2f38e37"
+        },
+        {
+          "index": 13,
+          "contract": "registry",
+          "method": "attest",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AlreadyResolved",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 3,
+            "name": "AlreadyResolved"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "2a32999da687a437c8d5bdf1cecafc68fa1b81f86189c449699d3f095dcc22cb"
+        },
+        {
+          "index": 14,
+          "contract": "registry",
+          "method": "dispute",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "Unauthorized",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 4,
+            "name": "Unauthorized"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "6b62a503643de69a460dd7ddd053975dfed529449f5565d8fd159f8189e8d7a2"
+        },
+        {
+          "index": 15,
+          "contract": "registry",
+          "method": "dispute",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Disputed"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Fulfilled",
+                "attestedAt": 1767229200
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "511dd9a2af424560872ff093b3680676f92ba84a8957a75afa849d5ca7f4a6b9"
+        },
+        {
+          "index": 16,
+          "contract": "registry",
+          "method": "resolve_dispute",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "NotArbitrator",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 7,
+            "name": "NotArbitrator"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "21c6fe0fc4a2f46fa42caf0a3c439bc6dcc56d7eafd031cc8a3759fba05a3b55"
+        },
+        {
+          "index": 17,
+          "contract": "registry",
+          "method": "resolve_dispute",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "NotArbitrator",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 7,
+            "name": "NotArbitrator"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "0f1c5ffeaebe0d39ccb4f922a28181452bc2c2e9a43526abdbc8109e0c5ef5a1"
+        },
+        {
+          "index": 18,
+          "contract": "registry",
+          "method": "resolve_dispute",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidOutcome",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 5,
+            "name": "InvalidOutcome"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "a375bd4aee00aca40ae32005bc22f52b2cd00b6330a8fd9a619805014f0d7a7d"
+        },
+        {
+          "index": 19,
+          "contract": "registry",
+          "method": "resolve_dispute",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Breached"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Disputed",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Breached",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "5ebccd45eddae5a09f96d111410e0af286dc3f4988e2f6d3ff400a864bce89d2"
+        },
+        {
+          "index": 20,
+          "contract": "registry",
+          "method": "resolve_dispute",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidTransition",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "registry",
+            "code": 9,
+            "name": "InvalidTransition"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Breached",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Breached",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "8e0832d1bec54a43e934c9c85ea4b35869a43e093ca71cc2b7d8b735c1532f7e"
+        }
+      ]
+    },
+    {
+      "scenarioId": "bridge_funding_release_conservation",
+      "title": "PactBridge binding, escrow funding, release, and finalize for every role",
+      "fixturePactId": "pactum:testnet:fulfilled:0002",
+      "passed": true,
+      "transitionCount": 18,
+      "acceptedCount": 10,
+      "rejectedCount": 8,
+      "rolesExercised": [
+        "admin",
+        "buyer",
+        "escrow",
+        "outsider",
+        "seller"
+      ],
+      "finalBalances": {
+        "credited": "25000000",
+        "released": "25000000",
+        "refunded": "0",
+        "fees": "0",
+        "remaining": "0"
+      },
+      "finalConservation": {
+        "conserved": true,
+        "nonNegative": true,
+        "equalsSum": true
+      },
+      "transitions": [
+        {
+          "index": 1,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": false,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "607328a9d1f02f73941ae1f72f0608a0da78d8466afa77fe6f6cc720cd8f316e"
+        },
+        {
+          "index": 2,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 1
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "db75ff139659dc7d99f3ba9b91b3a4b030c446ff6bc6893e233aace7c2016071"
+        },
+        {
+          "index": 3,
+          "contract": "pact_bridge",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "a675e1044699a523bc8423f30ca37b02f9c021bcf6d35c66c702c132bd184ce0"
+        },
+        {
+          "index": 4,
+          "contract": "pact_bridge",
+          "method": "register_provider",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "registered": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "93d1aa16b6ad59665da870316be590f6c89d039ada547507a5c1fff98542a6bf"
+        },
+        {
+          "index": 5,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Bound"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "ab3103c663c276ba5796792920bcb499fc982e09cf909a0e44ea0318eaadb9bd"
+        },
+        {
+          "index": 6,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "pact_bridge",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "a59e0e86e968001bd72df41551319ed0cfaed471fff7f69c7b1eefbf8edba496"
+        },
+        {
+          "index": 7,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "pact_bridge",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "7f5b74eaa0ffeca64bdb00f762779825e5acb20cf373f646f59c13aab369568d"
+        },
+        {
+          "index": 8,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "DuplicatePactBinding",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 4,
+            "name": "DuplicatePactBinding"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "a834a2b871c021757d5aaa4f3fb419b0264e3ec00c0c6efe4b61d12170f29bc8"
+        },
+        {
+          "index": 9,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "BindingMismatch",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 15,
+            "name": "BindingMismatch"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "bc3dfc45119a4aae1f4cec32d3c2f0c729177f30460a485e1d933efb634489cf"
+        },
+        {
+          "index": 10,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "seller",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "pact_bridge",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "b033a078d6454df773e2d524e9f0fc0600d8b6a6ef4cc6e28b97a25fd21c7e1d"
+        },
+        {
+          "index": 11,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Funded",
+            "duplicate": false
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": true,
+          "evidenceDigest": "306f820b3f9f17e7db0213c43ba9063090864bdb204bef4e4e2b95927756493e"
+        },
+        {
+          "index": 12,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Funded",
+            "duplicate": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "edd6be45f590dbc22a5482aa5d1d42d8b5e256f41712521956decdd120f01576"
+        },
+        {
+          "index": 13,
+          "contract": "local_host_provider",
+          "method": "release",
+          "actorRole": "seller",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "93e12f40bbfc1c3eab34f18c77ebc043097c20b51ebc044ef93978c912b9c900"
+        },
+        {
+          "index": 14,
+          "contract": "local_host_provider",
+          "method": "release",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "released": "25000000",
+            "payee": "seller"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": true,
+          "evidenceDigest": "e02990e315f56309ceba8e9054473b48d849a772d0a08b9a12cf7c766f437613"
+        },
+        {
+          "index": 15,
+          "contract": "local_host_provider",
+          "method": "release",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "EscrowNotFunded",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "EscrowNotFunded"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "df16a8dbffafe026d15b87348722faef470ca9e2c3458f6ccbe035bbb5c54531"
+        },
+        {
+          "index": 16,
+          "contract": "pact_bridge",
+          "method": "finalize_binding",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "BindingMismatch",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 15,
+            "name": "BindingMismatch"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "c7020b6f67e636db459ce9a95080649c6f2d516cdf366e2782749ef1a820c5bd"
+        },
+        {
+          "index": 17,
+          "contract": "pact_bridge",
+          "method": "finalize_binding",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Finalized",
+            "duplicate": false
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Finalized",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "1fed7106d5441f4c92fbcf11b61c95b304576541f26b025a953736bab785c4a9"
+        },
+        {
+          "index": 18,
+          "contract": "pact_bridge",
+          "method": "finalize_binding",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Finalized",
+            "duplicate": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Finalized",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Finalized",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "25000000",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "f24f1ab97255c02c5116d0a8b604654d14eab5e32efcc9655f70d1449d7fc4ab"
+        }
+      ]
+    },
+    {
+      "scenarioId": "escrow_refund_conservation",
+      "title": "Mutual cancellation refund reaches the buyer and preserves conservation",
+      "fixturePactId": "pactum:testnet:fulfilled:0002",
+      "passed": true,
+      "transitionCount": 13,
+      "acceptedCount": 7,
+      "rejectedCount": 6,
+      "rolesExercised": [
+        "admin",
+        "buyer",
+        "escrow",
+        "outsider",
+        "seller"
+      ],
+      "finalBalances": {
+        "credited": "25000000",
+        "released": "0",
+        "refunded": "25000000",
+        "fees": "0",
+        "remaining": "0"
+      },
+      "finalConservation": {
+        "conserved": true,
+        "nonNegative": true,
+        "equalsSum": true
+      },
+      "transitions": [
+        {
+          "index": 1,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": false,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "607328a9d1f02f73941ae1f72f0608a0da78d8466afa77fe6f6cc720cd8f316e"
+        },
+        {
+          "index": 2,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 1
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "db75ff139659dc7d99f3ba9b91b3a4b030c446ff6bc6893e233aace7c2016071"
+        },
+        {
+          "index": 3,
+          "contract": "pact_bridge",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "a675e1044699a523bc8423f30ca37b02f9c021bcf6d35c66c702c132bd184ce0"
+        },
+        {
+          "index": 4,
+          "contract": "pact_bridge",
+          "method": "register_provider",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "registered": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "93d1aa16b6ad59665da870316be590f6c89d039ada547507a5c1fff98542a6bf"
+        },
+        {
+          "index": 5,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Bound"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "ab3103c663c276ba5796792920bcb499fc982e09cf909a0e44ea0318eaadb9bd"
+        },
+        {
+          "index": 6,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Funded",
+            "duplicate": false
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": true,
+          "evidenceDigest": "f0fd5e9ffb31d0df76b3a38cd6b23bc23ccfc56e7a8b043725e5e3fa274d6f2a"
+        },
+        {
+          "index": 7,
+          "contract": "local_host_provider",
+          "method": "refund",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "b07ca7f06bb7018b9c083bf494f8f6ef3ec42523dcea4e7fca563ecad43c094e"
+        },
+        {
+          "index": 8,
+          "contract": "local_host_provider",
+          "method": "refund",
+          "actorRole": "seller",
+          "signers": [
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "2eb904b5a69aa92cb0cf76e7dbc9b615b4819634610e248614620ff1b8005ce8"
+        },
+        {
+          "index": 9,
+          "contract": "local_host_provider",
+          "method": "refund",
+          "actorRole": "outsider",
+          "signers": [
+            "outsider"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "3c6a08e450181d0f9b3b689f0ad7a0b2966fc5dc4752c9fa1bd420ec3c119c13"
+        },
+        {
+          "index": 10,
+          "contract": "pact_bridge",
+          "method": "cancel_binding",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "pact_bridge",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "6ae8b3e5a7ec3dbadf8230b7788be2c8224942b6bf30769fc9ab007c6d5e5091"
+        },
+        {
+          "index": 11,
+          "contract": "pact_bridge",
+          "method": "cancel_binding",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidBindingState",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 13,
+            "name": "InvalidBindingState"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "79eca9f30ecb36054dcd72bd28a0096cb72411de7d65ef58f26331e49727bf86"
+        },
+        {
+          "index": 12,
+          "contract": "local_host_provider",
+          "method": "refund",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "refunded": "25000000",
+            "destination": "buyer",
+            "fee": "0"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "25000000",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": true,
+          "evidenceDigest": "ca99db1c9c2e26d03079075b984af02ada3811bab58e97998a0360f7c0233f01"
+        },
+        {
+          "index": 13,
+          "contract": "local_host_provider",
+          "method": "refund",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "EscrowNotFunded",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "EscrowNotFunded"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "25000000",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "25000000",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "83c71086a97480f01ba8ada2b2004773c089e8e075ba6cee5f6a6d04afc7f57f"
+        }
+      ]
+    },
+    {
+      "scenarioId": "escrow_split_conservation",
+      "title": "Resolver split conserves the escrow and rejects non-conserving allocations",
+      "fixturePactId": "pactum:testnet:fulfilled:0002",
+      "passed": true,
+      "transitionCount": 11,
+      "acceptedCount": 7,
+      "rejectedCount": 4,
+      "rolesExercised": [
+        "admin",
+        "buyer",
+        "escrow",
+        "resolver",
+        "seller"
+      ],
+      "finalBalances": {
+        "credited": "25000000",
+        "released": "20000000",
+        "refunded": "4500000",
+        "fees": "500000",
+        "remaining": "0"
+      },
+      "finalConservation": {
+        "conserved": true,
+        "nonNegative": true,
+        "equalsSum": true
+      },
+      "transitions": [
+        {
+          "index": 1,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": false,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "607328a9d1f02f73941ae1f72f0608a0da78d8466afa77fe6f6cc720cd8f316e"
+        },
+        {
+          "index": 2,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 1
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "db75ff139659dc7d99f3ba9b91b3a4b030c446ff6bc6893e233aace7c2016071"
+        },
+        {
+          "index": 3,
+          "contract": "pact_bridge",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "a675e1044699a523bc8423f30ca37b02f9c021bcf6d35c66c702c132bd184ce0"
+        },
+        {
+          "index": 4,
+          "contract": "pact_bridge",
+          "method": "register_provider",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "registered": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "93d1aa16b6ad59665da870316be590f6c89d039ada547507a5c1fff98542a6bf"
+        },
+        {
+          "index": 5,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Bound"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "ab3103c663c276ba5796792920bcb499fc982e09cf909a0e44ea0318eaadb9bd"
+        },
+        {
+          "index": 6,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Funded",
+            "duplicate": false
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": true,
+          "evidenceDigest": "f0fd5e9ffb31d0df76b3a38cd6b23bc23ccfc56e7a8b043725e5e3fa274d6f2a"
+        },
+        {
+          "index": 7,
+          "contract": "local_host_provider",
+          "method": "split",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "ebc2171be05e7f7dcdc04befd3a60fde8b24fd61d6ccba2542d1cbe81f9a4989"
+        },
+        {
+          "index": 8,
+          "contract": "local_host_provider",
+          "method": "split",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidSplit",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "InvalidSplit"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "c9b1654be840d7eae4ea83f8267532a03061357ec97e48360bb764644d41b9ab"
+        },
+        {
+          "index": 9,
+          "contract": "local_host_provider",
+          "method": "split",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidSplit",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "InvalidSplit"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "e828b3872d795fa9b8eb6c37bd97b02d7b6e9149c0e2000fe7b2e2821f37ca74"
+        },
+        {
+          "index": 10,
+          "contract": "local_host_provider",
+          "method": "split",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "sellerAmount": "20000000",
+            "buyerAmount": "4500000",
+            "feeAmount": "500000"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "25000000"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "20000000",
+            "refunded": "4500000",
+            "fees": "500000",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": true,
+          "evidenceDigest": "8a07e009456e4beccc371e08931d464f5ce86914acccf4c0247b760a48a1f469"
+        },
+        {
+          "index": 11,
+          "contract": "local_host_provider",
+          "method": "split",
+          "actorRole": "resolver",
+          "signers": [
+            "resolver"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "EscrowNotFunded",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "EscrowNotFunded"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Funded",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "25000000",
+            "released": "20000000",
+            "refunded": "4500000",
+            "fees": "500000",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "25000000",
+            "released": "20000000",
+            "refunded": "4500000",
+            "fees": "500000",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "e58050998f70806ea31249dda448f252a06fb816aadaf018fa5c220065a3aab3"
+        }
+      ]
+    },
+    {
+      "scenarioId": "unfunded_cancel_and_binding_failures",
+      "title": "Unfunded cancellation, wrong provider identity, and rejection edge cases",
+      "fixturePactId": "pactum:testnet:fulfilled:0002",
+      "passed": true,
+      "transitionCount": 12,
+      "acceptedCount": 7,
+      "rejectedCount": 5,
+      "rolesExercised": [
+        "admin",
+        "buyer",
+        "escrow",
+        "seller"
+      ],
+      "finalBalances": {
+        "credited": "0",
+        "released": "0",
+        "refunded": "0",
+        "fees": "0",
+        "remaining": "0"
+      },
+      "finalConservation": {
+        "conserved": true,
+        "nonNegative": true,
+        "equalsSum": true
+      },
+      "transitions": [
+        {
+          "index": 1,
+          "contract": "registry",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": false,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "607328a9d1f02f73941ae1f72f0608a0da78d8466afa77fe6f6cc720cd8f316e"
+        },
+        {
+          "index": 2,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 1
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {},
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "db75ff139659dc7d99f3ba9b91b3a4b030c446ff6bc6893e233aace7c2016071"
+        },
+        {
+          "index": 3,
+          "contract": "pact_bridge",
+          "method": "initialize",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "initialized": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": false
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "a675e1044699a523bc8423f30ca37b02f9c021bcf6d35c66c702c132bd184ce0"
+        },
+        {
+          "index": 4,
+          "contract": "pact_bridge",
+          "method": "register_provider",
+          "actorRole": "admin",
+          "signers": [
+            "admin"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "registered": true
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "93d1aa16b6ad59665da870316be590f6c89d039ada547507a5c1fff98542a6bf"
+        },
+        {
+          "index": 5,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Bound"
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {}
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "ab3103c663c276ba5796792920bcb499fc982e09cf909a0e44ea0318eaadb9bd"
+        },
+        {
+          "index": 6,
+          "contract": "registry",
+          "method": "create_commitment",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "id": 2
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "ccd5f0225e4dc28c4ae9e5868619e23897b60120edb844d569af5efa48dbd434"
+        },
+        {
+          "index": 7,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "SameParty",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 10,
+            "name": "SameParty"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "c50c2cad7ad75443f648f6e1f70730dd1a61108c543f32f123cb77f04ee86a1a"
+        },
+        {
+          "index": 8,
+          "contract": "pact_bridge",
+          "method": "bind_escrow_v2",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "ProviderVersionMismatch",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 9,
+            "name": "ProviderVersionMismatch"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "ab194e65769865cac1509b6ed2e2f62cdd2dbe6ccdec5479b7d3dc64a77589ad"
+        },
+        {
+          "index": 9,
+          "contract": "pact_bridge",
+          "method": "cancel_binding",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "AuthRequired",
+          "outcome": "rejected",
+          "error": {
+            "kind": "auth",
+            "contract": "pact_bridge",
+            "code": null,
+            "name": "AuthRequired"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "13061d63aa8424d6adb8502c3af386a9ee3a15013cd562e6c8751abe7b48688e"
+        },
+        {
+          "index": 10,
+          "contract": "pact_bridge",
+          "method": "cancel_binding",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer",
+            "seller"
+          ],
+          "expectedOutcome": "accepted",
+          "expectedError": null,
+          "outcome": "accepted",
+          "error": null,
+          "result": {
+            "status": "Cancelled",
+            "duplicate": false
+          },
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Bound",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Cancelled",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": true,
+          "balancesMutated": false,
+          "evidenceDigest": "e4a577aa4b1def144a0d7c224bd36dc30c0917f393111c7ef60fe80cf3133031"
+        },
+        {
+          "index": 11,
+          "contract": "pact_bridge",
+          "method": "mark_funded",
+          "actorRole": "escrow",
+          "signers": [
+            "escrow"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "InvalidBindingState",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "pact_bridge",
+            "code": 13,
+            "name": "InvalidBindingState"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Cancelled",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Cancelled",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "3e99b241868d6453e2b422527b9d1802d8f2f7e2d922ed9bca41ef51212c0bf1"
+        },
+        {
+          "index": 12,
+          "contract": "local_host_provider",
+          "method": "release",
+          "actorRole": "buyer",
+          "signers": [
+            "buyer"
+          ],
+          "expectedOutcome": "rejected",
+          "expectedError": "EscrowNotFunded",
+          "outcome": "rejected",
+          "error": {
+            "kind": "contract",
+            "contract": "local_host_provider",
+            "code": null,
+            "name": "EscrowNotFunded"
+          },
+          "result": null,
+          "stateBefore": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Cancelled",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "stateAfter": {
+            "initialized": {
+              "registry": true,
+              "bridge": true
+            },
+            "commitments": {
+              "1": {
+                "status": "Pending",
+                "attestedAt": null
+              },
+              "2": {
+                "status": "Pending",
+                "attestedAt": null
+              }
+            },
+            "bindings": {
+              "1": {
+                "status": "Cancelled",
+                "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT"
+              }
+            }
+          },
+          "balancesBefore": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "balancesAfter": {
+            "credited": "0",
+            "released": "0",
+            "refunded": "0",
+            "fees": "0",
+            "remaining": "0"
+          },
+          "conservation": true,
+          "atomic": true,
+          "matchesExpectation": true,
+          "stateMutated": false,
+          "balancesMutated": false,
+          "evidenceDigest": "492d213f34593207e4c8753461ac7e1b90b4eb69bf56dfe1fab236253ed8fdf8"
+        }
+      ]
+    }
+  ],
+  "evidenceDigest": "f322617a59b2eddc2eb65f386cca3ede46aa746eb34bfdd687823a193a541a35"
+}

@@ -26,6 +26,7 @@ import {
   SorobanSimulationError,
 } from './lib/soroban';
 import { decodeSimulationError } from './lib/xdrDecode';
+import { formatDeadline, parseLocalDateTime } from './lib/deadline';
 import { postEncryptedTerms, createCommitment } from './lib/api';
 import UserProfile from './components/UserProfile';
 import EncryptionConsentModal from './components/EncryptionConsentModal';
@@ -66,7 +67,10 @@ const commitmentFormSchema = z.object({
   dueAt: z
     .string()
     .min(1, 'Due date is required')
-    .refine((value) => new Date(value).getTime() > Date.now(), {
+    .refine((value) => {
+      const parsed = parseLocalDateTime(value);
+      return parsed !== null && parsed.getTime() > Date.now();
+    }, {
       message: 'Due date must be set in the future',
     }),
 });
@@ -163,6 +167,15 @@ export default function CreateCommitmentWizard({
 
   const [simulationPreview, setSimulationPreview] = useState<SimulationPreview | null>(null);
   const [showSimModal, setShowSimModal] = useState(false);
+  // Snapshot the signer/provider/network/counterparty the preview was built
+  // for. Display and submission both use this snapshot; a wallet change
+  // while the preview waits invalidates it (see effect below).
+  const [previewSnapshot, setPreviewSnapshot] = useState<{
+    signerAddress: string;
+    provider: string | null;
+    counterparty: string;
+    networkPassphrase: string;
+  } | null>(null);
 
   /**
    * Ref for storing promise resolvers for the simulation preview modal.
@@ -183,6 +196,23 @@ export default function CreateCommitmentWizard({
     resolve: () => void;
     reject: (error: Error) => void;
   } | null>(null);
+
+  // Invalidate a pending preview if the connected wallet changes: the
+  // confirmed signer must be the submitted signer.
+  useEffect(() => {
+    if (!showSimModal || !previewSnapshot) return;
+    if (
+      connectedAddress !== previewSnapshot.signerAddress ||
+      (provider ?? null) !== previewSnapshot.provider
+    ) {
+      modalResolverRef.current?.reject(
+        new Error('Wallet changed while reviewing the preview. Review the new wallet and retry.'),
+      );
+      modalResolverRef.current = null;
+      setShowSimModal(false);
+      setPreviewSnapshot(null);
+    }
+  }, [showSimModal, previewSnapshot, connectedAddress, provider]);
 
   /**
    * Ref to track whether the component is still mounted.
@@ -228,6 +258,43 @@ export default function CreateCommitmentWizard({
     }
   }, [contextModuleId]);
 
+  // PACT-064: synchronize wizard state with host-owned session transitions.
+  // Any account/network/provider change rejects pending confirmations and clears
+  // stale simulation/encryption state so one account cannot sign or submit
+  // another account's prepared intent.
+  const lastSessionEpochRef = useRef<number | undefined>(wallet.sessionEpoch);
+  useEffect(() => {
+    if (wallet.sessionEpoch === undefined) return;
+    if (lastSessionEpochRef.current === undefined) {
+      lastSessionEpochRef.current = wallet.sessionEpoch;
+      return;
+    }
+    if (lastSessionEpochRef.current === wallet.sessionEpoch) return;
+    lastSessionEpochRef.current = wallet.sessionEpoch;
+
+    if (modalResolverRef.current) {
+      modalResolverRef.current.reject(
+        new Error('Wallet session changed. Please review and confirm again.'),
+      );
+      modalResolverRef.current = null;
+    }
+    if (encryptReject) {
+      encryptReject(new Error('Wallet session changed while encrypting terms.'));
+      setEncryptResolve(null);
+      setEncryptReject(null);
+    }
+    setShowSimModal(false);
+    setSimulationPreview(null);
+    setShowEncryptModal(false);
+    setEncryptEnabled(false);
+    setPreviewHash(null);
+    setTxResult(null);
+    setStatusMessage(null);
+    setFundMessage(null);
+    setSubmitting(false);
+    setFunding(false);
+  }, [wallet.sessionEpoch, encryptReject]);
+
   const {
     register,
     handleSubmit,
@@ -242,7 +309,7 @@ export default function CreateCommitmentWizard({
   });
 
   const values = watch();
-  const dueAtMs = values.dueAt ? new Date(values.dueAt).getTime() : NaN;
+  const dueAtMs = values.dueAt ? (parseLocalDateTime(values.dueAt)?.getTime() ?? NaN) : NaN;
   const dueAtUnix = Number.isNaN(dueAtMs) ? null : Math.floor(dueAtMs / 1000);
 
   // Compute live SHA-256 hash when terms change (when not encrypting)
@@ -312,7 +379,14 @@ export default function CreateCommitmentWizard({
     setStatusMessage('Validating commitment with WASM contract rules...');
 
     try {
-      const dueAtSeconds = Math.floor(new Date(data.dueAt).getTime() / 1000);
+      const dueAt = parseLocalDateTime(data.dueAt);
+      if (!dueAt) {
+        showErrorToast('Choose a valid local deadline. Times skipped by daylight-saving changes are not accepted.');
+        setSubmitting(false);
+        setStatusMessage(null);
+        return;
+      }
+      const dueAtSeconds = Math.floor(dueAt.getTime() / 1000);
       const nowSeconds = Math.floor(Date.now() / 1000);
 
       console.log('[DEBUG] Starting WASM validation...', { dueAtSeconds, nowSeconds });
@@ -364,6 +438,15 @@ export default function CreateCommitmentWizard({
 
       // Preflight simulation before prompting Freighter
       setStatusMessage('Running preflight simulation...');
+      const { Networks: SnapshotNetworks } = await import('@stellar/stellar-sdk');
+      const snapshot = {
+        signerAddress: connectedAddress,
+        provider: provider ?? null,
+        counterparty: data.counterparty,
+        networkPassphrase:
+          import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || SnapshotNetworks.TESTNET,
+      };
+      setPreviewSnapshot(snapshot);
       setShowSimModal(true);
       setSimulationPreview(null);
 
@@ -450,9 +533,11 @@ export default function CreateCommitmentWizard({
           setShowSimModal(false);
           return;
         }
-        // Non-fatal: if preflight itself errors, proceed anyway with a warning
-        console.warn('[Preflight] simulation error, proceeding anyway:', simErr);
+        // PACT-105 fail-closed: without a successful preview the user has not
+        // reviewed signer/network/destination, so never proceed to signing.
+        console.warn('[Preflight] simulation error, aborting before signing:', simErr);
         setShowSimModal(false);
+        throw simErr;
       }
 
       // Best-effort registration with the backend so the dashboard can list
@@ -473,12 +558,18 @@ export default function CreateCommitmentWizard({
 
       // Submit Soroban transaction to Stellar Testnet via the connected wallet.
       // Errors propagate to the outer catch so users always see on-chain failures.
+      if (
+        connectedAddress !== snapshot.signerAddress ||
+        (provider ?? null) !== snapshot.provider
+      ) {
+        throw new Error('Wallet changed while reviewing the preview. Review the new wallet and retry.');
+      }
       const result = await submitCreateCommitment({
-        issuerAddress: connectedAddress,
-        counterpartyAddress: data.counterparty,
+        issuerAddress: snapshot.signerAddress,
+        counterpartyAddress: snapshot.counterparty,
         termsHashHex,
         dueAtSeconds,
-        walletProvider: provider ?? 'freighter',
+        walletProvider: (snapshot.provider as typeof provider) ?? 'freighter',
         onStatusUpdate: (msg: string) => setStatusMessage(msg),
       });
 
@@ -1062,7 +1153,7 @@ export default function CreateCommitmentWizard({
                     <div className="form-error">{errors.dueAt.message}</div>
                   ) : (
                     <div className="form-hint">
-                      Must be a future date. Stored as a Unix timestamp on Stellar.
+                      Choose a future time in your local timezone. The exact timezone is shown below; the chain stores a UTC Unix timestamp.
                     </div>
                   )}
                 </div>
@@ -1083,12 +1174,19 @@ export default function CreateCommitmentWizard({
                     <div className="detail-row">
                       <span className="detail-key">Due Date</span>
                       <span className="detail-val">
-                        {values.dueAt ? new Date(values.dueAt).toLocaleString() : '—'}
+                        {values.dueAt && parseLocalDateTime(values.dueAt) ? formatDeadline(parseLocalDateTime(values.dueAt)!) : '—'}
                       </span>
                     </div>
                     <div className="detail-row">
                       <span className="detail-key">Unix Ts</span>
                       <span className="detail-val mono">{dueAtUnix ?? '—'}</span>
+                    </div>
+                    <div className="detail-row">
+                      <span className="detail-key">Dispute &amp; Refund</span>
+                      <span className="detail-val">
+                        7-day dispute window · Mutual cancellation requires both parties · Resolver
+                        allocations restricted to agreed buyer/seller
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -1184,6 +1282,34 @@ export default function CreateCommitmentWizard({
       <SimulationPreviewModal
         isOpen={showSimModal}
         preview={simulationPreview}
+        details={(() => {
+          const passphrase =
+            previewSnapshot?.networkPassphrase ??
+            import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE ??
+            'Test SDF Network ; September 2015';
+          const network =
+            passphrase === 'Test SDF Network ; September 2015'
+              ? { label: 'Stellar Testnet', warning: 'Stellar Testnet: no mainnet funds will move.', blocked: undefined }
+              : passphrase === 'Public Global Stellar Network ; September 2015'
+                ? { label: 'Stellar Mainnet', warning: 'Stellar Mainnet: real funds will move for the network fee.', blocked: undefined }
+                : passphrase === 'Standalone Network ; February 2017'
+                  ? { label: 'Stellar Standalone (local)', warning: 'Local standalone network: no mainnet funds will move.', blocked: undefined }
+                  : {
+                      label: 'Unsupported network',
+                      warning: 'The configured network is not recognized, so this cannot be approved.',
+                      blocked: 'Unsupported network configuration.',
+                    };
+          return {
+            signerAddress: previewSnapshot?.signerAddress ?? connectedAddress ?? null,
+            networkLabel: network.label,
+            destinationLabel: 'Counterparty',
+            destination: previewSnapshot?.counterparty ?? values.counterparty ?? null,
+            tokenLabel: 'No token transfer',
+            amountLabel: 'No funds move in this action (network fee only)',
+            warnings: [network.warning, 'Creating a pact records its terms hash on-chain.'],
+            blockedReason: network.blocked,
+          };
+        })()}
         onConfirm={() => {
           if (modalResolverRef.current) {
             modalResolverRef.current.resolve();

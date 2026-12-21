@@ -267,8 +267,8 @@ describe('protected action routes', () => {
     });
     assert.equal(res.status, 400);
     const body = JSON.parse(res.body);
-    // schema requires actor; route returns INVALID_ACTION_REQUEST (no private data echoed)
-    assert.equal(body.code, 'INVALID_ACTION_REQUEST');
+    // The limiter rejects missing identity before payload validation.
+    assert.equal(body.code, 'RATE_LIMIT_ACTOR_REQUIRED');
   });
 
   it('rate limits sponsorship by actor and returns retry guidance', async () => {

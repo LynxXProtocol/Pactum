@@ -13,12 +13,17 @@ import {
 } from '@stellar/stellar-sdk';
 import type { Reputation } from './api';
 import { Buffer } from 'buffer';
-import { signTransaction } from '@stellar/freighter-api';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
+import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import type { WalletProvider } from './wallet';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
 import { SorobanRpcPool } from './sorobanRpcPool';
+import { explainTransactionEnvelope } from './wallet-adapters/transaction-explanation';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  type TransactionPreview,
+} from './transactionPreview';
 
 /**
  * Default pool of Soroban RPC endpoints, ordered by preference.
@@ -35,6 +40,15 @@ export const DEFAULT_SOROBAN_RPC_URLS: string[] = ['https://soroban-testnet.stel
 export const DEFAULT_SOROBAN_RPC_URL = DEFAULT_SOROBAN_RPC_URLS[0];
 export const DEFAULT_CONTRACT_ID = 'CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E';
 export const DEFAULT_NETWORK_PASSPHRASE = Networks.TESTNET;
+
+/** Per-provider signing prompt, shown while the capability boundary requests a signature. */
+const SIGNING_STATUS: Record<WalletProvider, string> = {
+  freighter: 'Awaiting signature in Freighter wallet...',
+  albedo: 'Awaiting signature in Albedo wallet...',
+  ledger: 'Awaiting signature on Ledger device (confirm on-screen)...',
+  web3auth: 'Signing with your social-login Stellar key...',
+  passkey: 'Awaiting biometric passkey confirmation...',
+};
 
 /**
  * Enhanced error class that carries decoded Soroban XDR information.
@@ -269,6 +283,11 @@ export interface CreateCommitmentParams {
   networkPassphrase?: string;
   onStatusUpdate?: (statusMessage: string) => void;
   walletProvider?: WalletProvider;
+  /**
+   * PACT-105: UI confirmation gate shown before wallet approval. Required —
+   * signing is blocked without a preview confirmation handler (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
 }
 
 export interface CreateCommitmentResult {
@@ -493,19 +512,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot
@@ -540,6 +548,7 @@ export async function submitCreateCommitment({
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   onStatusUpdate,
   walletProvider = 'freighter',
+  onPreview,
 }: CreateCommitmentParams): Promise<CreateCommitmentResult> {
   // 1. Parameter Validation
   if (!issuerAddress || !issuerAddress.startsWith('G')) {
@@ -661,36 +670,36 @@ export async function submitCreateCommitment({
   // reaching this point. This prepareTransaction call is still required
   // to get the final prepared XDR with correct footprint for signing.
 
-  // 5. Prompt the connected wallet for a signature
-  let signedXdr = '';
-
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device (confirm on-screen)...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else if (walletProvider === 'web3auth') {
-    onStatusUpdate?.('Signing with your social-login Stellar key...');
-    const { signTransactionWithWeb3Auth } = await import('./web3auth');
-    signedXdr = signTransactionWithWeb3Auth(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
+  // PACT-105: preview the exact prepared transaction (signer, network,
+  // counterparty destination, no token transfer, warnings) and block any
+  // intent mismatch or unsupported operation before wallet approval.
+  const explanation = explainTransactionEnvelope(unsignedXdr, {
+    networkPassphrase,
+    signerAddress: issuerAddress,
+    expectedContractIds: [contractId],
+  });
+  const preview = buildTransactionPreview({
+    intent: {
+      action: 'create',
+      signerAddress: issuerAddress,
       networkPassphrase,
-      address: issuerAddress,
-    });
+      destination: counterpartyAddress,
+      destinationLabel: 'Counterparty',
+      contractId,
+      functionName: 'create_commitment',
+      preparedAtMs: Date.now(),
+    },
+    explanation,
+  });
+  onStatusUpdate?.('Review the transaction preview to continue...');
+  await requireTransactionPreviewApproval(preview, onPreview);
 
-    if (typeof signResult === 'string') {
-      signedXdr = signResult;
-    } else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error) {
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      }
-      signedXdr =
-        (signResult as any).signedTxXdr ||
-        (signResult as any).signedXdr ||
-        (signResult as any).signedTransaction ||
-        '';
-    }
-  }
+  // 5. Prompt the connected wallet for a signature
+  onStatusUpdate?.(SIGNING_STATUS[walletProvider]);
+  const signedXdr = await signTransactionWithWallet(walletProvider, unsignedXdr, {
+    address: issuerAddress,
+    networkPassphrase,
+  });
 
   if (!signedXdr) {
     throw new Error('Transaction signing was cancelled or denied.');

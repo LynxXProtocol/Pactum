@@ -67,11 +67,14 @@
 //! with no live row is left alone rather than being written as an all-zero V2 row,
 //! so a later restore-then-migrate still recovers the true counters.
 
-use crate::commitments::CommitmentStatus;
+use crate::commitments::{get_commitment_record, CommitmentStatus, DataKey};
 use crate::errors::Error;
 use crate::events;
 use crate::upgrade::{schema_version, MAX_MIGRATION_BATCH, SCHEMA_VERSION_V2};
-use soroban_sdk::{contracttype, panic_with_error, Address, Env, Vec};
+use soroban_sdk::{contracttype, panic_with_error, Address, BytesN, Env, Vec};
+
+/// Identifier for the legacy issuer-only outcome counters schema (not `pact-005.v1`).
+pub const LEGACY_OUTCOME_COUNTERS_MODEL: &str = "legacy-issuer-outcomes-v2";
 
 /// Represents the aggregate reputation of an address as an issuer (V1 / Phase B).
 ///
@@ -484,4 +487,299 @@ fn apply_outcome(
         slot.saturating_sub(1)
     };
     true
+}
+
+// ---------------------------------------------------------------------------
+// Payment-backed reputation & settlement finalization (PACT / #490)
+// ---------------------------------------------------------------------------
+
+/// Objective payment-backed outcome categories aligned with `pact-005.v1`.
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u32)]
+pub enum PaidOutcomeKind {
+    /// Full settlement released to seller on or before due date.
+    Paid = 1,
+    /// Full settlement released to seller after due date.
+    Late = 2,
+    /// Disputed escrow split between seller (`paid_amount`) and buyer (`refund_amount`).
+    SplitResolved = 3,
+    /// Escrow refunded to buyer (`refund_amount > 0`).
+    Refunded = 4,
+    /// Mutual cancellation before settlement (`paid_amount == 0 && refund_amount == 0`).
+    Cancelled = 5,
+}
+
+/// Immutable on-chain record of a verified, bound escrow settlement outcome.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaidOutcomeRecord {
+    pub commitment_id: u64,
+    pub pact_id_hash: BytesN<32>,
+    pub settlement_digest: BytesN<32>,
+    pub escrow_address: Address,
+    pub buyer: Address,
+    pub seller: Address,
+    pub paid_amount: i128,
+    pub refund_amount: i128,
+    pub kind: PaidOutcomeKind,
+    pub finalized_at: u64,
+}
+
+/// Payment-backed reputation counters, strictly separated from manual attestations.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PaidReputation {
+    pub paid_count: u32,
+    pub late_count: u32,
+    pub split_resolved_count: u32,
+    pub refunded_count: u32,
+    pub cancelled_count: u32,
+    pub total_paid_volume: i128,
+    pub total_refunded_volume: i128,
+    pub updated_at: u64,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaidReputationKey {
+    /// Instance storage: authorized non-custodial `pact_bridge` contract address.
+    PactBridge,
+    /// Persistent storage: finalized paid outcome record keyed by commitment ID.
+    PaidOutcome(u64),
+    /// Persistent storage: aggregated paid-history counters keyed by seller address.
+    PaidReputation(Address),
+}
+
+/// Returns the configured `pact_bridge` contract address, if set.
+pub fn get_pact_bridge(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&PaidReputationKey::PactBridge)
+}
+
+/// Configures the authorized `pact_bridge` contract address.
+pub fn set_pact_bridge(env: &Env, bridge: Address) {
+    let old = get_pact_bridge(env);
+    env.storage()
+        .instance()
+        .set(&PaidReputationKey::PactBridge, &bridge);
+    env.storage().instance().extend_ttl(
+        crate::commitments::TTL_THRESHOLD_LEDGERS,
+        crate::commitments::TTL_EXTEND_LEDGERS,
+    );
+    events::pact_bridge_changed(env, old.as_ref(), &bridge);
+}
+
+/// Returns the payment-backed reputation summary for `address` (defaults to zeroed).
+pub fn get_paid_reputation(env: &Env, address: Address) -> PaidReputation {
+    let key = PaidReputationKey::PaidReputation(address);
+    let existing: Option<PaidReputation> = env.storage().persistent().get(&key);
+    match existing {
+        Some(rep) => {
+            env.storage().persistent().extend_ttl(
+                &key,
+                crate::commitments::TTL_THRESHOLD_LEDGERS,
+                crate::commitments::TTL_EXTEND_LEDGERS,
+            );
+            rep
+        }
+        None => PaidReputation {
+            paid_count: 0,
+            late_count: 0,
+            split_resolved_count: 0,
+            refunded_count: 0,
+            cancelled_count: 0,
+            total_paid_volume: 0,
+            total_refunded_volume: 0,
+            updated_at: 0,
+        },
+    }
+}
+
+/// Returns the verified paid outcome record for `commitment_id`, if finalized.
+pub fn get_paid_outcome(env: &Env, commitment_id: u64) -> Option<PaidOutcomeRecord> {
+    let key = PaidReputationKey::PaidOutcome(commitment_id);
+    let record: Option<PaidOutcomeRecord> = env.storage().persistent().get(&key);
+    if record.is_some() {
+        env.storage().persistent().extend_ttl(
+            &key,
+            crate::commitments::TTL_THRESHOLD_LEDGERS,
+            crate::commitments::TTL_EXTEND_LEDGERS,
+        );
+    }
+    record
+}
+
+/// Finalizes a payment-backed outcome from verified bound escrow settlement evidence.
+///
+/// Only the authorized `pact_bridge` contract may invoke this path, preventing
+/// seller self-attestation or arbitrary callers from forging paid-completion history.
+/// Replaying the exact same settlement evidence is idempotent; conflicting evidence
+/// for an already-finalized commitment panics with `Error::PaidOutcomeAlreadyFinalized`.
+#[allow(clippy::too_many_arguments)]
+pub fn finalize_paid_outcome(
+    env: &Env,
+    caller: Address,
+    commitment_id: u64,
+    pact_id_hash: BytesN<32>,
+    settlement_digest: BytesN<32>,
+    escrow_address: Address,
+    buyer: Address,
+    seller: Address,
+    paid_amount: i128,
+    refund_amount: i128,
+    kind: PaidOutcomeKind,
+    settled_at: u64,
+) {
+    crate::pausable::require_exit_not_paused(env);
+    crate::reentrancy::enter(env);
+
+    caller.require_auth();
+
+    let bridge =
+        get_pact_bridge(env).unwrap_or_else(|| panic_with_error!(env, Error::PactBridgeNotSet));
+    if caller != bridge {
+        panic_with_error!(env, Error::NotPactBridge);
+    }
+
+    // Prevent self-dealing / seller self-attestation from creating paid history.
+    if buyer == seller || seller == caller || escrow_address == seller {
+        panic_with_error!(env, Error::SelfAttestationForbidden);
+    }
+
+    if paid_amount < 0 || refund_amount < 0 {
+        panic_with_error!(env, Error::InvalidSettlementEvidence);
+    }
+
+    let valid_kind_amounts = match kind {
+        PaidOutcomeKind::Paid | PaidOutcomeKind::Late => paid_amount > 0 && refund_amount == 0,
+        PaidOutcomeKind::SplitResolved => paid_amount > 0 && refund_amount > 0,
+        PaidOutcomeKind::Refunded => refund_amount > 0,
+        PaidOutcomeKind::Cancelled => paid_amount == 0 && refund_amount == 0,
+    };
+    if !valid_kind_amounts {
+        panic_with_error!(env, Error::InvalidSettlementEvidence);
+    }
+
+    let zero_digest = BytesN::from_array(env, &[0u8; 32]);
+    if pact_id_hash == zero_digest || settlement_digest == zero_digest {
+        panic_with_error!(env, Error::InvalidSettlementEvidence);
+    }
+
+    // Idempotency / replay guard.
+    let outcome_key = PaidReputationKey::PaidOutcome(commitment_id);
+    if let Some(existing) = env
+        .storage()
+        .persistent()
+        .get::<PaidReputationKey, PaidOutcomeRecord>(&outcome_key)
+    {
+        if existing.pact_id_hash == pact_id_hash
+            && existing.settlement_digest == settlement_digest
+            && existing.escrow_address == escrow_address
+            && existing.buyer == buyer
+            && existing.seller == seller
+            && existing.paid_amount == paid_amount
+            && existing.refund_amount == refund_amount
+            && existing.kind == kind
+        {
+            crate::reentrancy::exit(env);
+            return;
+        }
+        panic_with_error!(env, Error::PaidOutcomeAlreadyFinalized);
+    }
+
+    let mut commitment = get_commitment_record(env, commitment_id)
+        .unwrap_or_else(|| panic_with_error!(env, Error::CommitmentNotFound));
+
+    // Commitment parties must match the bound settlement participants (either orientation
+    // of issuer/counterparty is valid as long as both addresses are the commitment parties
+    // and distinct).
+    let parties_match = (commitment.issuer == seller && commitment.counterparty == buyer)
+        || (commitment.issuer == buyer && commitment.counterparty == seller);
+    if !parties_match {
+        panic_with_error!(env, Error::InvalidSettlementEvidence);
+    }
+
+    let now = env.ledger().timestamp();
+    let finalized_at = if settled_at > 0 { settled_at } else { now };
+
+    let record = PaidOutcomeRecord {
+        commitment_id,
+        pact_id_hash,
+        settlement_digest: settlement_digest.clone(),
+        escrow_address,
+        buyer,
+        seller: seller.clone(),
+        paid_amount,
+        refund_amount,
+        kind,
+        finalized_at,
+    };
+
+    env.storage().persistent().set(&outcome_key, &record);
+    env.storage().persistent().extend_ttl(
+        &outcome_key,
+        crate::commitments::TTL_THRESHOLD_LEDGERS,
+        crate::commitments::TTL_EXTEND_LEDGERS,
+    );
+
+    // Update payment-backed reputation counters for the seller.
+    let rep_key = PaidReputationKey::PaidReputation(seller.clone());
+    let mut rep = get_paid_reputation(env, seller.clone());
+    match kind {
+        PaidOutcomeKind::Paid => rep.paid_count = rep.paid_count.saturating_add(1),
+        PaidOutcomeKind::Late => rep.late_count = rep.late_count.saturating_add(1),
+        PaidOutcomeKind::SplitResolved => {
+            rep.split_resolved_count = rep.split_resolved_count.saturating_add(1)
+        }
+        PaidOutcomeKind::Refunded => rep.refunded_count = rep.refunded_count.saturating_add(1),
+        PaidOutcomeKind::Cancelled => rep.cancelled_count = rep.cancelled_count.saturating_add(1),
+    }
+    rep.total_paid_volume = rep
+        .total_paid_volume
+        .checked_add(paid_amount)
+        .unwrap_or_else(|| panic_with_error!(env, Error::Overflow));
+    rep.total_refunded_volume = rep
+        .total_refunded_volume
+        .checked_add(refund_amount)
+        .unwrap_or_else(|| panic_with_error!(env, Error::Overflow));
+    rep.updated_at = now;
+
+    env.storage().persistent().set(&rep_key, &rep);
+    env.storage().persistent().extend_ttl(
+        &rep_key,
+        crate::commitments::TTL_THRESHOLD_LEDGERS,
+        crate::commitments::TTL_EXTEND_LEDGERS,
+    );
+
+    // Synchronize legacy commitment status only if still Pending or Disputed so
+    // downstream callers observing commitment status see a terminal state.
+    if commitment.status == CommitmentStatus::Pending
+        || commitment.status == CommitmentStatus::Disputed
+    {
+        commitment.status = match kind {
+            PaidOutcomeKind::Paid | PaidOutcomeKind::SplitResolved => CommitmentStatus::Fulfilled,
+            PaidOutcomeKind::Late => CommitmentStatus::Late,
+            PaidOutcomeKind::Refunded | PaidOutcomeKind::Cancelled => CommitmentStatus::Breached,
+        };
+        commitment.attested_at = Some(finalized_at);
+        let c_key = DataKey::Commitment(commitment_id);
+        env.storage().persistent().set(&c_key, &commitment);
+        env.storage().persistent().extend_ttl(
+            &c_key,
+            crate::commitments::TTL_THRESHOLD_LEDGERS,
+            crate::commitments::TTL_EXTEND_LEDGERS,
+        );
+    }
+
+    events::paid_outcome_finalized(
+        env,
+        commitment_id,
+        &seller,
+        kind,
+        paid_amount,
+        refund_amount,
+        &settlement_digest,
+    );
+
+    crate::reentrancy::exit(env);
 }

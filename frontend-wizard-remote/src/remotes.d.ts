@@ -17,11 +17,17 @@ declare module 'host/WalletContext' {
   export interface WalletContextType {
     address: string | null;
     provider: WalletProviderName | null;
+    network?: string | null;
+    networkPassphrase?: string | null;
+    supportedNetwork?: boolean;
+    sessionEpoch?: number;
+    sessionStatus?: 'disconnected' | 'connected' | 'network_mismatch' | 'locked' | 'invalidated';
     isConnected: boolean;
     isInstalled: boolean;
     isConnecting: boolean;
     error: string | null;
     errorCode: WalletErrorCode | null;
+    capabilities?: { transaction: boolean; authEntry: boolean; message: boolean } | null;
     connectWallet: (provider?: WalletProviderName) => Promise<void>;
     disconnectWallet: () => void;
     clearError: () => void;
@@ -36,4 +42,16 @@ declare module 'host/WalletContext' {
 declare module 'host/queryClient' {
   import type { QueryClient } from '@tanstack/react-query';
   export const queryClient: QueryClient;
+}
+
+declare module 'host/walletSigning' {
+  type WalletProviderName = 'freighter' | 'albedo' | 'ledger' | 'web3auth';
+  export function signTransactionWithProvider(params: {
+    provider: WalletProviderName;
+    unsignedXdr: string;
+    signerAddress: string;
+    networkPassphrase?: string;
+    intentId?: string;
+    onStatusUpdate?: (message: string) => void;
+  }): Promise<string>;
 }

@@ -125,26 +125,10 @@ export class OptimisticConflictEngine {
   }
 }
 
-// Issue #182 rollup API — re-exported so callers of optimisticEngine keep working.
-export {
-  OptimisticRollupEngine,
-  applyMicroCommitment,
-  encodeMicroCommitment,
-  leafHashForCommitment,
-  MerkleAccumulator,
-  doubleSha256LeafHex,
-  verifyMerkleProof,
-} from './optimisticRollup.ts';
-
-export type {
-  RollupCommitmentStatus,
-  MicroCommitment,
-  RollupCommitmentRecord,
-  RollupBatchSnapshot,
-  RollupEngineEvent,
-  OptimisticRollupConfig,
-  OptimisticRollupState,
-  AccumulatorLeaf,
-  Hex32,
-  MerkleProofNode,
-} from './optimisticRollup.ts';
+// NOTE (Issue #401): the Issue #182 rollup API used to be re-exported from
+// here, which dragged the experimental optimistic-rollup engine (and its
+// Merkle accumulator) into every module that imported the conflict engine —
+// including `lib/queryClient.ts`, part of the payment shell's startup graph
+// and shared with both remotes. Import rollup symbols directly from
+// `./optimisticRollup.ts` instead; that module is only reached through the
+// explicitly gated, lazily loaded rollup entrypoint.

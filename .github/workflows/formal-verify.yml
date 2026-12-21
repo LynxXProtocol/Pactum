@@ -11,19 +11,27 @@ on:
 jobs:
   kani:
     name: Kani slash / vault proofs
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Install Kani
         run: |
-          cargo install --locked kani-verifier
+          cargo install --locked --version 0.68.0 kani-verifier
           cargo kani setup
+
+      # `cargo kani` (0.68.0) rejects `--locked` in its own argument
+      # parser, so lockfile stability is enforced explicitly first:
+      # this fails if Cargo.toml and Cargo.lock disagree, before any
+      # proof runs against a silently re-resolved graph.
+      - name: Verify Cargo.lock is in sync
+        working-directory: contracts
+        run: cargo metadata --locked --no-deps --format-version 1 > /dev/null
 
       - name: Prove economics invariants
         working-directory: contracts

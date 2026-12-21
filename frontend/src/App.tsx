@@ -1,15 +1,22 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { CommitmentSignIn } from '@/components/CommitmentSignIn';
+import { formatOnChainId } from '@pactum/domain';
+import { useState, useEffect, useMemo, lazy, Suspense, type FormEvent } from 'react';
 
 import './App.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
+import PaymentPactFlows from './components/PaymentPactFlows';
 import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
 import DecryptTermsModal from './components/DecryptTermsModal';
-import RollupStatusPanel from './components/RollupStatusPanel';
+import {
+  ExperimentalFeatureErrorNotice,
+  ExperimentalFeatureGate,
+} from './components/ExperimentalFeature';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { experimentalFeatures, retireMeshServiceWorker } from './lib/experimentalFeatures';
 import { useCommitments } from './hooks/useCommitments';
-import { useSyncCache } from './hooks/useSyncCache';
 import { fetchEncryptedTerms, fetchCommitmentById } from './lib/api';
 import type { Commitment, CommitmentStatus } from './lib/api';
 import { useWallet } from './context/WalletContext';
@@ -24,16 +31,47 @@ import {
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
-import { MeshNetworkMonitor } from './components/MeshNetworkMonitor';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
+import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
+import PublicReceiptPage from './features/pacts/PublicReceiptPage';
+import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import ReceiptPanel from './features/pacts/ReceiptPanel';
+import { PactDetailPage } from './features/pacts/PactDetailPage';
+import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
+import {
+  DisputeRefundJourneyPanel,
+  PactsDemoMode,
+  PrivateClaimPresentationPanel,
+  SELLER_DEMO_PREFIX,
+  SellerAgreementDemo,
+  SellerAgreementPanel,
+  SellerProfilePanel,
+  createHttpSellerAgreementTransport,
+  isValidSellerAddress,
+  normalizeSellerAddress,
+  parseDemoRoute,
+  type DemoRole,
+  type SellerDemoScenario,
+} from './features/pacts';
+import { signInWithFreighter } from './lib/walletSession';
+import {
+  BUYER_FUNDING_DEMO_PREFIX,
+  BuyerFundingDemo,
+  parseBuyerFundingDemoRoute,
+  type FixtureScenario,
+} from './features/pacts/buyerFunding';
+import { fetchArbitrator } from './lib/soroban';
+import { formatDeadline } from './lib/deadlinePresentation';
+import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
 
 interface CommitmentItemProps {
   commitment: Commitment;
   connectedAddress: string | null;
   provider: WalletProvider | null;
+  onViewDetail?: (id: string) => void;
 }
 
-function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentItemProps) {
+function CommitmentItem({ commitment, connectedAddress, provider, onViewDetail }: CommitmentItemProps) {
   const [showDecryptModal, setShowDecryptModal] = useState(false);
   const [ciphertext, setCiphertext] = useState<string | null>(null);
   const [loadingCiphertext, setLoadingCiphertext] = useState(false);
@@ -57,7 +95,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
 
   return (
     <>
-      <div className="commitment-item" key={commitment.id}>
+      <div className="commitment-item" key={commitment.id} data-testid={`commitment-item-${commitment.id}`} style={{ cursor: onViewDetail ? 'pointer' : 'default' }} onClick={() => onViewDetail?.(commitment.id)}>
         <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
           {commitment.issuer.charAt(0)}
         </div>
@@ -90,9 +128,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
           <div className="commitment-parties">
             {commitment.issuer} &rarr; {commitment.counterparty}
           </div>
-          <div className="commitment-due">
-            {new Date(commitment.due_at * 1000).toLocaleDateString()}
-          </div>
+          <div className="commitment-due">{formatDeadline(commitment.due_at)}</div>
         </div>
         <div
           className="commitment-status"
@@ -106,7 +142,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
             <button
               type="button"
               id={`decrypt-btn-${commitment.id}`}
-              onClick={handleDecryptClick}
+              onClick={(event) => { event.stopPropagation(); void handleDecryptClick(); }}
               disabled={loadingCiphertext}
               style={{
                 display: 'inline-flex',
@@ -148,6 +184,7 @@ function renderCommitmentItem(
   commitment: Commitment,
   connectedAddress: string | null,
   provider: WalletProvider | null,
+  onViewDetail?: (id: string) => void,
 ) {
   return (
     <CommitmentItem
@@ -155,6 +192,7 @@ function renderCommitmentItem(
       commitment={commitment}
       connectedAddress={connectedAddress}
       provider={provider}
+      onViewDetail={onViewDetail}
     />
   );
 }
@@ -194,16 +232,53 @@ function InlineWalletError() {
 const CreateCommitmentWizard = lazy(() => import('wizard/CreateCommitmentWizard'));
 const ReputationDashboard = lazy(() => import('dashboard/ReputationDashboard'));
 
+// Experimental entrypoints (Issue #401): mesh, optimistic rollup, and the CRDT
+// sync bridge are disabled by default (see lib/experimentalFeatures.ts) and
+// must not be part of the payment shell's startup graph. They are therefore
+// only ever reached through these lazy imports, and only rendered when their
+// explicit opt-in flag is on — a disabled feature loads no module, starts no
+// worker/service worker/interval, and shows an explicit disabled notice at
+// its entrypoint instead.
+const MeshNetworkMonitor = lazy(() =>
+  import('./components/MeshNetworkMonitor').then((m) => ({ default: m.MeshNetworkMonitor })),
+);
+const RollupStatusPanel = lazy(() => import('./components/RollupStatusPanel'));
+const ExperimentalSyncCache = lazy(() => import('./components/ExperimentalSyncCache'));
+
 function RemoteFallback({ label }: { label: string }) {
   return <div className="inline-alert info">Loading {label}…</div>;
 }
 
 export default function App() {
   const wallet = useWallet();
-  // WebRTC peer sync needs a wallet that can sign an arbitrary message to attest its
-  // session key (SEP-53 `signMessage`) — today that's Freighter only, same gating the
-  // encryption flow already uses.
-  useSyncCache(wallet.provider === 'freighter' ? wallet.address : null);
+  // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
+  // enabled, via a lazy chunk, so production-default builds never load the
+  // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
+  // WebRTC peer sync still needs a wallet that can sign an arbitrary message
+  // to attest its session key (SEP-53 `signMessage`) — today that's Freighter
+  // only, same gating the encryption flow already uses; wallet-disconnected
+  // (address null) keeps the offline cache bridge without peer sync.
+  // The bridge sits behind its own error boundary: Suspense alone does not
+  // catch a rejected lazy chunk, and without a local boundary that failure
+  // would reach the app-level boundary and replace/unmount the whole shell
+  // (landing, docs, payments) — the opposite of the isolation this flag is
+  // meant to provide. A rejected lazy import is cached, so the contained
+  // notice offers a page reload rather than an in-place retry.
+  const syncCacheBridge = experimentalFeatures.crdtBridge ? (
+    <ErrorBoundary
+      fallback={({ error }) => (
+        <ExperimentalFeatureErrorNotice
+          feature="crdtBridge"
+          loadingLabel="CRDT sync bridge"
+          error={error}
+        />
+      )}
+    >
+      <Suspense fallback={null}>
+        <ExperimentalSyncCache address={wallet.provider === 'freighter' ? wallet.address : null} />
+      </Suspense>
+    </ErrorBoundary>
+  ) : null;
 
   const [activePage, setActivePage] = useState('landing');
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
@@ -211,8 +286,21 @@ export default function App() {
     'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [selectedPactId, setSelectedPactId] = useState<string | null>(null);
+  const [deliveryPactId, setDeliveryPactId] = useState('1');
+  const [receiptPactId, setReceiptPactId] = useState('1');
+  const [sellerAddressInput, setSellerAddressInput] = useState('');
+  const [sellerLookupAddress, setSellerLookupAddress] = useState<string | null>(null);
+  const [sellerFormError, setSellerFormError] = useState<string | null>(null);
+  const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
+  const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
+  const [sellerAgreementScenario, setSellerAgreementScenario] = useState<SellerDemoScenario>('ready');
+  const sellerAgreementTransport = useMemo(() => createHttpSellerAgreementTransport(), []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // PACT-105: one preview gate for every money action in the host.
+  const { confirmTransactionPreview, transactionPreviewDialog } = useTransactionPreviewGate();
+  const previewOptions = { onPreview: confirmTransactionPreview };
 
   // ── PAGE: Get Commitment (id lookup) ──────────────────────────────────────
   const [lookupResult, setLookupResult] = useState<Commitment | null>(null);
@@ -220,9 +308,11 @@ export default function App() {
   const [lookupLoading, setLookupLoading] = useState(false);
 
   const handleLookup = async () => {
-    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value;
-    const id = Number(raw);
-    if (!raw || !Number.isInteger(id) || id < 0) {
+    const raw = (document.getElementById('lookup-id') as HTMLInputElement)?.value?.trim();
+    let id: string;
+    try {
+      id = formatOnChainId(raw ?? '');
+    } catch {
       setLookupError('Enter a valid commitment id.');
       setLookupResult(null);
       return;
@@ -280,15 +370,114 @@ export default function App() {
     }
   };
 
+  const handleNavigateDemo = (role: DemoRole) => {
+    setDemoRole(role);
+    setActivePage('demo');
+    setIsMobileMenuOpen(false);
+    window.history.pushState({}, '', `/demo/pacts/${role}`);
+  };
+
+  // Seller profile lookup (PACT-123 / #455). An explicit lookup address wins;
+  // otherwise the panel falls back to the connected wallet's public address.
+  const effectiveSellerAddress =
+    sellerLookupAddress ?? (wallet.address ? normalizeSellerAddress(wallet.address) : null);
+
+  const handleNavigateSellerProfile = (address: string) => {
+    const normalized = normalizeSellerAddress(address);
+    setSellerLookupAddress(normalized);
+    setSellerAddressInput(normalized);
+    setSellerFormError(null);
+    setActivePage('seller-profile');
+    setIsMobileMenuOpen(false);
+    window.history.pushState({}, '', `/seller/${encodeURIComponent(normalized)}`);
+  };
+
+  const handleSellerLookupSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalized = normalizeSellerAddress(sellerAddressInput);
+    if (!isValidSellerAddress(normalized)) {
+      setSellerFormError(
+        'Enter a valid Stellar seller address: 56 characters, starting with G (no spaces).',
+      );
+      return;
+    }
+    handleNavigateSellerProfile(normalized);
+  };
+
+  const handleUseConnectedSellerWallet = () => {
+    if (!wallet.address) return;
+    handleNavigateSellerProfile(wallet.address);
+  };
+
+  const handleClearSellerLookup = () => {
+    setSellerLookupAddress(null);
+    setSellerAddressInput(wallet.address ? normalizeSellerAddress(wallet.address) : '');
+    setSellerFormError(null);
+  };
+
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
+      const buyerFundingScenarioFromPath = parseBuyerFundingDemoRoute(path);
+      if (buyerFundingScenarioFromPath) {
+        setBuyerFundingScenario(buyerFundingScenarioFromPath);
+        setActivePage('buyer-funding-demo');
+        return;
+      }
+      if (path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`)) {
+        const seg = path.slice(SELLER_DEMO_PREFIX.length).replace(/^\/+/, '');
+        const valid: SellerDemoScenario[] = [
+          'ready',
+          'wallet_disconnected',
+          'wrong_network',
+          'stale',
+          'rejected',
+        ];
+        setSellerAgreementScenario(
+          valid.includes(seg as SellerDemoScenario) ? (seg as SellerDemoScenario) : 'ready',
+        );
+        setActivePage('seller-agreement-demo');
+        return;
+      }
+      if (path === '/pacts/seller' || path === '/pacts/create') {
+        setActivePage('seller-create');
+        return;
+      }
+      if (path === '/receipt' || path.startsWith('/receipt/')) {
+        setActivePage('public-receipt');
+        return;
+      }
+      const demoRoleFromPath = parseDemoRoute(path);
+      if (demoRoleFromPath) {
+        setDemoRole(demoRoleFromPath);
+        setActivePage('demo');
+        return;
+      }
       if (path.startsWith('/reputation/')) {
         const addr = path.replace('/reputation/', '').trim();
         if (addr) {
           setReputationAddress(addr);
           setActivePage('reputation');
         }
+      }
+      if (path === '/seller' || path.startsWith('/seller/')) {
+        const rawAddr = path.startsWith('/seller/')
+          ? path.slice('/seller/'.length).split('/')[0]
+          : '';
+        let addr = rawAddr;
+        try {
+          addr = decodeURIComponent(rawAddr);
+        } catch {
+          // Keep the raw segment; the panel rejects malformed addresses explicitly.
+        }
+        addr = addr.trim();
+        setSellerAddressInput(addr);
+        setSellerLookupAddress(addr || null);
+        setSellerFormError(null);
+        setActivePage('seller-profile');
+      }
+      if (path === '/design/payment-pacts') {
+        setActivePage('mobile-flows');
       }
     };
 
@@ -303,26 +492,96 @@ export default function App() {
     };
   }, []);
 
+  // Mesh disabled (production default): the flag stops new registration,
+  // but a browser that registered the root-scope mesh worker under an
+  // earlier opted-in/pre-flag build stays controlled by it. Retire that
+  // registration on startup so the disabled build is actually isolated;
+  // already-controlled pages are replaced on their next navigation/reload.
+  useEffect(() => {
+    if (experimentalFeatures.mesh) return;
+    retireMeshServiceWorker().catch((err: unknown) => {
+      console.warn('[mesh] Failed to retire existing mesh service worker:', err);
+    });
+  }, []);
+
+  if (activePage === 'public-receipt') return <PublicReceiptPage />;
+
   if (activePage === 'landing') {
     return (
-      <LandingPage
-        onLaunchApp={() => setActivePage('dashboard')}
-        onOpenDocs={() => setActivePage('docs')}
-      />
+      <>
+        {syncCacheBridge}
+        <LandingPage
+          onLaunchApp={() => setActivePage('dashboard')}
+          onOpenDocs={() => setActivePage('docs')}
+          onOpenDemo={handleNavigateDemo}
+        />
+      </>
     );
   }
 
   if (activePage === 'docs') {
     return (
-      <DocsPage
-        onBack={() => setActivePage('landing')}
-        onLaunchApp={() => setActivePage('dashboard')}
+      <>
+        {syncCacheBridge}
+        <DocsPage
+          onBack={() => setActivePage('landing')}
+          onLaunchApp={() => setActivePage('dashboard')}
+        />
+      </>
+    );
+  }
+
+  if (activePage === 'buyer-funding-demo') {
+    return (
+      <BuyerFundingDemo
+        key={buyerFundingScenario}
+        scenario={buyerFundingScenario}
+        onSelectScenario={(scenario) => {
+          setBuyerFundingScenario(scenario);
+          window.history.pushState({}, '', `${BUYER_FUNDING_DEMO_PREFIX}/${scenario}`);
+        }}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
+    );
+  }
+
+  if (activePage === 'seller-agreement-demo') {
+    return (
+      <SellerAgreementDemo
+        key={sellerAgreementScenario}
+        scenario={sellerAgreementScenario}
+        onSelectScenario={(scenario) => {
+          setSellerAgreementScenario(scenario);
+          window.history.pushState({}, '', `${SELLER_DEMO_PREFIX}/${scenario}`);
+        }}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
+    );
+  }
+
+  if (activePage === 'demo') {
+    return (
+      <PactsDemoMode
+        role={demoRole}
+        onSelectRole={handleNavigateDemo}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
       />
     );
   }
 
   return (
     <SentryErrorBoundary>
+      {syncCacheBridge}
+      {transactionPreviewDialog}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
@@ -409,6 +668,31 @@ export default function App() {
             <span className="nav-section-label">Actions</span>
 
             <button
+              className={`nav-item ${activePage === 'seller-create' ? 'active' : ''}`}
+              id="nav-seller-create"
+              aria-label="Seller Agreement navigation"
+              onClick={() => {
+                setActivePage('seller-create');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h7l3 3v8H3z" />
+                  <path d="M5.5 8.5h5M5.5 11h3.5" />
+                </svg>
+              </span>
+              Seller Agreement
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'create' ? 'active' : ''}`}
               id="nav-create"
               aria-label="Create Commitment navigation"
@@ -429,6 +713,81 @@ export default function App() {
                 </svg>
               </span>
               Create Commitment
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'funding' ? 'active' : ''}`}
+              id="nav-funding"
+              aria-label="Funding Prerequisites navigation"
+              onClick={() => {
+                setActivePage('funding');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 5v6M5 8h6" />
+                </svg>
+              </span>
+              Funding Prerequisites
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'delivery' ? 'active' : ''}`}
+              id="nav-delivery"
+              aria-label="Proof of Delivery navigation"
+              onClick={() => {
+                setActivePage('delivery');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 8l3 3 7-7" />
+                  <rect x="1.5" y="2" width="13" height="12" rx="2" />
+                </svg>
+              </span>
+              Proof of Delivery
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'receipt' ? 'active' : ''}`}
+              id="nav-receipt"
+              aria-label="Receipt and export navigation"
+              onClick={() => {
+                setActivePage('receipt');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h10v11l-2-1.2-2 1.2-2-1.2-2 1.2z" />
+                  <path d="M5.5 5.5h5M5.5 8h5" />
+                </svg>
+              </span>
+              Receipt &amp; Export
             </button>
 
             <button
@@ -536,6 +895,30 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'seller-profile' ? 'active' : ''}`}
+              id="nav-seller-profile"
+              onClick={() => {
+                setActivePage('seller-profile');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M8 1.5l5 2v4c0 3.2-2.1 5.7-5 7-2.9-1.3-5-3.8-5-7v-4l5-2z" />
+                  <path d="M5.8 8l1.6 1.6 3-3" />
+                </svg>
+              </span>
+              Seller Profile
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'lookup' ? 'active' : ''}`}
               id="nav-lookup"
               onClick={() => {
@@ -558,7 +941,54 @@ export default function App() {
               Get Commitment
             </button>
 
+            <span className="nav-section-label">Design</span>
+
+            <button
+              className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
+              id="nav-mobile-flows"
+              onClick={() => {
+                setActivePage('mobile-flows');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="4" y="1" width="8" height="14" rx="2" />
+                  <path d="M7 12.5h2" />
+                </svg>
+              </span>
+              Mobile Flows
+            </button>
+
             <span className="nav-section-label">System</span>
+
+            <button
+              className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
+              id="nav-demo"
+              onClick={() => handleNavigateDemo('buyer')}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                  <path d="M6.5 5.5l4 2.5-4 2.5z" />
+                </svg>
+              </span>
+              Demo Mode
+            </button>
 
             <button
               className={`nav-item ${activePage === 'docs' ? 'active' : ''}`}
@@ -698,23 +1128,43 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'attest'
-                        ? 'Attest'
-                        : activePage === 'dispute'
-                          ? 'Raise Dispute'
-                          : activePage === 'resolve'
-                            ? 'Resolve Dispute'
-                            : activePage === 'lookup'
-                              ? 'Get Commitment'
-                              : activePage === 'mesh'
-                                ? 'BFT Mesh Network'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : 'Dashboard'}
+                  : activePage === 'private-claim'
+                     ? 'Private Claim'
+                     : activePage === 'seller-profile'
+                    ? 'Seller Profile'
+                    : activePage === 'commitments'
+                      ? 'Commitments'
+                      : activePage === 'seller-create'
+                        ? 'Seller Agreement'
+                      : activePage === 'create'
+                        ? 'Create Commitment'
+                        : activePage === 'funding'
+                          ? 'Funding Prerequisites'
+                          : activePage === 'delivery'
+                          ? 'Proof of Delivery'
+                          : activePage === 'receipt'
+                            ? 'Receipt & Export'
+                            : activePage === 'attest'
+                              ? 'Attest'
+                              : activePage === 'dispute'
+                                ? 'Raise Dispute'
+                                : activePage === 'resolve'
+                                  ? 'Resolve Dispute'
+                                  : activePage === 'lookup'
+                                    ? 'Get Commitment'
+                                    : activePage === 'pact-detail'
+                                        ? `Pact #${selectedPactId ?? ''}`
+                                        : activePage === 'initialize'
+                                      ? 'Initialize'
+                                      : activePage === 'mobile-flows'
+                                        ? 'Payment Pacts Flows'
+                                        : activePage === 'mesh'
+                                          ? 'BFT Mesh Network'
+                                          : activePage === 'initialize'
+                                            ? 'Initialize'
+                                            : activePage === 'demo'
+                                              ? 'Demo Mode'
+                                              : 'Dashboard'}
               </span>
             </div>
             <div
@@ -817,6 +1267,11 @@ export default function App() {
                 </div>
                 <div className="stat-change">Not fulfilled</div>
               </div>
+            </div>
+
+            {/* PACT-057: device authority, second-device enrollment, and recovery */}
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
             </div>
 
             <div className="two-col">
@@ -1036,7 +1491,9 @@ export default function App() {
                     { label: 'All', value: undefined as CommitmentStatus | undefined },
                     { label: 'Pending', value: 'Pending' as CommitmentStatus },
                     { label: 'Fulfilled', value: 'Fulfilled' as CommitmentStatus },
+                    { label: 'Late', value: 'Late' as CommitmentStatus },
                     { label: 'Breached', value: 'Breached' as CommitmentStatus },
+                    { label: 'Disputed', value: 'Disputed' as CommitmentStatus },
                   ].map((tab) => (
                     <button
                       key={tab.label}
@@ -1062,6 +1519,7 @@ export default function App() {
               </div>
             </div>
             <div className="commitment-list" id="commitments-list-page">
+              <CommitmentSignIn />
               <LocalIndexerNotice />
               {commitmentsQuery.isLoading && (
                 <div className="inline-alert info">Loading commitments...</div>
@@ -1071,10 +1529,147 @@ export default function App() {
                   Failed to load commitments from the backend.
                 </div>
               )}
-              {commitmentsQuery.data?.map((c) =>
-                renderCommitmentItem(c, wallet.address, wallet.provider),
-              )}
+              {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, wallet.address, wallet.provider, (id) => {
+                setSelectedPactId(id);
+                setActivePage('pact-detail');
+                setIsMobileMenuOpen(false);
+              }))}
             </div>
+          </section>
+
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Pact Detail & Event Timeline
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'pact-detail' ? 'active' : ''}`} id="page-pact-detail">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Pact Detail</div>
+                <div className="section-sub">Authoritative ledger state and full event timeline</div>
+              </div>
+            </div>
+            <PactDetailPage
+              pactId={selectedPactId}
+              onBack={() => {
+                setActivePage('commitments');
+                setIsMobileMenuOpen(false);
+              }}
+            />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Proof of Delivery (PACT-100 / #442)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'delivery' ? 'active' : ''}`}
+            id="page-delivery"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Proof of Delivery</div>
+                <div className="section-sub">
+                  Upload private delivery evidence, track revisions, and confirm a submission
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="delivery-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="delivery-pact-id"
+                  className="form-input"
+                  value={deliveryPactId}
+                  onChange={(event) => setDeliveryPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'delivery' &&
+              (deliveryPactId ? (
+                <SellerDeliveryPanel
+                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={deliveryPactId}
+                  sellerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Private Receipt and Export (PACT-102 / #444)
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'receipt' ? 'active' : ''}`} id="page-receipt">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Payment Receipt</div>
+                <div className="section-sub">
+                  Review amounts, fees, outcome and the public explorer reference, then export a
+                  private-safe record
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="receipt-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="receipt-pact-id"
+                  className="form-input"
+                  value={receiptPactId}
+                  onChange={(event) => setReceiptPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'receipt' &&
+              (receiptPactId ? (
+                <ReceiptPanel
+                  key={`${receiptPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={receiptPactId}
+                  viewerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to view its payment receipt.
+                </div>
+              ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Agreement Creation & Sharing (PACT-094 / #502)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'seller-create' ? 'active' : ''}`}
+            id="page-seller-create"
+          >
+            {activePage === 'seller-create' && (
+              <SellerAgreementPanel
+                walletAddress={wallet.address}
+                supportedNetwork={wallet.supportedNetwork}
+                networkLabel={wallet.network ?? 'Stellar Testnet'}
+                networkPassphrase={wallet.networkPassphrase ?? undefined}
+                authToken={wallet.authToken}
+                sessionEpoch={wallet.sessionEpoch}
+                transport={sellerAgreementTransport}
+                onConnectWallet={() => void wallet.connectWallet()}
+                onAuthenticateWallet={async () => {
+                  if (!wallet.address) return;
+                  const result = await signInWithFreighter(wallet.address, {
+                    expectedEpoch: wallet.sessionEpoch,
+                    expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
+                  });
+                  wallet.setAuthSession(result.token, result.linkedAddresses, {
+                    address: result.address,
+                    networkPassphrase: result.networkPassphrase,
+                    expectedEpoch: result.epoch,
+                  });
+                }}
+              />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1088,6 +1683,28 @@ export default function App() {
                   Register a new on-chain promise between two parties
                 </div>
               </div>
+            </div>
+
+            <div className="inline-alert info">
+              <span>
+                Preparing a funded Payment Pact? Review the{' '}
+                <button
+                  type="button"
+                  className="funding-link"
+                  onClick={() => setActivePage('funding')}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  funding prerequisites
+                </button>{' '}
+                first. You only need a public Stellar address, a connected wallet, and Testnet XLM
+                from Friendbot. No secret key is needed.
+              </span>
             </div>
 
             <RemoteErrorBoundary remoteName="wizard">
@@ -1105,6 +1722,13 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Funding Prerequisites
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'funding' ? 'active' : ''}`} id="page-funding">
+            <FundingPrerequisitesPage onContinueToCreate={() => setActivePage('create')} />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1201,7 +1825,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Attest Commitment', () =>
-                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                     disabled={isSubmitting}
@@ -1327,6 +1951,18 @@ export default function App() {
                     </div>
                   </div>
 
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="dispute-reason">
+                      Dispute Reason &amp; Evidence Reference
+                    </label>
+                    <textarea
+                      className="form-textarea"
+                      id="dispute-reason"
+                      rows={3}
+                      placeholder="Describe the disagreement or reference delivery evidence digest..."
+                    />
+                  </div>
+
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
@@ -1342,7 +1978,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Raise Dispute', () =>
-                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!),
+                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -1425,6 +2061,15 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              viewerAddress={wallet.address}
+              onRaiseDispute={async (commitmentId, reason) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect a Stellar wallet to raise a dispute.');
+                }
+                await submitDispute(commitmentId, reason, wallet.address, wallet.provider, undefined, previewOptions);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1514,7 +2159,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Resolve Dispute', () =>
-                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -1552,7 +2197,20 @@ export default function App() {
                     </div>
                   </div>
                   <div style={{ marginTop: '14px' }}>
-                    <button className="btn btn-secondary btn-full" onClick={() => {}}>
+                    <button
+                      className="btn btn-secondary btn-full"
+                      onClick={async () => {
+                        try {
+                          const arb = await fetchArbitrator();
+                          const el = document.getElementById(
+                            'resolve-arbitrator',
+                          ) as HTMLInputElement | null;
+                          if (el) el.value = arb;
+                        } catch (err) {
+                          alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');
+                        }
+                      }}
+                    >
                       <svg
                         viewBox="0 0 16 16"
                         fill="none"
@@ -1570,6 +2228,143 @@ export default function App() {
                 </div>
               </div>
             </div>
+            <DisputeRefundJourneyPanel
+              commitmentStatus="Disputed"
+              viewerAddress={wallet.address}
+              resolverAddress={wallet.address ?? ''}
+              onResolveDispute={async (commitmentId, outcome) => {
+                if (!wallet.address || !wallet.provider) {
+                  throw new Error('Connect the designated resolver wallet to execute.');
+                }
+                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider, undefined, previewOptions);
+              }}
+            />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Payment Pacts Mobile Flows (Design Reference)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'mobile-flows' ? 'active' : ''}`}
+            id="page-mobile-flows"
+          >
+            <PaymentPactFlows />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Profile (PACT-123 / #455)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'seller-profile' ? 'active' : ''}`}
+            id="page-seller-profile"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Seller Profile</div>
+                <div className="section-sub">
+                  Policy-verified paid history, sample-size eligibility, limitations and legacy data
+                </div>
+              </div>
+            </div>
+
+            <div className="card" style={{ marginBottom: '16px' }}>
+              <div className="card-body">
+                <form
+                  id="seller-profile-form"
+                  onSubmit={handleSellerLookupSubmit}
+                  noValidate
+                  style={{ display: 'grid', gap: '8px' }}
+                >
+                  <label className="form-label" htmlFor="seller-address-input">
+                    Seller Stellar address
+                  </label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <input
+                      id="seller-address-input"
+                      className="form-input"
+                      type="text"
+                      value={sellerAddressInput}
+                      onChange={(event) => {
+                        setSellerAddressInput(event.target.value);
+                        if (sellerFormError) setSellerFormError(null);
+                      }}
+                      placeholder="G... (56-character public Stellar address)"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      aria-invalid={sellerFormError ? true : undefined}
+                      aria-describedby={
+                        sellerFormError ? 'seller-address-error' : 'seller-address-help'
+                      }
+                      style={{
+                        flex: '1 1 280px',
+                        minWidth: 0,
+                        fontFamily: 'monospace',
+                      }}
+                    />
+                    <button type="submit" className="btn btn-primary" id="seller-profile-submit">
+                      Load seller profile
+                    </button>
+                    {wallet.address && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        id="seller-profile-use-wallet"
+                        onClick={handleUseConnectedSellerWallet}
+                      >
+                        Use connected wallet
+                      </button>
+                    )}
+                    {sellerLookupAddress && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        id="seller-profile-clear"
+                        onClick={handleClearSellerLookup}
+                      >
+                        Clear lookup
+                      </button>
+                    )}
+                  </div>
+                  {sellerFormError ? (
+                    <div
+                      id="seller-address-error"
+                      className="inline-alert warning"
+                      role="alert"
+                      style={{ marginTop: 0 }}
+                    >
+                      {sellerFormError}
+                    </div>
+                  ) : (
+                    <p
+                      id="seller-address-help"
+                      style={{
+                        margin: 0,
+                        fontSize: '12px',
+                        color: 'var(--text-secondary, #64748b)',
+                      }}
+                    >
+                      Public address lookup only. Private terms, pact IDs, counterparty addresses,
+                      amounts and evidence references are never shown.
+                      {!sellerLookupAddress && wallet.address
+                        ? ' No lookup address entered; showing your connected wallet profile below.'
+                        : ''}
+                    </p>
+                  )}
+                </form>
+              </div>
+            </div>
+
+            {activePage === 'seller-profile' && (
+              <SellerProfilePanel address={effectiveSellerAddress} />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1588,7 +2383,18 @@ export default function App() {
                 />
               </Suspense>
             </RemoteErrorBoundary>
-            <RollupStatusPanel demoMode />
+            {/* Experimental rollup (Issue #401): mounted only on this page and
+                only when explicitly enabled, so its engine interval never runs
+                during payment-shell startup. Disabled builds get an explicit
+                notice instead of the panel. */}
+            {activePage === 'reputation' && (
+              <>
+                <PrivateClaimPresentationPanel walletAddress={wallet.address} />
+                <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                  <RollupStatusPanel demoMode />
+                </ExperimentalFeatureGate>
+              </>
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1647,7 +2453,7 @@ export default function App() {
                             lookupResult.due_at * 1000 < Date.now();
                           alert(
                             overdue
-                              ? `Commitment #${lookupResult.id} is overdue (due ${new Date(lookupResult.due_at * 1000).toLocaleString()}).`
+                              ? `Commitment #${lookupResult.id} is overdue (due ${formatDeadline(lookupResult.due_at)}).`
                               : `Commitment #${lookupResult.id} is not overdue.`,
                           );
                         }}
@@ -1691,8 +2497,7 @@ export default function App() {
                           <strong>Counterparty:</strong> {lookupResult.counterparty}
                         </div>
                         <div>
-                          <strong>Due:</strong>{' '}
-                          {new Date(lookupResult.due_at * 1000).toLocaleString()}
+                          <strong>Due:</strong> {formatDeadline(lookupResult.due_at)}
                         </div>
                         {lookupResult.outcome && (
                           <div>
@@ -1777,7 +2582,7 @@ export default function App() {
                     disabled={isSubmitting}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
-                        submitInitRegistry(wallet.address!, wallet.provider!),
+                        submitInitRegistry(wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -1841,7 +2646,15 @@ export default function App() {
                PAGE: BFT Mesh Network
                ────────────────────────────────────────────── */}
           <section className={`page ${activePage === 'mesh' ? 'active' : ''}`} id="page-mesh">
-            <MeshNetworkMonitor />
+            {/* Experimental mesh (Issue #401): mounted only when this page is
+                open and the feature is explicitly enabled, so its WebRTC
+                transport and service worker never start during payment-shell
+                startup. Disabled builds get an explicit notice instead. */}
+            {activePage === 'mesh' && (
+              <ExperimentalFeatureGate feature="mesh" loadingLabel="BFT Mesh Network">
+                <MeshNetworkMonitor />
+              </ExperimentalFeatureGate>
+            )}
           </section>
         </main>
       </div>

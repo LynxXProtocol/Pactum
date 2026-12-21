@@ -14,7 +14,7 @@ const BASE: Omit<Commitment, 'id'> = {
 };
 
 function commitment(id: number, overrides: Partial<Commitment> = {}): Commitment {
-  return { id, ...BASE, ...overrides };
+  return { id: String(id), ...BASE, ...overrides };
 }
 
 function stored(id: number, overrides: Partial<StoredCommitment> = {}): StoredCommitment {
@@ -28,8 +28,8 @@ describe('mergeCommitmentsFromCanonical', () => {
     const result = mergeCommitmentsFromCanonical([], [commitment(1), commitment(2)], NOW);
 
     expect(result).toHaveLength(2);
-    expect(result[0]).toMatchObject({ id: 1, pending: false, updatedAt: NOW });
-    expect(result[1]).toMatchObject({ id: 2, pending: false, updatedAt: NOW });
+    expect(result[0]).toMatchObject({ id: '1', pending: false, updatedAt: NOW });
+    expect(result[1]).toMatchObject({ id: '2', pending: false, updatedAt: NOW });
   });
 
   it('overwrites a stale local record with the canonical record', () => {
@@ -39,7 +39,7 @@ describe('mergeCommitmentsFromCanonical', () => {
     const result = mergeCommitmentsFromCanonical([local], [canonical], NOW);
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ id: 1, status: 'Fulfilled', pending: false, updatedAt: NOW });
+    expect(result[0]).toMatchObject({ id: '1', status: 'Fulfilled', pending: false, updatedAt: NOW });
   });
 
   it('preserves a pending local edit that the backend has not acknowledged yet', () => {
@@ -49,7 +49,7 @@ describe('mergeCommitmentsFromCanonical', () => {
     const result = mergeCommitmentsFromCanonical([local], [canonical], NOW);
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ id: 1, status: 'Pending', pending: true });
+    expect(result[0]).toMatchObject({ id: '1', status: 'Pending', pending: true });
     expect(result[0].updatedAt).toBe(5000);
   });
 
@@ -58,8 +58,8 @@ describe('mergeCommitmentsFromCanonical', () => {
 
     const result = mergeCommitmentsFromCanonical([local], [commitment(1)], NOW);
 
-    expect(result.map((c) => c.id)).toEqual([1, 42]);
-    expect(result.find((c) => c.id === 42)).toMatchObject({ pending: true });
+    expect(result.map((c) => c.id)).toEqual(['1', '42']);
+    expect(result.find((c) => c.id === '42')).toMatchObject({ pending: true });
   });
 
   it('drops a local non-pending record that no longer exists on the backend', () => {
@@ -67,7 +67,7 @@ describe('mergeCommitmentsFromCanonical', () => {
 
     const result = mergeCommitmentsFromCanonical([local], [commitment(2)], NOW);
 
-    expect(result.map((c) => c.id)).toEqual([2]);
+    expect(result.map((c) => c.id)).toEqual(['2']);
   });
 
   it('carries the attested outcome through and falls back to null when absent', () => {

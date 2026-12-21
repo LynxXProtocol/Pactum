@@ -43,17 +43,17 @@ interface ActionRecord {
   status: 'accepted';
   createdAt: string;
   // Only safe metadata; never store private message contents/evidence.
-  metadata: Record<string, string | number>;
+  metadata: Record<string, string | number | boolean>;
 }
 
 export interface ProtectedActionsService {
-  record(action: ActionName, actor: string, metadata: Record<string, string | number>): ActionRecord;
+  record(action: ActionName, actor: string, metadata: Record<string, string | number | boolean>): ActionRecord;
 }
 
 export class InMemoryProtectedActionsService implements ProtectedActionsService {
   private readonly records: ActionRecord[] = [];
 
-  record(action: ActionName, actor: string, metadata: Record<string, string | number>): ActionRecord {
+  record(action: ActionName, actor: string, metadata: Record<string, string | number | boolean>): ActionRecord {
     const record: ActionRecord = {
       id: `act_${randomUUID().replace(/-/g, '')}`,
       action,

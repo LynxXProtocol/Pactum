@@ -133,19 +133,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot
@@ -165,6 +154,65 @@ export async function fundTestnetAccount(address: string): Promise<boolean> {
 /**
  * Builds, simulates, signs via Freighter, and submits a `create_commitment` Soroban transaction.
  */
+/**
+ * PACT-105 intent check for remotes (the host uses the full PACT-058/105
+ * preview model): the exact prepared transaction must be a single
+ * `create_commitment` call on the expected contract, sourced by the
+ * connected signer, naming the previewed issuer and counterparty.
+ * Anything else — extra operations, a different function, contract or
+ * party — is blocked before wallet approval. No private data is included
+ * in the error.
+ */
+export function assertCreateCommitmentIntent(
+  unsignedXdr: string,
+  expected: {
+    issuerAddress: string;
+    counterpartyAddress: string;
+    contractId: string;
+    networkPassphrase: string;
+  },
+): void {
+  const blocked = () => {
+    throw new Error(
+      'Transaction preview blocked this action: the prepared transaction does not match the previewed signer, network, contract or counterparty. Nothing was sent to your wallet. (INTENT_MISMATCH)',
+    );
+  };
+  let envelope: xdr.TransactionEnvelope;
+  try {
+    envelope = xdr.TransactionEnvelope.fromXDR(unsignedXdr, 'base64');
+  } catch {
+    blocked();
+    return;
+  }
+  if (envelope.switch().name !== 'envelopeTypeTx') blocked();
+  const tx = envelope.v1().tx();
+  // Parsing under the expected passphrase binds signer + network together.
+  const parsed = TransactionBuilder.fromXDR(unsignedXdr, expected.networkPassphrase);
+  if ('innerTransaction' in parsed || parsed.source !== expected.issuerAddress) blocked();
+  const operations = tx.operations();
+  if (operations.length !== 1) blocked();
+  const body = operations[0].body();
+  if (body.switch().name !== 'invokeHostFunction') blocked();
+  const hostFn = body.invokeHostFunctionOp().hostFunction();
+  if (hostFn.switch().name !== 'hostFunctionTypeInvokeContract') blocked();
+  const invoke = hostFn.invokeContract();
+  const contractId = Address.fromScAddress(invoke.contractAddress()).toString();
+  if (contractId !== expected.contractId) blocked();
+  if (invoke.functionName().toString('utf8') !== 'create_commitment') blocked();
+  const args = invoke.args();
+  const argAddress = (index: number): string | null => {
+    const arg = args[index];
+    if (!arg || arg.switch().name !== 'scvAddress') return null;
+    try {
+      return Address.fromScAddress(arg.address()).toString();
+    } catch {
+      return null;
+    }
+  };
+  if (argAddress(0) !== expected.issuerAddress) blocked();
+  if (argAddress(1) !== expected.counterpartyAddress) blocked();
+}
+
 export async function submitCreateCommitment({
   issuerAddress,
   counterpartyAddress,
@@ -278,6 +326,14 @@ export async function submitCreateCommitment({
   const preparedTx = await server.prepareTransaction(tx);
 
   const unsignedXdr = preparedTx.toXDR();
+
+  // PACT-105: block intent mismatch / unsupported operations before signing.
+  assertCreateCommitmentIntent(unsignedXdr, {
+    issuerAddress,
+    counterpartyAddress,
+    contractId,
+    networkPassphrase,
+  });
 
   // 5. Prompt the connected wallet for a signature
   let signedXdr = '';

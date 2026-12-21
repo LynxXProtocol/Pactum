@@ -171,7 +171,6 @@ export function normalizeActor(value: unknown): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
   if (STELLAR_ACTOR.test(trimmed)) return trimmed.toUpperCase();
-  if (SAFE_ACTOR_ID.test(trimmed)) return trimmed;
   return null;
 }
 

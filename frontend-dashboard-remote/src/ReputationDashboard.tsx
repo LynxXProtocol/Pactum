@@ -5,11 +5,16 @@ import { fetchCommitments, exportCommitments } from './lib/api';
 import type { Commitment, Reputation, ExportFormat } from './lib/api';
 import { fetchVerifiedReputation, type ReputationIntegrity } from './lib/verifiedReputation';
 import { ShieldCheck, Clock, AlertTriangle, Layers } from 'lucide-react';
+import { computeDeterministicReputation } from '../../packages/domain/src/reputation';
 // Consumed from the host over Module Federation, not a local relative import: the host owns and
 // exposes the single WalletContext module instance so every remote reads the exact same Provider
 // state instead of bundling (and silently desyncing from) its own copy. See
 // docs/module-federation.md.
 import { useWallet } from 'host/WalletContext';
+// PACT-123 / #455: seller profile and sample-size presentation is owned by the host's
+// `features/pacts` module and exposed over Module Federation, so this remote never
+// re-implements the paid-history parser, privacy guard or legacy-separation rules.
+import SellerProfilePanel from 'host/SellerProfilePanel';
 // A plain npm import, unlike WalletContext above — @tanstack/react-query is marked as a `shared`
 // singleton in vite.config.ts, so Module Federation dedupes it at runtime instead of this remote
 // bundling its own copy. That match matters for more than bundle size: useQueryClient() reads
@@ -202,7 +207,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
     initializeData();
 
     return () => controller.abort();
-  }, [activeAddress, statusFilter, loadCommitments]);
+  }, [activeAddress, statusFilter, loadCommitments, wallet.sessionEpoch]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -248,7 +253,13 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const calculatedPending = reputation
     ? reputation.total - (reputation.fulfilled + reputation.late + reputation.breached)
     : 0;
-  const fulfillmentRate = totalCount > 0 ? Math.round((fulfilledCount / totalCount) * 100) : 0;
+  const deterministicReputation = computeDeterministicReputation({
+    fulfilled: Math.max(0, Math.trunc(fulfilledCount)),
+    late: Math.max(0, Math.trunc(lateCount)),
+    breached: Math.max(0, Math.trunc(breachedCount)),
+  });
+  const sampleSize = deterministicReputation.sampleSize;
+  const fulfillmentRate = deterministicReputation.ratesPercent.onTimePercent;
   const strokeDashoffset = 226 - (226 * fulfillmentRate) / 100;
 
   const handleExport = async (format: ExportFormat) => {
@@ -539,7 +550,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 letterSpacing: '0.06em',
               }}
             >
-              Reliability Score
+              On-Time Rate (Legacy Counters, n={sampleSize})
             </div>
             <div
               style={{
@@ -549,7 +560,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   fulfillmentRate >= 70 ? '#16a34a' : fulfillmentRate >= 40 ? '#d97706' : '#dc2626',
               }}
             >
-              {totalCount > 0 ? `${fulfillmentRate}%` : 'N/A'}
+              {sampleSize > 0 ? `${fulfillmentRate}%` : 'N/A'}
             </div>
           </div>
           <div
@@ -592,6 +603,22 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* ── Policy-Verified Seller Profile (PACT-123 / #455) ── */}
+      <div
+        data-dashboard-section="seller-profile"
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: '24px',
+          padding: '24px',
+          marginBottom: '24px',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+          minWidth: 0,
+        }}
+      >
+        <SellerProfilePanel address={activeAddress} />
       </div>
 
       {/* ── Soft Pastel Scorecards Grid ── */}
@@ -921,7 +948,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 border: '1px solid #e2e8f0',
               }}
             >
-              {['All', 'Fulfilled', 'Late', 'Breached', 'Pending'].map((tab) => (
+              {['All', 'Fulfilled', 'Late', 'Breached', 'Disputed', 'Pending'].map((tab) => (
                 <button
                   key={tab}
                   onClick={() => {
@@ -1297,6 +1324,25 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                             }}
                           >
                             Pending
+                          </span>
+                        )}
+                        {c.status === 'Disputed' && (
+                          <span
+                            style={{
+                              padding: '4px 12px',
+                              borderRadius: '100px',
+                              fontSize: '12px',
+                              fontWeight: '800',
+                              background: '#fef3c7',
+                              color: '#b45309',
+                              border: '1px solid #fde68a',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <AlertTriangle size={14} color="#d97706" />
+                            Disputed (Escrow Frozen)
                           </span>
                         )}
                       </div>

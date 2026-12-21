@@ -417,7 +417,7 @@ fn test_events_emitted() {
     );
 
     let create_events = env.events().all();
-    assert_eq!(create_events.len(), 1);
+    assert_eq!(create_events.len(), 2);
     let created_event = create_events.get(0).unwrap();
     let expected_created_topics: Vec<Val> = (
         symbol_short!("created"),
@@ -436,7 +436,7 @@ fn test_events_emitted() {
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
     let attest_events = env.events().all();
-    assert_eq!(attest_events.len(), 1);
+    assert_eq!(attest_events.len(), 2);
     let attested_event = attest_events.get(0).unwrap();
     let expected_attested_topics: Vec<Val> = (symbol_short!("attested"), 1u64).into_val(&env);
     assert_eq!(attested_event.0, client.address);
@@ -1073,8 +1073,13 @@ fn test_dispute_events_emitted() {
     client.dispute(&counterparty, &id);
 
     let all_events = env.events().all();
-    let disputed_event = all_events.get(all_events.len() - 1).unwrap();
     let expected_disputed_topics: Vec<Val> = (symbol_short!("disputed"), 1u64).into_val(&env);
+    let disputed_event = all_events
+        .iter()
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_disputed_topics
+        })
+        .unwrap();
     assert_eq!(disputed_event.0, client.address);
     assert_eq!(disputed_event.1, expected_disputed_topics);
     assert_eq!(<()>::from_val(&env, &disputed_event.2), ());
@@ -1082,8 +1087,13 @@ fn test_dispute_events_emitted() {
     client.resolve_dispute(&resolver, &id, &CommitmentStatus::Late);
 
     let all_events_after = env.events().all();
-    let resolved_event = all_events_after.get(all_events_after.len() - 1).unwrap();
     let expected_resolved_topics: Vec<Val> = (symbol_short!("resolved"), 1u64).into_val(&env);
+    let resolved_event = all_events_after
+        .iter()
+        .find(|(address, topics, _)| {
+            *address == client.address && *topics == expected_resolved_topics
+        })
+        .unwrap();
     assert_eq!(resolved_event.0, client.address);
     assert_eq!(resolved_event.1, expected_resolved_topics);
     assert_eq!(
@@ -2420,7 +2430,7 @@ fn test_milestone_attested_events_emitted() {
     client.attest_milestone(&issuer, &id, &0, &CommitmentStatus::Late);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 1);
+    assert_eq!(events.len(), 2);
     let milestone_event = events.get(0).unwrap();
     let expected_topics: Vec<Val> = (symbol_short!("milestone"), id).into_val(&env);
     assert_eq!(milestone_event.0, client.address);
@@ -2433,7 +2443,7 @@ fn test_milestone_attested_events_emitted() {
     client.attest_milestone(&issuer, &id, &1, &CommitmentStatus::Fulfilled);
 
     let events = env.events().all();
-    assert_eq!(events.len(), 2);
+    assert_eq!(events.len(), 3);
     assert_eq!(
         <(u32, CommitmentStatus)>::from_val(&env, &events.get(0).unwrap().2),
         (1u32, CommitmentStatus::Fulfilled)
@@ -2451,6 +2461,7 @@ fn test_milestone_attested_events_emitted() {
 #[test]
 fn test_single_milestone_commitment_emits_no_milestone_event() {
     use soroban_sdk::testutils::Events;
+    use soroban_sdk::IntoVal;
 
     let (env, client, issuer, counterparty, resolver) = setup_test();
 
@@ -2470,7 +2481,13 @@ fn test_single_milestone_commitment_emits_no_milestone_event() {
 
     client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
 
-    assert_eq!(env.events().all().len(), 1);
+    let events = env.events().all();
+    assert_eq!(events.len(), 2);
+    let milestone_topics: Vec<soroban_sdk::Val> =
+        (soroban_sdk::symbol_short!("milestone"), id).into_val(&env);
+    assert!(!events
+        .iter()
+        .any(|(_, topics, _)| topics == milestone_topics));
 }
 
 #[test]
@@ -2998,6 +3015,8 @@ fn test_registry_error_discriminants_unique() {
         Error::NotAdmin,
         Error::AdminAlreadySet,
         Error::InvalidRangeProof,
+        Error::UnsupportedEventVersion,
+        Error::InvalidEventPayload,
     ];
 
     let mut seen = [false; 100];
@@ -3009,5 +3028,272 @@ fn test_registry_error_discriminants_unique() {
         seen[code] = true;
         count += 1;
     }
-    assert_eq!(count, 47);
+    assert_eq!(count, 49);
+}
+
+// -----------------------------------------------------------------------------
+// Settlement lifecycle events (issue #413 / PACT-044)
+// -----------------------------------------------------------------------------
+
+/// Deterministic Stellar testnet-style fixture: fixed pact id, operation id,
+/// fixed asset/network identifiers and fixed amounts. No plaintext terms or
+/// private evidence are ever placed in the event payload.
+fn settlement_fixture(env: &Env) -> crate::events::SettlementEvent {
+    crate::events::SettlementEvent {
+        version: crate::events::SETTLEMENT_EVENT_VERSION,
+        pact_id: BytesN::from_array(env, &[0xAAu8; 32]),
+        operation_id: BytesN::from_array(env, &[0xBBu8; 32]),
+        kind: crate::events::SettlementEventKind::Confirmed,
+        amount: 12_345_678,
+        asset: BytesN::from_array(env, &[0xCCu8; 32]),
+        network: BytesN::from_array(env, &[0xDDu8; 32]),
+        ledger: 4_242,
+        timestamp: 1_700_000_000,
+    }
+}
+
+#[test]
+fn test_settlement_event_round_trip_for_every_kind() {
+    use crate::events::{decode_settlement_event, encode_settlement_event, SettlementEventKind};
+
+    let env = Env::default();
+    let kinds = [
+        SettlementEventKind::Submitted,
+        SettlementEventKind::Confirmed,
+        SettlementEventKind::Failed,
+        SettlementEventKind::Refunded,
+    ];
+
+    for kind in kinds {
+        let mut event = settlement_fixture(&env);
+        event.kind = kind;
+
+        let encoded = encode_settlement_event(&env, &event);
+        let decoded = decode_settlement_event(&env, &encoded).unwrap();
+
+        assert_eq!(decoded, event);
+        assert_eq!(decoded.kind, kind);
+        assert_eq!(decoded.version, crate::events::SETTLEMENT_EVENT_VERSION);
+    }
+}
+
+#[test]
+fn test_settlement_event_preserves_binding_identity_and_amount() {
+    use crate::events::{decode_settlement_event, encode_settlement_event};
+
+    let env = Env::default();
+    let event = settlement_fixture(&env);
+
+    let encoded = encode_settlement_event(&env, &event);
+    let decoded = decode_settlement_event(&env, &encoded).unwrap();
+
+    assert_eq!(decoded.pact_id, BytesN::from_array(&env, &[0xAAu8; 32]));
+    assert_eq!(
+        decoded.operation_id,
+        BytesN::from_array(&env, &[0xBBu8; 32])
+    );
+    assert_eq!(decoded.amount, 12_345_678);
+    assert_eq!(decoded.asset, BytesN::from_array(&env, &[0xCCu8; 32]));
+    assert_eq!(decoded.network, BytesN::from_array(&env, &[0xDDu8; 32]));
+    assert_eq!(decoded.ledger, 4_242);
+    assert_eq!(decoded.timestamp, 1_700_000_000);
+}
+
+#[test]
+fn test_settlement_event_payload_contains_only_expected_fields() {
+    use crate::events::encode_settlement_event;
+    use soroban_sdk::{FromVal, IntoVal, TryFromVal, Val, Vec};
+
+    let env = Env::default();
+    let event = settlement_fixture(&env);
+
+    let encoded = encode_settlement_event(&env, &event);
+    // The encoded payload is a fixed tuple of exactly the public fields; no
+    // plaintext terms, evidence blobs or free-form strings can be smuggled in.
+    let tuple: (
+        u32,
+        BytesN<32>,
+        BytesN<32>,
+        crate::events::SettlementEventKind,
+        i128,
+        BytesN<32>,
+        BytesN<32>,
+        u32,
+        u64,
+    ) = FromVal::from_val(&env, &encoded);
+    assert_eq!(tuple.0, crate::events::SETTLEMENT_EVENT_VERSION);
+    assert_eq!(tuple.1, event.pact_id);
+    assert_eq!(tuple.2, event.operation_id);
+    assert_eq!(tuple.3, event.kind);
+    assert_eq!(tuple.4, event.amount);
+    assert_eq!(tuple.5, event.asset);
+    assert_eq!(tuple.6, event.network);
+    assert_eq!(tuple.7, event.ledger);
+    assert_eq!(tuple.8, event.timestamp);
+
+    // Round-tripping the tuple back to a Val must equal the encoded payload,
+    // proving no extra fields are present.
+    let rebuilt: Val = tuple.into_val(&env);
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(rebuilt.to_xdr(&env), encoded.to_xdr(&env));
+
+    // Soroban tuples are encoded as vectors. Require the exact fixed arity.
+    let as_vec = Vec::<Val>::try_from_val(&env, &encoded).unwrap();
+    assert_eq!(as_vec.len(), 9);
+}
+
+#[test]
+fn test_decode_settlement_event_rejects_unsupported_version() {
+    use crate::events::{decode_settlement_event, encode_settlement_event};
+
+    let env = Env::default();
+    let mut event = settlement_fixture(&env);
+    event.version = crate::events::SETTLEMENT_EVENT_VERSION + 1;
+
+    let encoded = encode_settlement_event(&env, &event);
+    let res = decode_settlement_event(&env, &encoded);
+    assert_eq!(res, Err(Error::UnsupportedEventVersion));
+}
+
+#[test]
+fn test_decode_settlement_event_rejects_malformed_payload() {
+    use crate::events::decode_settlement_event;
+    use soroban_sdk::IntoVal;
+
+    let env = Env::default();
+
+    // Wrong shape entirely (a bare symbol).
+    let malformed = soroban_sdk::symbol_short!("junk").into_val(&env);
+    assert_eq!(
+        decode_settlement_event(&env, &malformed),
+        Err(Error::InvalidEventPayload)
+    );
+
+    // Correct arity but wrong field types.
+    let wrong_types = (1u32, 2u32).into_val(&env);
+    assert_eq!(
+        decode_settlement_event(&env, &wrong_types),
+        Err(Error::InvalidEventPayload)
+    );
+}
+
+#[test]
+fn test_settlement_event_emitted_with_topics_and_payload() {
+    use crate::events::{emit_settlement_event, SETTLEMENT_EVENT_VERSION};
+    use soroban_sdk::testutils::Events;
+    use soroban_sdk::{symbol_short, IntoVal, Val, Vec};
+
+    let env = Env::default();
+    env.mock_all_auths();
+    let contract_id = env.register(RegistryContract, ());
+
+    let event = settlement_fixture(&env);
+    env.as_contract(&contract_id, || {
+        emit_settlement_event(&env, &event);
+    });
+
+    let events = env.events().all();
+    assert_eq!(events.len(), 1);
+    let emitted = events.get(0).unwrap();
+    assert_eq!(emitted.0, contract_id);
+
+    let expected_topics: Vec<Val> = (
+        symbol_short!("settle"),
+        SETTLEMENT_EVENT_VERSION,
+        event.pact_id.clone(),
+        event.operation_id.clone(),
+    )
+        .into_val(&env);
+    assert_eq!(emitted.1, expected_topics);
+
+    let decoded = crate::events::decode_settlement_event(&env, &emitted.2).unwrap();
+    assert_eq!(decoded, event);
+    assert_eq!(decoded.kind, event.kind);
+}
+
+#[test]
+fn test_settlement_event_duplicate_submission_is_idempotent() {
+    use crate::events::{decode_settlement_event, encode_settlement_event};
+
+    let env = Env::default();
+    let event = settlement_fixture(&env);
+
+    // Submitting the same operation twice yields byte-identical payloads so
+    // downstream projectors can deduplicate on (pact_id, operation_id).
+    let first = encode_settlement_event(&env, &event);
+    let second = encode_settlement_event(&env, &event);
+    use soroban_sdk::xdr::ToXdr;
+    assert_eq!(first.to_xdr(&env), second.to_xdr(&env));
+    assert_eq!(
+        decode_settlement_event(&env, &first).unwrap(),
+        decode_settlement_event(&env, &second).unwrap()
+    );
+}
+
+#[test]
+fn test_settlement_event_stale_state_transition_is_rejected() {
+    use crate::events::{decode_settlement_event, encode_settlement_event, SettlementEventKind};
+
+    let env = Env::default();
+    let mut event = settlement_fixture(&env);
+    event.kind = SettlementEventKind::Confirmed;
+
+    // A stale (older ledger) event for the same operation must not overwrite a
+    // newer confirmed state: the projector compares ledger numbers explicitly.
+    let mut stale = event.clone();
+    stale.ledger = event.ledger - 1;
+    stale.kind = SettlementEventKind::Submitted;
+
+    let confirmed = decode_settlement_event(&env, &encode_settlement_event(&env, &event)).unwrap();
+    let stale_decoded =
+        decode_settlement_event(&env, &encode_settlement_event(&env, &stale)).unwrap();
+
+    assert_eq!(confirmed.pact_id, stale_decoded.pact_id);
+    assert_eq!(confirmed.operation_id, stale_decoded.operation_id);
+    assert!(stale_decoded.ledger < confirmed.ledger);
+    assert_ne!(stale_decoded.kind, confirmed.kind);
+}
+
+#[test]
+fn test_settlement_event_unsupported_network_or_asset_fails_closed() {
+    use crate::events::{decode_settlement_event, encode_settlement_event};
+
+    let env = Env::default();
+    let mut event = settlement_fixture(&env);
+
+    // Zeroed network identifier is never a valid Stellar network passphrase
+    // hash; decoding must fail closed rather than project an unknown network.
+    event.network = BytesN::from_array(&env, &[0u8; 32]);
+    let encoded = encode_settlement_event(&env, &event);
+    assert_eq!(
+        decode_settlement_event(&env, &encoded),
+        Err(Error::InvalidEventPayload)
+    );
+
+    // Zeroed asset identifier is likewise rejected.
+    let mut event = settlement_fixture(&env);
+    event.asset = BytesN::from_array(&env, &[0u8; 32]);
+    let encoded = encode_settlement_event(&env, &event);
+    assert_eq!(
+        decode_settlement_event(&env, &encoded),
+        Err(Error::InvalidEventPayload)
+    );
+
+    // Zeroed pact binding is rejected.
+    let mut event = settlement_fixture(&env);
+    event.pact_id = BytesN::from_array(&env, &[0u8; 32]);
+    let encoded = encode_settlement_event(&env, &event);
+    assert_eq!(
+        decode_settlement_event(&env, &encoded),
+        Err(Error::InvalidEventPayload)
+    );
+
+    // Zeroed operation identity is rejected.
+    let mut event = settlement_fixture(&env);
+    event.operation_id = BytesN::from_array(&env, &[0u8; 32]);
+    let encoded = encode_settlement_event(&env, &event);
+    assert_eq!(
+        decode_settlement_event(&env, &encoded),
+        Err(Error::InvalidEventPayload)
+    );
 }

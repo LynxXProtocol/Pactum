@@ -12,8 +12,7 @@ import {
   scValToNative,
 } from '@stellar/stellar-sdk';
 import type { Reputation } from './api';
-import { signTransaction } from '@stellar/freighter-api';
-import { signTransactionWithLedger } from './wallet-adapters/ledger-adapter';
+import { signTransactionWithProvider } from 'host/walletSigning';
 import type { WalletProvider } from './wallet';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
@@ -303,19 +302,8 @@ export async function fetchReputationFromRpc(
 /**
  * Converts a 64-character hex string (32 bytes SHA-256) into a Uint8Array
  */
-export function hexToBytes(hexStr: string): Uint8Array {
-  const cleanHex = hexStr.replace(/^0x/i, '');
-  if (cleanHex.length !== 64) {
-    throw new Error(
-      `Invalid terms hash hex length: expected 64 hex characters (32 bytes), got ${cleanHex.length}`,
-    );
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(cleanHex.substring(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
+export { hexToBytes } from '../../../packages/payment-shared/src/index';
+import { hexToBytes } from '../../../packages/payment-shared/src/index';
 
 /**
  * Helper to auto-fund a new unfunded Testnet account via Stellar Friendbot
@@ -335,6 +323,65 @@ export async function fundTestnetAccount(address: string): Promise<boolean> {
 /**
  * Builds, simulates, signs via Freighter, and submits a `create_commitment` Soroban transaction.
  */
+/**
+ * PACT-105 intent check for remotes (the host uses the full PACT-058/105
+ * preview model): the exact prepared transaction must be a single
+ * `create_commitment` call on the expected contract, sourced by the
+ * connected signer, naming the previewed issuer and counterparty.
+ * Anything else — extra operations, a different function, contract or
+ * party — is blocked before wallet approval. No private data is included
+ * in the error.
+ */
+export function assertCreateCommitmentIntent(
+  unsignedXdr: string,
+  expected: {
+    issuerAddress: string;
+    counterpartyAddress: string;
+    contractId: string;
+    networkPassphrase: string;
+  },
+): void {
+  const blocked = () => {
+    throw new Error(
+      'Transaction preview blocked this action: the prepared transaction does not match the previewed signer, network, contract or counterparty. Nothing was sent to your wallet. (INTENT_MISMATCH)',
+    );
+  };
+  let envelope: xdr.TransactionEnvelope;
+  try {
+    envelope = xdr.TransactionEnvelope.fromXDR(unsignedXdr, 'base64');
+  } catch {
+    blocked();
+    return;
+  }
+  if (envelope.switch().name !== 'envelopeTypeTx') blocked();
+  const tx = envelope.v1().tx();
+  // Parsing under the expected passphrase binds signer + network together.
+  const parsed = TransactionBuilder.fromXDR(unsignedXdr, expected.networkPassphrase);
+  if ('innerTransaction' in parsed || parsed.source !== expected.issuerAddress) blocked();
+  const operations = tx.operations();
+  if (operations.length !== 1) blocked();
+  const body = operations[0].body();
+  if (body.switch().name !== 'invokeHostFunction') blocked();
+  const hostFn = body.invokeHostFunctionOp().hostFunction();
+  if (hostFn.switch().name !== 'hostFunctionTypeInvokeContract') blocked();
+  const invoke = hostFn.invokeContract();
+  const contractId = Address.fromScAddress(invoke.contractAddress()).toString();
+  if (contractId !== expected.contractId) blocked();
+  if (invoke.functionName().toString('utf8') !== 'create_commitment') blocked();
+  const args = invoke.args();
+  const argAddress = (index: number): string | null => {
+    const arg = args[index];
+    if (!arg || arg.switch().name !== 'scvAddress') return null;
+    try {
+      return Address.fromScAddress(arg.address()).toString();
+    } catch {
+      return null;
+    }
+  };
+  if (argAddress(0) !== expected.issuerAddress) blocked();
+  if (argAddress(1) !== expected.counterpartyAddress) blocked();
+}
+
 export async function submitCreateCommitment({
   issuerAddress,
   counterpartyAddress,
@@ -462,36 +509,25 @@ export async function submitCreateCommitment({
 
   const unsignedXdr = preparedTx.toXDR();
 
-  // 5. Prompt the connected wallet for a signature
-  let signedXdr = '';
+  // PACT-105: block intent mismatch / unsupported operations before signing.
+  assertCreateCommitmentIntent(unsignedXdr, {
+    issuerAddress,
+    counterpartyAddress,
+    contractId,
+    networkPassphrase,
+  });
 
-  if (walletProvider === 'ledger') {
-    onStatusUpdate?.('Awaiting signature on Ledger device (confirm on-screen)...');
-    signedXdr = await signTransactionWithLedger(unsignedXdr, networkPassphrase);
-  } else {
-    onStatusUpdate?.('Awaiting signature in Freighter wallet...');
-    const signResult = await signTransaction(unsignedXdr, {
-      networkPassphrase,
-      address: issuerAddress,
-    });
-
-    if (typeof signResult === 'string') {
-      signedXdr = signResult;
-    } else if (signResult && typeof signResult === 'object') {
-      if ((signResult as any).error) {
-        throw new Error(`Freighter signing rejected: ${(signResult as any).error}`);
-      }
-      signedXdr =
-        (signResult as any).signedTxXdr ||
-        (signResult as any).signedXdr ||
-        (signResult as any).signedTransaction ||
-        '';
-    }
-  }
-
-  if (!signedXdr) {
-    throw new Error('Transaction signing was cancelled or denied.');
-  }
+  // 5. Prompt the connected wallet for a signature through the host's shared
+  // capability-aware signer (Freighter, Albedo, Ledger, Web3Auth). It rejects
+  // Albedo/Ledger/mobile fallthroughs and verifies the signed envelope before
+  // submission.
+  const signedXdr = await signTransactionWithProvider({
+    provider: walletProvider,
+    unsignedXdr,
+    signerAddress: issuerAddress,
+    networkPassphrase,
+    onStatusUpdate,
+  });
 
   // 6. Submit Signed Transaction Envelope to RPC
   onStatusUpdate?.('Submitting transaction to Stellar Testnet...');
