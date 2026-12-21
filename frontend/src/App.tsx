@@ -53,6 +53,7 @@ import {
 } from './features/pacts/buyerFunding';
 import { fetchArbitrator } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
+import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -283,6 +284,9 @@ export default function App() {
   const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // PACT-105: one preview gate for every money action in the host.
+  const { confirmTransactionPreview, transactionPreviewDialog } = useTransactionPreviewGate();
+  const previewOptions = { onPreview: confirmTransactionPreview };
 
   // ── PAGE: Get Commitment (id lookup) ──────────────────────────────────────
   const [lookupResult, setLookupResult] = useState<Commitment | null>(null);
@@ -527,6 +531,7 @@ export default function App() {
   return (
     <SentryErrorBoundary>
       {syncCacheBridge}
+      {transactionPreviewDialog}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
@@ -1617,7 +1622,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Attest Commitment', () =>
-                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                     disabled={isSubmitting}
@@ -1770,7 +1775,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Raise Dispute', () =>
-                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!),
+                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -1859,7 +1864,7 @@ export default function App() {
                 if (!wallet.address || !wallet.provider) {
                   throw new Error('Connect a Stellar wallet to raise a dispute.');
                 }
-                await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+                await submitDispute(commitmentId, reason, wallet.address, wallet.provider, undefined, previewOptions);
               }}
             />
           </section>
@@ -1951,7 +1956,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Resolve Dispute', () =>
-                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -2028,7 +2033,7 @@ export default function App() {
                 if (!wallet.address || !wallet.provider) {
                   throw new Error('Connect the designated resolver wallet to execute.');
                 }
-                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider, undefined, previewOptions);
               }}
             />
           </section>
@@ -2372,7 +2377,7 @@ export default function App() {
                     disabled={isSubmitting}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
-                        submitInitRegistry(wallet.address!, wallet.provider!),
+                        submitInitRegistry(wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >

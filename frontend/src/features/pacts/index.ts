@@ -133,3 +133,27 @@ export {
   type InboxRole,
   type InboxStatusFilter,
 } from './inboxTypes';
+export {
+  MONEY_ACTION_LABELS,
+  TransactionPreviewBlockedError,
+  buildTransactionPreview,
+  formatPreviewAmount,
+  networkLabelForPassphrase,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+} from '../../lib/transactionPreview';
+export type {
+  MoneyAction,
+  MoneyActionIntent,
+  PreviewAmount,
+  PreviewBlocker,
+  PreviewBlockerCode,
+  PreviewToken,
+  TransactionPreview,
+  TransactionPreviewStatus,
+} from '../../lib/transactionPreview';
+export {
+  TransactionPreviewDialog,
+  TransactionPreviewSummary,
+  useTransactionPreviewGate,
+} from './components/TransactionPreviewDialog';
