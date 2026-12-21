@@ -23,6 +23,7 @@ import {
   type MoneyActionStage,
   type TransactionLookup,
 } from '../features/pacts/moneyAction';
+import { recordMoneyActionSubmission } from '../features/pacts/moneyActionStore';
 import {
   buildTransactionPreview,
   requireTransactionPreviewApproval,
@@ -316,6 +317,9 @@ async function submitGenericSorobanTxUnlocked({
     // Nothing is sent yet: a failure here stays at `sign`.
     assertTxSession('pre-submit');
     stage = 'submit';
+    // Saved before sending, so a reload while it is in flight can still look
+    // it up by hash instead of leaving the user to guess (PACT-111).
+    recordMoneyActionSubmission({ txHash, validUntil, submittedLedger });
     const sendResult = await pool.sendTransaction(signedTx);
     if (sendResult.status === 'ERROR' || sendResult.errorResult) {
       const code = sendErrorCode(sendResult.errorResult);

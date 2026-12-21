@@ -405,8 +405,11 @@ The lock outlives the component. Leaving a panel (for example going Home)
 keeps it, and coming back shows the same notice. Actions are saved in
 `sessionStorage` from the moment they start, not only once they fail, so
 reloading the tab while one is being signed or sent restores it as an
-unknown outcome; with no hash to look up, the user checks the agreement
-before trying again. While the panel that started one is not on screen
+unknown outcome. Just before sending, the helper records the signed
+transaction's hash, expiry and ledger (`recordMoneyActionSubmission`), so an
+action reloaded after sending is looked up by hash. Only one reloaded before
+it was sent has no hash; then the user checks the agreement before trying
+again. While the panel that started one is not on screen
 (unmounted, or mounted on a hidden page with `visible={false}`),
 `UnsettledMoneyActions` at the top of the app shows it, with its status
 check.
@@ -421,11 +424,20 @@ A successful `resolve_dispute` may record only one arbitrator's vote: on a
 committee-routed pact the agreement stays `Disputed` until enough votes are
 in. So after a resolution is applied, whether directly or confirmed by a
 status check, the panel reads the agreement's status
-(`readCommitmentStatus`, injected by the host). It shows the allocation as
-settled only once the agreement has left `Disputed`. Until then it says the
-resolution is recorded but not final, keeps the resolver controls, and
-offers "Check agreement status". The allocation shown is labelled as the
-split requested here, because `resolve_dispute` records only the outcome.
+(`readCommitmentStatus`, injected by the host). The host reads it from the
+contract with a read-only `get_commitment` simulation
+(`fetchCommitmentStatusFromRpc`), because the backend's commitment record
+admits only the buyer and the seller, not the resolver. The read has a
+10-second limit, after which finality is treated as unknown and the resolver
+controls are freed.
+
+The allocation is shown as settled only once the agreement has left
+`Disputed`. Until then the panel says the resolution is recorded but not
+final, keeps the resolver controls, and offers "Check agreement status".
+Once final, the actual-money status follows the agreement's own outcome,
+which a committee may decide differently from this resolver's vote, and the
+allocation is labelled as the split requested here, because
+`resolve_dispute` records only the outcome.
 The submission is never repeated to reach any of these states.
 
 If a caller supplies no lookup, or there is no hash, the notice asks the user

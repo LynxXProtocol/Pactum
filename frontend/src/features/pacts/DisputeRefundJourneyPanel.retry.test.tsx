@@ -7,7 +7,11 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DisputeRefundJourneyPanel } from './DisputeRefundJourneyPanel';
 import { tagMoneyActionError } from './moneyAction';
-import { reloadMoneyActionStore, resetMoneyActionStore } from './moneyActionStore';
+import {
+  recordMoneyActionSubmission,
+  reloadMoneyActionStore,
+  resetMoneyActionStore,
+} from './moneyActionStore';
 import { UnsettledMoneyActions } from './components/UnsettledMoneyActions';
 import { useMoneyAction } from './useMoneyAction';
 
@@ -224,15 +228,15 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
     });
-    expect(await screen.findByText(/Outcome:/)).toBeTruthy();
-    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect((await screen.findByText(/Final outcome/)).textContent).toContain('Fulfilled');
+    expect(screen.getByText(/Requested split:/).textContent).toContain('paid');
     expect(screen.queryByRole('button', { name: 'Execute Split / Fulfilled' })).toBeNull();
 
     // Dismissing the confirmation keeps the result, and nothing is resent.
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     });
-    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect(screen.getByText(/Requested split:/).textContent).toContain('paid');
     expect(onResolveDispute).toHaveBeenCalledTimes(1);
   });
 
@@ -251,7 +255,7 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
     });
     expect((await screen.findByText(/not final yet/)).textContent).toBeTruthy();
-    expect(screen.queryByText(/Outcome:/)).toBeNull();
+    expect(screen.queryByText(/Final outcome/)).toBeNull();
     // The resolver controls stay, so the result is not reported as settled.
     expect(screen.getByRole('button', { name: 'Execute Split / Fulfilled' })).toBeTruthy();
 
@@ -259,7 +263,7 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check agreement status' }));
     });
-    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect(screen.getByText(/Requested split:/).textContent).toContain('paid');
     expect(screen.getByText(/split requested here/)).toBeTruthy();
     expect(onResolveDispute).toHaveBeenCalledTimes(1);
   });
@@ -270,7 +274,7 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
     });
     expect(screen.getByText(/not final yet/)).toBeTruthy();
-    expect(screen.queryByText(/Outcome:/)).toBeNull();
+    expect(screen.queryByText(/Final outcome/)).toBeNull();
   });
 
   it('shows an unknown outcome at the top of the app while its panel is hidden', async () => {
@@ -317,5 +321,62 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
       throw new Error('SecurityError');
     });
     expect(() => reloadMoneyActionStore()).not.toThrow();
+  });
+
+  it('shows the outcome the agreement reached, not the vote this resolver requested', async () => {
+    // This resolver asked to pay the seller; the committee decided Breached.
+    mount({
+      onResolveDispute: vi.fn(async () => {}),
+      readCommitmentStatus: async () => 'Breached',
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
+    });
+    expect(screen.getByText(/Final outcome/).textContent).toContain('Breached');
+    expect(screen.getByText(/Requested split:/).textContent).toContain('paid');
+    expect(screen.getByText('Refunded to Buyer')).toBeTruthy();
+    expect(screen.queryByText('Released to Seller')).toBeNull();
+  });
+
+  it('stops waiting for a status read that hangs, and frees the resolver controls', async () => {
+    mount({
+      onResolveDispute: vi.fn(async () => {}),
+      readCommitmentStatus: () => new Promise<string>(() => {}),
+      statusReadTimeoutMs: 20,
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    expect(screen.getByText(/not final yet/)).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: 'Execute Split / Fulfilled' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+  });
+
+  it('looks a reloaded action up by the hash saved before it was sent', async () => {
+    const onRaiseDispute = vi.fn(() => {
+      // The helper records the signed transaction just before sending it.
+      recordMoneyActionSubmission({ txHash: HASH, validUntil: 1_000, submittedLedger: 500 });
+      return new Promise<void>(() => {});
+    });
+    const first = mount({ onRaiseDispute });
+    await raiseDispute();
+    first.unmount();
+
+    reloadMoneyActionStore();
+    const lookupTransaction = vi.fn(async () => ({ status: 'SUCCESS' }));
+    mount({ onRaiseDispute, lookupTransaction });
+    expect(screen.getByRole('alert').textContent).toContain(HASH);
+    expect(
+      screen.queryByRole('button', { name: 'I checked: it is not on the agreement' }),
+    ).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
+    });
+    expect(lookupTransaction).toHaveBeenCalledWith(HASH);
+    expect(screen.getByRole('status').textContent).toContain('went through');
+    expect(onRaiseDispute).toHaveBeenCalledTimes(1);
   });
 });

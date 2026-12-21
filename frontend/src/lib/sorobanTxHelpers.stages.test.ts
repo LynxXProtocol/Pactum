@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   getTransaction: vi.fn(),
   authorize: vi.fn(),
   latestLedger: vi.fn(async () => ({ sequence: 500 })),
+  record: vi.fn(),
 }));
 
 vi.mock('@stellar/stellar-sdk', () => ({
@@ -93,6 +94,9 @@ vi.mock('./soroban', () => ({
 }));
 vi.mock('./xdrDecode', () => ({ decodeSimulationError: vi.fn(() => ({ message: 'decoded' })) }));
 vi.mock('./walletAuthority', () => ({ authorizeProtectedAction: mocks.authorize }));
+vi.mock('../features/pacts/moneyActionStore', () => ({
+  recordMoneyActionSubmission: mocks.record,
+}));
 
 import {
   lookupSorobanTransaction,
@@ -194,6 +198,19 @@ describe('submitGenericSorobanTx failure stages', () => {
     }
     mocks.send.mockResolvedValueOnce({ status: 'ERROR', hash: HASH, errorResult: 'unreadable' });
     expect(moneyActionInfo(await failure())?.stage).toBe('submit');
+  });
+
+  it('saves the signed transaction before sending it, so a reload can look it up', async () => {
+    mocks.send.mockRejectedValueOnce(new Error('socket hang up'));
+    await failure();
+    expect(mocks.record).toHaveBeenCalledWith({
+      txHash: HASH,
+      validUntil: 1_900_000_000,
+      submittedLedger: 500,
+    });
+    expect(mocks.record.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.send.mock.invocationCallOrder[0],
+    );
   });
 
   it('records the ledger current before sending, or null if it cannot be read', async () => {

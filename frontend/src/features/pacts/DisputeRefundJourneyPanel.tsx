@@ -37,6 +37,11 @@ export interface DisputeRefundJourneyPanelProps {
    */
   readCommitmentStatus?: (commitmentId: number) => Promise<string | null>;
   /**
+   * How long to wait for `readCommitmentStatus` before treating finality as
+   * unknown, so a hung read cannot keep the resolver controls busy.
+   */
+  statusReadTimeoutMs?: number;
+  /**
    * False while the panel is mounted but not on screen (a hidden page). Its
    * unknown outcomes are then shown at the top of the app instead.
    */
@@ -67,6 +72,7 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   onResolveDispute,
   lookupTransaction,
   readCommitmentStatus,
+  statusReadTimeoutMs = 10_000,
   visible = true,
 }) => {
   // PACT-111: each on-chain action is guarded. Its state is kept per pact in
@@ -95,6 +101,10 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   const [sellerAllocInput, setSellerAllocInput] = useState(totalAmountStroops);
   const [buyerAllocInput, setBuyerAllocInput] = useState('0');
   const [resolvedAllocation, setResolvedAllocation] = useState<ResolvedAllocationView | null>(null);
+  // The agreement's own final status once it has left Disputed. A committee
+  // can decide differently from this resolver's vote, so this, not the
+  // requested split, drives the actual-money status.
+  const [finalStatus, setFinalStatus] = useState<string | null>(null);
   // A resolution transaction that was applied while the agreement is not yet
   // final, for example one arbitrator's vote on a committee-routed pact.
   const [awaitingFinal, setAwaitingFinal] = useState<{
@@ -115,13 +125,24 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   const settleResolution = useCallback(
     async (allocation: ResolvedAllocationView): Promise<void> => {
       let status: string | null = null;
-      try {
-        status = readCommitmentStatus ? await readCommitmentStatus(commitmentId) : null;
-      } catch {
-        status = null;
+      if (readCommitmentStatus) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          status = await Promise.race([
+            readCommitmentStatus(commitmentId),
+            new Promise<null>((resolve) => {
+              timer = setTimeout(() => resolve(null), statusReadTimeoutMs);
+            }),
+          ]);
+        } catch {
+          status = null;
+        } finally {
+          clearTimeout(timer);
+        }
       }
       if (status !== null && status !== 'Disputed' && status !== 'Pending') {
         setAwaitingFinal(null);
+        setFinalStatus(status);
         setResolvedAllocation(allocation);
         setActionStatus({
           type: 'success',
@@ -132,7 +153,7 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
         setActionStatus(null);
       }
     },
-    [commitmentId, readCommitmentStatus],
+    [commitmentId, readCommitmentStatus, statusReadTimeoutMs],
   );
 
   // A resolution whose outcome was unknown and that a status check later
@@ -152,14 +173,16 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
     () =>
       mutualCancel.status === 'mutually_agreed'
         ? 'cancelled_refunded'
-        : resolvedAllocation
-          ? resolvedAllocation.outcomeKind === 'split_resolved'
-            ? 'split_settled'
-            : resolvedAllocation.outcomeKind === 'refunded'
-              ? 'refunded_to_buyer'
-              : 'released_to_seller'
-          : deriveMoneyStatus(commitmentStatus),
-    [commitmentStatus, mutualCancel.status, resolvedAllocation],
+        : finalStatus
+          ? deriveMoneyStatus(finalStatus)
+          : resolvedAllocation
+            ? resolvedAllocation.outcomeKind === 'split_resolved'
+              ? 'split_settled'
+              : resolvedAllocation.outcomeKind === 'refunded'
+                ? 'refunded_to_buyer'
+                : 'released_to_seller'
+            : deriveMoneyStatus(commitmentStatus),
+    [commitmentStatus, mutualCancel.status, resolvedAllocation, finalStatus],
   );
 
   const role = useMemo(
@@ -508,8 +531,14 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           )}
           {resolvedAllocation ? (
             <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
+              {finalStatus && (
+                <div>
+                  Final outcome (on-chain): <strong>{finalStatus}</strong>
+                </div>
+              )}
               <div>
-                Outcome: <strong>{resolvedAllocation.outcomeKind}</strong>
+                {finalStatus ? 'Requested split' : 'Outcome'}:{' '}
+                <strong>{resolvedAllocation.outcomeKind}</strong>
               </div>
               <div>
                 Seller Payout:{' '}

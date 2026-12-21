@@ -67,7 +67,7 @@ import {
   parseBuyerFundingDemoRoute,
   type FixtureScenario,
 } from './features/pacts/buyerFunding';
-import { fetchArbitrator } from './lib/soroban';
+import { fetchArbitrator, fetchCommitmentStatusFromRpc } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
 import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
 
@@ -2374,7 +2374,7 @@ export default function App() {
               <DisputeRefundJourneyPanel
                 commitmentStatus="Disputed"
                 lookupTransaction={lookupSorobanTransaction}
-                readCommitmentStatus={async (id) => (await fetchCommitmentById(id))?.status ?? null}
+                readCommitmentStatus={(id) => fetchCommitmentStatusFromRpc(id)}
                 visible={activePage === 'resolve'}
                 viewerAddress={wallet.address}
                 resolverAddress={wallet.address ?? ''}

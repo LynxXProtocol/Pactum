@@ -32,6 +32,15 @@ interface Entry {
   context: unknown;
   /** Label of the action in flight, kept so an interrupted send can be named. */
   operation: string | null;
+  /** The signed transaction, recorded just before it is sent. */
+  submission: SubmissionDetails | null;
+}
+
+/** What is known about a signed transaction just before it is sent. */
+export interface SubmissionDetails {
+  txHash: string;
+  validUntil: number | null;
+  submittedLedger: number | null;
 }
 
 type PersistedEntry =
@@ -46,7 +55,13 @@ type PersistedEntry =
    * An action that was being signed or sent. Saved before it starts, so a
    * reload part-way through cannot unlock it.
    */
-  | { scope: string; inFlight: true; operation: string; context: unknown };
+  | {
+      scope: string;
+      inFlight: true;
+      operation: string;
+      context: unknown;
+      submission: SubmissionDetails | null;
+    };
 
 const STORAGE_KEY = 'pactum.unsettledMoneyActions.v1';
 const IDLE: StoredMoneyActionState = { phase: 'idle' };
@@ -74,9 +89,15 @@ function persist(): void {
   const store = storage();
   if (!store) return;
   const saved: PersistedEntry[] = [];
-  for (const [scope, { state, context, operation }] of entries) {
+  for (const [scope, { state, context, operation, submission }] of entries) {
     if (state.phase === 'submitting') {
-      saved.push({ scope, inFlight: true, operation: operation ?? 'Money action', context });
+      saved.push({
+        scope,
+        inFlight: true,
+        operation: operation ?? 'Money action',
+        context,
+        submission,
+      });
     } else if (state.phase === 'uncertain' || state.phase === 'reconciling') {
       saved.push({
         scope,
@@ -109,24 +130,43 @@ function isDescriptor(value: unknown): value is AppErrorDescriptor {
 }
 
 /**
- * What a send interrupted by a reload or closed tab becomes. Whether it left
- * the browser is unknown, and there is no hash to look up, so the user checks
- * the agreement before trying again.
+ * What an action interrupted by a reload or closed tab becomes. If its
+ * transaction was recorded before sending, it can be looked up by hash.
+ * Otherwise whether it left the browser is unknown, and the user checks the
+ * agreement before trying again.
  */
-function interruptedDescriptor(operation: string): AppErrorDescriptor {
+function interruptedDescriptor(
+  operation: string,
+  submission: SubmissionDetails | null,
+): AppErrorDescriptor {
   return {
     category: 'unknown',
     kind: 'money-action',
     operation,
     recovery: 'reconcile',
     title: 'Transaction status unknown',
-    message:
-      'The page was reloaded or closed while this action was being sent, so it may be on the network.',
-    nextStep: "Check the agreement's activity before trying again.",
+    message: submission
+      ? 'The page was reloaded or closed after this transaction was sent, so it may be on the network.'
+      : 'The page was reloaded or closed while this action was being sent, so it may be on the network.',
+    nextStep: submission
+      ? 'Check its status before trying again.'
+      : "Check the agreement's activity before trying again.",
     supportReference: createSupportReference(),
-    txHash: null,
-    validUntil: null,
-    submittedLedger: null,
+    txHash: submission?.txHash ?? null,
+    validUntil: submission?.validUntil ?? null,
+    submittedLedger: submission?.submittedLedger ?? null,
+  };
+}
+
+function readSubmission(value: unknown): SubmissionDetails | null {
+  const v = value as Partial<SubmissionDetails> | null;
+  if (typeof v !== 'object' || v === null || typeof v.txHash !== 'string') return null;
+  if (!/^[0-9a-f]{64}$/i.test(v.txHash)) return null;
+  const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : null);
+  return {
+    txHash: v.txHash.toLowerCase(),
+    validUntil: num(v.validUntil),
+    submittedLedger: num(v.submittedLedger),
   };
 }
 
@@ -142,14 +182,16 @@ function restore(): void {
       if (typeof raw?.scope !== 'string') continue;
       if (raw.inFlight === true) {
         const operation = typeof raw.operation === 'string' ? raw.operation : 'Money action';
+        const submission = readSubmission(raw.submission);
         entries.set(raw.scope, {
           state: {
             phase: 'uncertain',
-            descriptor: interruptedDescriptor(operation),
+            descriptor: interruptedDescriptor(operation, submission),
             lastCheck: null,
           },
           context: raw.context ?? null,
           operation,
+          submission,
         });
         continue;
       }
@@ -163,6 +205,7 @@ function restore(): void {
         },
         context: raw.context ?? null,
         operation: raw.descriptor.operation,
+        submission: null,
       });
     }
   } catch {
@@ -213,16 +256,46 @@ export function dispatchMoneyAction(
   context?: unknown,
   operation?: string,
 ): StoredMoneyActionState {
-  const entry = entries.get(scope) ?? { state: IDLE, context: null, operation: null };
+  const entry: Entry = entries.get(scope) ?? {
+    state: IDLE,
+    context: null,
+    operation: null,
+    submission: null,
+  };
   const state = moneyActionReducer(entry.state, event);
   const nextContext = context === undefined ? entry.context : context;
   const nextOperation = operation === undefined ? entry.operation : operation;
+  // A new submission starts with no transaction recorded yet.
+  const startsSubmission = state.phase === 'submitting' && state !== entry.state;
+  const nextSubmission = startsSubmission ? null : entry.submission;
   if (state === entry.state && nextContext === entry.context && nextOperation === entry.operation) {
     return state;
   }
-  entries.set(scope, { state, context: nextContext, operation: nextOperation });
+  entries.set(scope, {
+    state,
+    context: nextContext,
+    operation: nextOperation,
+    submission: nextSubmission,
+  });
   changed();
   return state;
+}
+
+/**
+ * Records the transaction the action now in flight is about to send, and
+ * saves it at once, so a reload after sending can still look it up by hash.
+ * Called by the submission helper just before `sendTransaction`. The global
+ * lock allows only one action in flight, so it belongs to that one; with
+ * none in flight (a caller outside this store) it is ignored.
+ */
+export function recordMoneyActionSubmission(details: SubmissionDetails): void {
+  for (const [scope, entry] of entries) {
+    if (entry.state.phase === 'submitting') {
+      entries.set(scope, { ...entry, submission: details });
+      changed();
+      return;
+    }
+  }
 }
 
 /** True while any money action is in flight or has an unknown outcome. */
