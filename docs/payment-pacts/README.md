@@ -9,6 +9,7 @@ This directory contains deterministic, contract-validated API examples for the P
 - [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.
 - [`verifier-integration.md`](./verifier-integration.md) — How a third party verifies a reputation claim: authenticated snapshot checks, proof-layer checks, nullifier scope, circuit/artifact provenance, and the replayable conformance vectors in [`fixtures/verifier-vectors.json`](./fixtures/verifier-vectors.json) (PACT-387).
 - [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.
+- [`reputation-interpretation.md`](./reputation-interpretation.md) — How to interpret qualifying completions, sample-size limits, abuse safeguards, uncertainty, and claims the data cannot support.
 - [`pact-inbox.md`](./pact-inbox.md) — Paginated authenticated pact inbox (`GET /pacts`, `GET /api/pacts`): filters, stable cursor pagination, projection boundary, and as-of freshness metadata (PACT-077).
 - [`structured-logging.md`](./structured-logging.md) — Privacy-safe structured logging, redaction contract, operation IDs, state changes, and failure classification (Issue #365).
 

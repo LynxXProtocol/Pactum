@@ -6,6 +6,7 @@ import {
   ReputationCache,
   TRUST_SCORE_KEY_PREFIX,
 } from './reputationCache';
+import { computeDeterministicReputation, labelLegacyScore, LEGACY_SCORE_MODELS } from '@pactum/domain';
 import { Reputation, ReputationRepository } from '../reputation/types';
 
 class MemoryCache implements KeyValueCache {
@@ -23,14 +24,19 @@ class MemoryCache implements KeyValueCache {
 }
 
 const address = `G${'A'.repeat(55)}`;
+const deterministic = computeDeterministicReputation({ fulfilled: 5, late: 0, breached: 0 });
 const reputation: Reputation = {
+  policyVersion: deterministic.policyVersion,
+  sampleSize: deterministic.sampleSize,
+  legacyScore: labelLegacyScore(LEGACY_SCORE_MODELS.CONTRACT_TIME_DECAY, 90, deterministic.sampleSize),
+  ratesBasisPoints: deterministic.ratesBasisPoints,
   address,
   trustScore: 90,
   totalCommitments: 5,
   fulfilledCommitments: 5,
   lateCommitments: 0,
   breachedCommitments: 0,
-  fulfillmentRate: 1,
+  fulfillmentRate: deterministic.ratesPercent.onTimePercent,
   updatedAt: '2026-08-16T00:00:00.000Z',
 };
 

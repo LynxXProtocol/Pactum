@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "deliverable": "PACT-136",
+  "issueNumber": 514,
+  "scenarios": [
+    {
+      "id": "baseline-healthy",
+      "expectStatusTrust": "trusted",
+      "expectAlertCodes": [],
+      "expectStalledPactIds": [],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:00:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-baseline-1",
+        "rpc": { "reachable": true, "latencyMs": 140, "latestLedger": 6320100, "lastLedgerAdvanceAgeSec": 5 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": true, "latencyMs": 210, "errorRate": 0, "quarantinedAttemptCount": 0, "timedOutAttemptCount": 0, "stalledPactIds": [] },
+        "indexer": { "running": true, "indexedLedger": 6320100, "lastAdvanceAgeSec": 5, "stalledPactIds": [] },
+        "outbox": { "pendingCount": 0, "oldestPendingAgeSec": 0, "expiredLeaseCount": 0, "deadLetterCount": 0, "stalledPactIds": [] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 0.1, "monthlyTxRatio": 0.1, "monthlyStroopsRatio": 0.1, "exhaustedCount": 0 },
+        "ttlMonitor": { "healthy": true, "nearExpiryCount": 0, "failedCount": 0 },
+        "reconciliation": { "clean": true, "openDiscrepancies": 0, "unverifiableGaps": 0, "discrepantPactIds": [] },
+        "activePendingPacts": []
+      }
+    },
+    {
+      "id": "rpc-and-ttl-outage",
+      "expectStatusTrust": "untrusted_quarantined",
+      "expectAlertCodes": ["RPC_UNREACHABLE", "TTL_MONITOR_FAILURE"],
+      "expectStalledPactIds": [],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:02:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-rpc-2",
+        "rpc": { "reachable": false, "latencyMs": 5000, "latestLedger": 6320100, "lastLedgerAdvanceAgeSec": 180 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": true, "latencyMs": 220, "errorRate": 0, "quarantinedAttemptCount": 0, "timedOutAttemptCount": 0, "stalledPactIds": [] },
+        "indexer": { "running": true, "indexedLedger": 6320100, "lastAdvanceAgeSec": 5, "stalledPactIds": [] },
+        "outbox": { "pendingCount": 1, "oldestPendingAgeSec": 5, "expiredLeaseCount": 0, "deadLetterCount": 0, "stalledPactIds": [] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 0.15, "monthlyTxRatio": 0.1, "monthlyStroopsRatio": 0.1, "exhaustedCount": 0 },
+        "ttlMonitor": { "healthy": false, "nearExpiryCount": 4, "failedCount": 2 },
+        "reconciliation": { "clean": true, "openDiscrepancies": 0, "unverifiableGaps": 0, "discrepantPactIds": [] },
+        "activePendingPacts": []
+      }
+    },
+    {
+      "id": "provider-outage-and-quarantined-settlement",
+      "expectStatusTrust": "untrusted_quarantined",
+      "expectAlertCodes": ["PROVIDER_OUTAGE", "SETTLEMENT_ATTEMPT_QUARANTINED", "STALLED_PACT_DETECTED"],
+      "expectStalledPactIds": ["pact-fi-001", "pact-fi-002"],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:04:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-prov-3",
+        "rpc": { "reachable": true, "latencyMs": 160, "latestLedger": 6320110, "lastLedgerAdvanceAgeSec": 5 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": false, "latencyMs": 4200, "errorRate": 0.5, "quarantinedAttemptCount": 1, "timedOutAttemptCount": 2, "stalledPactIds": ["pact-fi-001"] },
+        "indexer": { "running": true, "indexedLedger": 6320110, "lastAdvanceAgeSec": 5, "stalledPactIds": [] },
+        "outbox": { "pendingCount": 2, "oldestPendingAgeSec": 10, "expiredLeaseCount": 0, "deadLetterCount": 0, "stalledPactIds": [] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 0.2, "monthlyTxRatio": 0.15, "monthlyStroopsRatio": 0.15, "exhaustedCount": 0 },
+        "ttlMonitor": { "healthy": true, "nearExpiryCount": 0, "failedCount": 0 },
+        "reconciliation": { "clean": true, "openDiscrepancies": 0, "unverifiableGaps": 0, "discrepantPactIds": [] },
+        "activePendingPacts": [{ "pactId": "pact-fi-002", "state": "awaiting_confirmation", "ageSec": 260 }]
+      }
+    },
+    {
+      "id": "indexer-outbox-and-reconciliation-discrepancy",
+      "expectStatusTrust": "untrusted_quarantined",
+      "expectAlertCodes": ["INDEXER_CURSOR_STALLED", "INDEXER_LAG_EXCEEDED", "OUTBOX_DEAD_LETTER", "OUTBOX_LEASE_EXPIRED", "RECONCILIATION_DISCREPANCY", "STALLED_PACT_DETECTED"],
+      "expectStalledPactIds": ["pact-fi-003", "pact-fi-004", "pact-fi-005"],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:06:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-rec-4",
+        "rpc": { "reachable": true, "latencyMs": 190, "latestLedger": 6320250, "lastLedgerAdvanceAgeSec": 5 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": true, "latencyMs": 220, "errorRate": 0, "quarantinedAttemptCount": 0, "timedOutAttemptCount": 0, "stalledPactIds": [] },
+        "indexer": { "running": false, "indexedLedger": 6320110, "lastAdvanceAgeSec": 450, "stalledPactIds": ["pact-fi-003"] },
+        "outbox": { "pendingCount": 25, "oldestPendingAgeSec": 400, "expiredLeaseCount": 1, "deadLetterCount": 2, "stalledPactIds": ["pact-fi-004"] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 0.3, "monthlyTxRatio": 0.2, "monthlyStroopsRatio": 0.2, "exhaustedCount": 0 },
+        "ttlMonitor": { "healthy": true, "nearExpiryCount": 0, "failedCount": 0 },
+        "reconciliation": { "clean": false, "openDiscrepancies": 2, "unverifiableGaps": 1, "discrepantPactIds": ["pact-fi-005"] },
+        "activePendingPacts": []
+      }
+    },
+    {
+      "id": "sponsor-exhaustion-degraded",
+      "expectStatusTrust": "stale_warning",
+      "expectAlertCodes": ["SPONSORSHIP_EXHAUSTED"],
+      "expectStalledPactIds": [],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:08:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-spon-5",
+        "rpc": { "reachable": true, "latencyMs": 150, "latestLedger": 6320260, "lastLedgerAdvanceAgeSec": 5 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": true, "latencyMs": 200, "errorRate": 0, "quarantinedAttemptCount": 0, "timedOutAttemptCount": 0, "stalledPactIds": [] },
+        "indexer": { "running": true, "indexedLedger": 6320260, "lastAdvanceAgeSec": 5, "stalledPactIds": [] },
+        "outbox": { "pendingCount": 0, "oldestPendingAgeSec": 0, "expiredLeaseCount": 0, "deadLetterCount": 0, "stalledPactIds": [] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 1.0, "monthlyTxRatio": 0.4, "monthlyStroopsRatio": 0.45, "exhaustedCount": 4 },
+        "ttlMonitor": { "healthy": true, "nearExpiryCount": 0, "failedCount": 0 },
+        "reconciliation": { "clean": true, "openDiscrepancies": 0, "unverifiableGaps": 0, "discrepantPactIds": [] },
+        "activePendingPacts": []
+      }
+    },
+    {
+      "id": "post-recovery-clean",
+      "expectStatusTrust": "trusted",
+      "expectAlertCodes": [],
+      "expectStalledPactIds": [],
+      "snapshot": {
+        "observedAtIso": "2026-12-21T10:12:00.000Z",
+        "network": "testnet",
+        "correlationId": "fi-rec-6",
+        "rpc": { "reachable": true, "latencyMs": 145, "latestLedger": 6320300, "lastLedgerAdvanceAgeSec": 4 },
+        "provider": { "providerId": "tw-single-release@1.0+pact-bridge", "reachable": true, "latencyMs": 195, "errorRate": 0, "quarantinedAttemptCount": 0, "timedOutAttemptCount": 0, "stalledPactIds": [] },
+        "indexer": { "running": true, "indexedLedger": 6320300, "lastAdvanceAgeSec": 4, "stalledPactIds": [] },
+        "outbox": { "pendingCount": 0, "oldestPendingAgeSec": 0, "expiredLeaseCount": 0, "deadLetterCount": 0, "stalledPactIds": [] },
+        "sponsor": { "enforced": true, "enabled": true, "misconfigured": false, "dailyTxRatio": 0.25, "monthlyTxRatio": 0.2, "monthlyStroopsRatio": 0.22, "exhaustedCount": 0 },
+        "ttlMonitor": { "healthy": true, "nearExpiryCount": 0, "failedCount": 0 },
+        "reconciliation": { "clean": true, "openDiscrepancies": 0, "unverifiableGaps": 0, "discrepantPactIds": [] },
+        "activePendingPacts": []
+      }
+    }
+  ]
+}
