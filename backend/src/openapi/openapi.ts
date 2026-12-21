@@ -77,57 +77,59 @@ export function zodToOpenApiSchema(schema: any): Record<string, unknown> {
   }
 
   const def = schema._def;
-  const typeName = def.typeName;
+  const typeName = def.type;
 
   switch (typeName) {
-    case 'ZodString': {
+    case 'string': {
       const res: Record<string, unknown> = { type: 'string' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minLength = check.value;
-          if (check.kind === 'max') res.maxLength = check.value;
-          if (check.kind === 'datetime') res.format = 'date-time';
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'min_length' || c.check === 'min') res.minLength = c.minimum ?? c.value;
+          if (c.check === 'max_length' || c.check === 'max') res.maxLength = c.maximum ?? c.value;
+          if (c.check === 'string_format' && c.format === 'datetime') res.format = 'date-time';
         }
       }
       return res;
     }
-    case 'ZodNumber': {
+    case 'number': {
       const res: Record<string, unknown> = { type: 'number' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minimum = check.value;
-          if (check.kind === 'max') res.maximum = check.value;
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'greater_than' || c.check === 'min') res.minimum = c.value ?? c.minimum;
+          if (c.check === 'less_than' || c.check === 'max') res.maximum = c.value ?? c.maximum;
         }
       }
       return res;
     }
-    case 'ZodBoolean':
+    case 'boolean':
       return { type: 'boolean' };
-    case 'ZodEnum':
+    case 'enum':
       return {
         type: 'string',
-        enum: def.values,
+        enum: schema.options ?? Object.values(def.entries ?? {}),
       };
-    case 'ZodOptional':
+    case 'optional':
       return zodToOpenApiSchema(def.innerType);
-    case 'ZodNullable':
+    case 'nullable':
       return {
         ...zodToOpenApiSchema(def.innerType),
         nullable: true,
       };
-    case 'ZodArray':
+    case 'array':
       return {
         type: 'array',
-        items: zodToOpenApiSchema(def.type),
+        items: zodToOpenApiSchema(def.element ?? def.type),
       };
-    case 'ZodObject': {
+    case 'object': {
       const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
       const properties: Record<string, unknown> = {};
       const required: string[] = [];
 
       for (const [key, propSchema] of Object.entries(shape as Record<string, any>)) {
         properties[key] = zodToOpenApiSchema(propSchema);
-        if (propSchema._def?.typeName !== 'ZodOptional') {
+        if (propSchema?._def?.type !== 'optional') {
           required.push(key);
         }
       }
@@ -1328,12 +1330,12 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
       },
       '/api/v1/pacts/{pactId}/deliveries': {
-        post: {
-          summary: 'Submit Delivery Revision (Seller)',
+        get: {
+          summary: 'List Delivery Revisions (Buyer or Seller)',
           description:
-            'Records an immutable delivery revision for a funded payment pact. Requires Seller role via X-Actor-Address and an Idempotency-Key.',
+            'Returns every delivery revision of the pact, oldest first, with its linked evidence metadata, its previous-revision reference, the approvals and the current approval state. Only the pact buyer or seller may read it. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
           tags: ['Payment Pacts'],
-          security: [{ ActorAddress: [] }],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
           parameters: [
             {
               name: 'pactId',
@@ -1345,8 +1347,54 @@ export function buildOpenApiSpec(): OpenApiSpec {
             {
               name: 'X-Actor-Address',
               in: 'header',
+              required: false,
+              description: 'Stellar public key (G...) of the buyer or seller acting',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Delivery history',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliveryHistoryResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing or invalid authentication',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer or seller (FORBIDDEN)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '404': {
+              description: 'Pact not found (PACT_NOT_FOUND)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+          },
+        },
+        post: {
+          summary: 'Submit Delivery Revision (Seller)',
+          description:
+            'Records an immutable delivery revision for a funded, active payment pact. Requires the seller role and an Idempotency-Key. Link uploaded evidence with `evidenceIds` (each must be evidence the seller uploaded to this pact); the revision then lists that evidence and its `evidenceDigest` is the sha256 of the canonical `pact-079.delivery-evidence.v1` manifest. The legacy inline `evidence` string is still accepted. Each revision keeps a reference to the revision before it. A stale `expectedRevision` is rejected with 409 REVISION_CONFLICT carrying `currentRevision` and `nextRevision`. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
               required: true,
-              description: 'Authenticated Stellar public key (G...) of the pact seller',
+              description: 'Unique payment pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: false,
+              description:
+                'Stellar public key (G...) of the pact seller. Required without a bearer session; optional with one.',
               schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
             },
             {
@@ -1415,7 +1463,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
             },
             '409': {
               description:
-                'State, concurrency, or idempotency conflict (REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, PACT_NOT_FUNDED, PACT_ALREADY_SETTLED)',
+                'State, concurrency, or idempotency conflict (REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, PACT_NOT_FUNDED, PACT_ALREADY_SETTLED, PACT_FROZEN, REVISION_LIMIT_EXCEEDED)',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ApiError' },
@@ -1423,7 +1471,17 @@ export function buildOpenApiSpec(): OpenApiSpec {
               },
             },
             '422': {
-              description: 'Content or digest validation failure (DIGEST_MISMATCH, DELIVERY_EMPTY)',
+              description:
+                'Content, digest or evidence validation failure (DIGEST_MISMATCH, DELIVERY_EMPTY, EVIDENCE_REFERENCE_INVALID with details.reason not_found or not_uploaded_by_seller)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '503': {
+              description:
+                'Evidence linking is unavailable (SERVICE_UNAVAILABLE); nothing was recorded, retry later',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ApiError' },
@@ -1437,9 +1495,9 @@ export function buildOpenApiSpec(): OpenApiSpec {
         post: {
           summary: 'Approve Delivery Revision (Buyer)',
           description:
-            'Binds buyer approval to an exact delivery revision and contentDigest. Requires Buyer role via X-Actor-Address.',
+            'Binds buyer approval to an exact delivery revision and contentDigest. Requires the buyer role. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
           tags: ['Payment Pacts'],
-          security: [{ ActorAddress: [] }],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
           parameters: [
             {
               name: 'pactId',
@@ -1691,13 +1749,14 @@ export function buildOpenApiSpec(): OpenApiSpec {
           type: 'apiKey',
           in: 'header',
           name: 'X-Actor-Address',
-          description: 'Stellar public key (G...) identifying the acting Buyer or Seller',
+          description:
+            'Stellar public key (G...) identifying the acting Buyer or Seller. On servers configured with sessions it only selects one of the addresses the bearer session controls.',
         },
         BearerAuth: {
           type: 'http',
           scheme: 'bearer',
           bearerFormat: 'Pactum session token',
-          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>',
+          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>. Required for delivery routes when sessions are configured.',
         },
       },
       schemas: {
@@ -1780,11 +1839,20 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
         SubmitDeliveryRequest: {
           type: 'object',
-          required: ['expectedRevision', 'content', 'evidence'],
+          description: 'Send exactly one of `evidenceIds` (uploaded evidence) or `evidence` (legacy inline payload).',
+          required: ['expectedRevision', 'content'],
           properties: {
             expectedRevision: { type: 'integer', minimum: 1 },
             content: { type: 'string', minLength: 1 },
-            evidence: { type: 'string' },
+            evidence: { type: 'string', description: 'Legacy inline evidence payload.' },
+            evidenceIds: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 20,
+              uniqueItems: true,
+              description: 'Ids of evidence the seller uploaded to this pact (PACT-075).',
+              items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' },
+            },
             idempotencyKey: { type: 'string', minLength: 1, maxLength: 128 },
             declaredContentDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
             declaredEvidenceDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
@@ -1824,6 +1892,51 @@ export function buildOpenApiSpec(): OpenApiSpec {
             previousContentDigest: { type: 'string', nullable: true },
             idempotencyKey: { type: 'string' },
             submittedAt: { type: 'integer' },
+            evidence: {
+              type: 'array',
+              description: 'Uploaded evidence linked to this revision. Empty for legacy inline evidence.',
+              items: { $ref: '#/components/schemas/DeliveryEvidenceRef' },
+            },
+          },
+        },
+        DeliveryEvidenceRef: {
+          type: 'object',
+          required: ['evidenceId', 'version', 'sha256', 'contentType', 'sizeBytes'],
+          properties: {
+            evidenceId: { type: 'string' },
+            version: { type: 'integer', minimum: 1 },
+            sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+            contentType: { type: 'string' },
+            sizeBytes: { type: 'integer', minimum: 1 },
+          },
+        },
+        DeliveryApprovalState: {
+          type: 'object',
+          required: ['status', 'latestRevision', 'approvedRevision'],
+          properties: {
+            status: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+            },
+            latestRevision: { type: 'integer', nullable: true },
+            approvedRevision: { type: 'integer', nullable: true },
+          },
+        },
+        DeliveryHistoryResponse: {
+          type: 'object',
+          required: ['correlationId', 'pactId', 'approvalState', 'revisions', 'approvals'],
+          properties: {
+            correlationId: { type: 'string' },
+            pactId: { type: 'string' },
+            approvalState: { $ref: '#/components/schemas/DeliveryApprovalState' },
+            revisions: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryRevision' },
+            },
+            approvals: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryApproval' },
+            },
           },
         },
         DeliverySubmissionResponse: {

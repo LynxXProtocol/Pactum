@@ -40,10 +40,12 @@ import { FeatureErrorBoundary } from './features/pacts/components/FeatureErrorBo
 import { MoneyActionNotice } from './features/pacts/components/MoneyActionNotice';
 import { UnsettledMoneyActions } from './features/pacts/components/UnsettledMoneyActions';
 import { useMoneyAction } from './features/pacts/useMoneyAction';
+import ReceiptPanel from './features/pacts/ReceiptPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
   PactsDemoMode,
+  PrivateClaimPresentationPanel,
   SellerProfilePanel,
   isValidSellerAddress,
   normalizeSellerAddress,
@@ -58,6 +60,7 @@ import {
 } from './features/pacts/buyerFunding';
 import { fetchArbitrator } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
+import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -122,9 +125,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
           <div className="commitment-parties">
             {commitment.issuer} &rarr; {commitment.counterparty}
           </div>
-          <div className="commitment-due">
-            {formatDeadline(commitment.due_at)}
-          </div>
+          <div className="commitment-due">{formatDeadline(commitment.due_at)}</div>
         </div>
         <div
           className="commitment-status"
@@ -281,6 +282,7 @@ export default function App() {
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
+  const [receiptPactId, setReceiptPactId] = useState('1');
   const [sellerAddressInput, setSellerAddressInput] = useState('');
   const [sellerLookupAddress, setSellerLookupAddress] = useState<string | null>(null);
   const [sellerFormError, setSellerFormError] = useState<string | null>(null);
@@ -288,6 +290,9 @@ export default function App() {
   const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // PACT-105: one preview gate for every money action in the host.
+  const { confirmTransactionPreview, transactionPreviewDialog } = useTransactionPreviewGate();
+  const previewOptions = { onPreview: confirmTransactionPreview };
 
   // ── PAGE: Get Commitment (id lookup) ──────────────────────────────────────
   const [lookupResult, setLookupResult] = useState<Commitment | null>(null);
@@ -541,6 +546,7 @@ export default function App() {
   return (
     <SentryErrorBoundary>
       {syncCacheBridge}
+      {transactionPreviewDialog}
       {/* Mobile Drawer Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
@@ -697,6 +703,31 @@ export default function App() {
                 </svg>
               </span>
               Proof of Delivery
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'receipt' ? 'active' : ''}`}
+              id="nav-receipt"
+              aria-label="Receipt and export navigation"
+              onClick={() => {
+                setActivePage('receipt');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h10v11l-2-1.2-2 1.2-2-1.2-2 1.2z" />
+                  <path d="M5.5 5.5h5M5.5 8h5" />
+                </svg>
+              </span>
+              Receipt &amp; Export
             </button>
 
             <button
@@ -1039,7 +1070,9 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'seller-profile'
+                  : activePage === 'private-claim'
+                     ? 'Private Claim'
+                     : activePage === 'seller-profile'
                     ? 'Seller Profile'
                     : activePage === 'commitments'
                       ? 'Commitments'
@@ -1049,25 +1082,27 @@ export default function App() {
                           ? 'Funding Prerequisites'
                           : activePage === 'delivery'
                           ? 'Proof of Delivery'
-                          : activePage === 'attest'
-                            ? 'Attest'
-                            : activePage === 'dispute'
-                              ? 'Raise Dispute'
-                              : activePage === 'resolve'
-                                ? 'Resolve Dispute'
-                                : activePage === 'lookup'
-                                  ? 'Get Commitment'
-                                  : activePage === 'initialize'
-                                    ? 'Initialize'
-                                    : activePage === 'mobile-flows'
-                                      ? 'Payment Pacts Flows'
-                                      : activePage === 'mesh'
-                                        ? 'BFT Mesh Network'
-                                        : activePage === 'initialize'
-                                          ? 'Initialize'
-                                          : activePage === 'demo'
-                                            ? 'Demo Mode'
-                                            : 'Dashboard'}
+                          : activePage === 'receipt'
+                            ? 'Receipt & Export'
+                            : activePage === 'attest'
+                              ? 'Attest'
+                              : activePage === 'dispute'
+                                ? 'Raise Dispute'
+                                : activePage === 'resolve'
+                                  ? 'Resolve Dispute'
+                                  : activePage === 'lookup'
+                                    ? 'Get Commitment'
+                                    : activePage === 'initialize'
+                                      ? 'Initialize'
+                                      : activePage === 'mobile-flows'
+                                        ? 'Payment Pacts Flows'
+                                        : activePage === 'mesh'
+                                          ? 'BFT Mesh Network'
+                                          : activePage === 'initialize'
+                                            ? 'Initialize'
+                                            : activePage === 'demo'
+                                              ? 'Demo Mode'
+                                              : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1486,6 +1521,46 @@ export default function App() {
           </section>
 
           {/* ──────────────────────────────────────────────
+         PAGE: Private Receipt and Export (PACT-102 / #444)
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'receipt' ? 'active' : ''}`} id="page-receipt">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Payment Receipt</div>
+                <div className="section-sub">
+                  Review amounts, fees, outcome and the public explorer reference, then export a
+                  private-safe record
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="receipt-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="receipt-pact-id"
+                  className="form-input"
+                  value={receiptPactId}
+                  onChange={(event) => setReceiptPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'receipt' &&
+              (receiptPactId ? (
+                <ReceiptPanel
+                  key={`${receiptPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={receiptPactId}
+                  viewerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to view its payment receipt.
+                </div>
+              ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
          PAGE: Create Commitment
          ────────────────────────────────────────────── */}
           <section className={`page ${activePage === 'create' ? 'active' : ''}`} id="page-create">
@@ -1638,7 +1713,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Attest Commitment', () =>
-                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                     disabled={actionsLocked}
@@ -1791,7 +1866,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Raise Dispute', () =>
-                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!),
+                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -1883,7 +1958,7 @@ export default function App() {
                   if (!wallet.address || !wallet.provider) {
                     throw new Error('Connect a Stellar wallet to raise a dispute.');
                   }
-                  await submitDispute(commitmentId, reason, wallet.address, wallet.provider);
+                  await submitDispute(commitmentId, reason, wallet.address, wallet.provider, undefined, previewOptions);
                 }}
               />
             </FeatureErrorBoundary>
@@ -1976,7 +2051,7 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Resolve Dispute', () =>
-                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!),
+                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >
@@ -2057,7 +2132,7 @@ export default function App() {
                   if (!wallet.address || !wallet.provider) {
                     throw new Error('Connect the designated resolver wallet to execute.');
                   }
-                  await submitResolve(commitmentId, outcome, wallet.address, wallet.provider);
+                  await submitResolve(commitmentId, outcome, wallet.address, wallet.provider, undefined, previewOptions);
                 }}
               />
             </FeatureErrorBoundary>
@@ -2212,9 +2287,12 @@ export default function App() {
                 during payment-shell startup. Disabled builds get an explicit
                 notice instead of the panel. */}
             {activePage === 'reputation' && (
-              <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
-                <RollupStatusPanel demoMode />
-              </ExperimentalFeatureGate>
+              <>
+                <PrivateClaimPresentationPanel walletAddress={wallet.address} />
+                <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                  <RollupStatusPanel demoMode />
+                </ExperimentalFeatureGate>
+              </>
             )}
           </section>
 
@@ -2318,8 +2396,7 @@ export default function App() {
                           <strong>Counterparty:</strong> {lookupResult.counterparty}
                         </div>
                         <div>
-                          <strong>Due:</strong>{' '}
-                          {formatDeadline(lookupResult.due_at)}
+                          <strong>Due:</strong> {formatDeadline(lookupResult.due_at)}
                         </div>
                         {lookupResult.outcome && (
                           <div>
@@ -2404,7 +2481,7 @@ export default function App() {
                     disabled={actionsLocked}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
-                        submitInitRegistry(wallet.address!, wallet.provider!),
+                        submitInitRegistry(wallet.address!, wallet.provider!, undefined, previewOptions),
                       );
                     }}
                   >

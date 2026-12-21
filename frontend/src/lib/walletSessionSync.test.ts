@@ -80,8 +80,21 @@ vi.mock('./wallet-adapters/capability-adapter', () => ({
 }));
 
 vi.mock('./wallet-adapters/transaction-explanation', () => ({
+  TransactionExplanationError: class extends Error { code = 'INTENT_MISMATCH'; },
   assertExplanationMatchesIntent: vi.fn(),
-  explainTransactionEnvelope: vi.fn(() => ({ txHash: 'deadbeef' })),
+  explainTransactionEnvelope: vi.fn(() => ({
+    txHash: 'deadbeef',
+    feeStroops: '200',
+    hasUnsupportedOperations: false,
+    hasUnsupportedAssets: false,
+    uncertaintyWarnings: [],
+    operations: [{
+      kind: 'contract_call',
+      recipient: 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+      transfer: { assetId: 'native', assetCode: 'XLM', amountRaw: '10000000', decimals: 7, assetSupported: true },
+      authorizedTransfers: [],
+    }],
+  })),
 }));
 
 vi.mock('./soroban', () => ({
@@ -255,6 +268,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         session,
         expectedSessionEpoch: epoch,
+        onPreview: async () => true,
+        previewIntent: {
+          token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+          amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+          destination: BOB,
+        },
       }),
     ).rejects.toMatchObject({ code: 'STALE_SESSION' });
 
@@ -291,6 +310,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         session,
         expectedSessionEpoch: epoch,
+        onPreview: async () => true,
+        previewIntent: {
+          token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+          amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+          destination: BOB,
+        },
       }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_NETWORK' });
 
@@ -316,6 +341,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         session,
         expectedSessionEpoch: epoch,
+        onPreview: async () => true,
+        previewIntent: {
+          token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+          amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+          destination: BOB,
+        },
         assetId: 'CUNSUPPORTED',
         allowedAssets: ['native'],
       }),
@@ -338,6 +369,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
       networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
       session,
       expectedSessionEpoch: epoch,
+      onPreview: async () => true,
+      previewIntent: {
+        token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+        amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+        destination: BOB,
+      },
       operationKey: 'fund-pact-42',
     });
 
@@ -352,6 +389,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         session,
         expectedSessionEpoch: epoch,
+        onPreview: async () => true,
+        previewIntent: {
+          token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+          amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+          destination: BOB,
+        },
         operationKey: 'fund-pact-42',
       }),
     ).rejects.toMatchObject({ code: 'DUPLICATE_SUBMISSION' });
@@ -392,6 +435,12 @@ describe('frontend wallet session synchronization (PACT-064)', () => {
         networkPassphrase: TESTNET_NETWORK_PASSPHRASE,
         session,
         expectedSessionEpoch: epoch,
+        onPreview: async () => true,
+        previewIntent: {
+          token: { code: 'XLM', assetId: 'native', decimals: 7, supported: true },
+          amounts: [{ label: 'Amount', amountRaw: '10000000' }],
+          destination: BOB,
+        },
       }),
     ).rejects.toMatchObject({ code: 'STALE_SESSION' });
 

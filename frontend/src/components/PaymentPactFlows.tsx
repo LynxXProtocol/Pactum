@@ -31,6 +31,28 @@ import type {
 } from '../lib/paymentPactFlow';
 import './PaymentPactFlows.css';
 import { parseLocalDateTime } from '../lib/deadlinePresentation';
+import {
+  buildTransactionPreview,
+  DISPUTE_STAKE_AMOUNT_RAW,
+  type MoneyAction,
+} from '../lib/transactionPreview';
+import { TransactionPreviewSummary } from '../features/pacts/components/TransactionPreviewDialog';
+
+/** Decimal fixture amount -> exact atomic amount (7 decimals), no floats. */
+function toAtomicAmount(decimal: string): string {
+  const [whole, frac = ''] = decimal.split('.');
+  return `${whole}${frac.padEnd(7, '0').slice(0, 7)}`.replace(/^0+(?=\d)/, '');
+}
+
+const PREVIEW_ACTIONS: Partial<Record<PactAction, MoneyAction>> = {
+  create: 'create',
+  accept: 'accept',
+  fund: 'fund',
+  submit: 'submit_delivery',
+  approve: 'approve_release',
+  refund: 'refund',
+  dispute: 'dispute',
+};
 
 function toLocalDateTimeValue(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
@@ -714,7 +736,59 @@ export default function PaymentPactFlows() {
     );
   };
 
-  const primaryDisabled = !primaryGate?.allowed || !walletConnected;
+  // PACT-105: consistent preview (signer/network/token/amounts/destination/
+  // warnings) for every money action in this flow, before approval.
+  const transactionPreview = useMemo(() => {
+    if (!screen.action) return null;
+    const action = PREVIEW_ACTIONS[screen.action];
+    if (!action) return null;
+    const movesFunds = ['fund', 'approve_release', 'refund'].includes(action);
+    const isDispute = action === 'dispute';
+    const destination =
+      action === 'refund' || action === 'accept' ? activePact.buyer : activePact.seller;
+    return buildTransactionPreview({
+      intent: {
+        action,
+        signerAddress: walletConnected
+          ? role === 'buyer'
+            ? activePact.buyer
+            : activePact.seller
+          : null,
+        networkPassphrase: 'Test SDF Network ; September 2015',
+        token:
+          movesFunds || action === 'create' || isDispute
+            ? { code: isDispute ? 'XLM' : activePact.asset, assetId: 'native', decimals: 7, supported: true }
+            : null,
+        amounts: isDispute
+          ? [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }]
+          : movesFunds || action === 'create'
+            ? [{ label: 'Escrow amount', amountRaw: toAtomicAmount(activePact.amount) }]
+            : [],
+        destination: isDispute ? 'Pactum registry (dispute stake escrow)' : destination,
+        warnings:
+          scenario === 'rejected'
+            ? ['The wallet or network rejected the last action. No funds moved.']
+            : [],
+        destinationLabel:
+          action === 'fund'
+            ? 'Escrow for seller'
+            : action === 'refund'
+              ? 'Refund to buyer'
+              : action === 'approve_release'
+                ? 'Release to seller'
+                : isDispute
+                  ? 'Dispute stake escrow'
+                  : 'Counterparty',
+      },
+      phase:
+        scenario === 'pending' ? 'loading' : scenario === 'unavailable' ? 'error' : undefined,
+      errorMessage:
+        scenario === 'unavailable' ? 'Payment Pacts is unavailable. Nothing was sent.' : undefined,
+    });
+  }, [activePact, role, scenario, screen.action, walletConnected]);
+
+  const primaryDisabled =
+    !primaryGate?.allowed || !walletConnected || transactionPreview?.canConfirm === false;
   const primaryLabel = screen.action ? actionLabel(screen.action) : '';
   const showPrimary = Boolean(screen.action);
   const showKeyboard = resolution.keyboardOpen;
@@ -953,6 +1027,13 @@ export default function PaymentPactFlows() {
                 </div>
               </div>
             </div>
+
+            {transactionPreview && (
+              <div className="pact-preview" style={{ padding: '0 16px 12px' }}>
+                <h4 style={{ margin: '12px 0 4px' }}>Transaction preview</h4>
+                <TransactionPreviewSummary preview={transactionPreview} />
+              </div>
+            )}
 
             <div className="pact-actionbar">
               {primaryGate && showPrimary && !primaryDisabled && (

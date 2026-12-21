@@ -63,6 +63,14 @@ vi.mock('@stellar/stellar-sdk', () => ({
     Api: { GetTransactionStatus: { SUCCESS: 'SUCCESS', FAILED: 'FAILED', NOT_FOUND: 'NOT_FOUND' } },
   },
 }));
+// Stage tests isolate submission lifecycle; preview validation has its own suite.
+vi.mock('./transactionPreview', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./transactionPreview')>()),
+  buildTransactionPreview: vi.fn(() => ({ canConfirm: true })),
+  stakeIntentFromExplanation: vi.fn(() => null),
+}));
+const previewOptions = { onPreview: async () => true };
+
 vi.mock('./walletReadiness', () => ({ assertPaymentReadiness: vi.fn() }));
 vi.mock('./wallet-adapters/capability-adapter', () => ({ signTransactionWithWallet: mocks.sign }));
 vi.mock('./wallet-adapters/transaction-explanation', () => ({
@@ -100,6 +108,7 @@ const submit = () =>
     signerAddress: 'GSIGNER',
     contractId: 'test-contract',
     networkPassphrase: 'test-network',
+    ...previewOptions,
   });
 
 function sendError(code: string) {
@@ -254,6 +263,7 @@ describe('wallet session checks (PACT-064)', () => {
         networkPassphrase: 'test-network',
         session: session as never,
         requireActiveSession: true,
+        ...previewOptions,
       });
     } catch (error) {
       return error;
@@ -270,7 +280,7 @@ describe('wallet session checks (PACT-064)', () => {
   });
 
   it('rechecks the wallet session after reading the ledger, still before sending', async () => {
-    const { session, release } = sessionThatChangesAt(4);
+    const { session, release } = sessionThatChangesAt(5);
     const error = await submitWith(session);
     expect(moneyActionInfo(error)?.stage).toBe('sign');
     expect(mocks.latestLedger).toHaveBeenCalled();
@@ -279,7 +289,7 @@ describe('wallet session checks (PACT-064)', () => {
   });
 
   it('tags a wallet switch caught after signing as sign, since nothing was sent', async () => {
-    const { session, release } = sessionThatChangesAt(3);
+    const { session, release } = sessionThatChangesAt(4);
     const error = await submitWith(session);
     expect(moneyActionInfo(error)?.stage).toBe('sign');
     expect(mocks.send).not.toHaveBeenCalled();
@@ -291,7 +301,7 @@ describe('work before submitGenericSorobanTx', () => {
   it('tags a failure while building arguments as prepare', async () => {
     let caught: unknown;
     try {
-      await submitAttest(1.5, 'Fulfilled', 'GSIGNER', 'freighter');
+      await submitAttest(1.5, 'Fulfilled', 'GSIGNER', 'freighter', undefined, previewOptions);
     } catch (error) {
       caught = error;
     }
@@ -304,6 +314,7 @@ describe('work before submitGenericSorobanTx', () => {
     let caught: unknown;
     try {
       await submitAuthorizedSorobanTx({
+        ...previewOptions,
         action: 'commitment.resolve',
         payload: {},
         methodName: 'resolve',

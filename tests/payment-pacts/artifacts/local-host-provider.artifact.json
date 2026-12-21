@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "pact-051.artifact.v1",
+  "issueRef": "PACT-051",
+  "network": "testnet",
+  "environment": "testnet-pinned-local-host",
+  "pinnedContracts": {
+    "registry": {
+      "contractId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+      "codeHash": null,
+      "codeHashStatus": "pending-pact-045",
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
+      "abiFile": "config/networks/abi/registry.abi.json",
+      "abiFileSha256": "ae1fe2e50019a20cd53bdc3e98fa72e58767ce21d2db80c29ef19377368069f1",
+      "sourceFiles": {
+        "contracts/registry/src/lib.rs": "29dcc13708191d7a88ad1a32dcb3e8ea425872c7165ad2f72fade6b9780b8fed",
+        "contracts/registry/src/commitments.rs": "7ccc1b8e0e37c0ed3dd7969b2326857ea4bcfc6f7c408c2e994a88b9a267e833",
+        "contracts/registry/src/attestation.rs": "d4778cf0000c21eabf0e88c4375c8f96a792b6f39a294c478c85a7d797bd073f",
+        "contracts/registry/src/disputes.rs": "d099a3b757441192228e4601d2368ab588d9e92fa4cb70912711c1d95521b99e",
+        "contracts/registry/src/errors.rs": "c303703e26a2fb976d57c821fd6c9170e6b3f67da1326742aff116f857ae3fc6"
+      }
+    },
+    "pact_bridge": {
+      "contractId": null,
+      "codeHash": null,
+      "codeHashStatus": "pending-pact-045",
+      "abiVersion": "1.0.0",
+      "abiHash": "sha256:28096c4155609135d622fc19d89815c83bbdaf39fb0d1e6734924100ccdb7c89",
+      "abiFile": "config/networks/abi/pact_bridge.abi.json",
+      "abiFileSha256": "68e7fb78c45e1d423c79ed0ad1364b1ef0764d70bd56345eeb898949d3bd6ae2",
+      "sourceFiles": {
+        "contracts/pact_bridge/src/lib.rs": "be6f68905eda147d60667006c688b8638ad88410aef4d6387ac41bc73750e959",
+        "contracts/pact_bridge/src/types.rs": "d4ff9ffb787b61fcf1f6903c995f5cc3e3f5dd98842f96617aab2c1066bff18b",
+        "contracts/pact_bridge/src/errors.rs": "4d1f7a0d435572e4ef7271015047653c737ba59039abd4c4dbe69b44f5dc0872"
+      }
+    }
+  },
+  "fixtures": {
+    "dataFile": "tests/payment-pacts/fixtures/fixtures.json",
+    "dataSha256": "25c3dcd8409ee879e4b65ca10936d6d57b209bb19533707dac5f9d567d2b07bc",
+    "manifestFile": "tests/payment-pacts/fixtures/fixtures.manifest.json",
+    "manifestSha256": "d067008fb1882deddce30d8a87560ecfa9958756010d9ef8d0657659eb21348a",
+    "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472"
+  },
+  "provider": {
+    "providerId": "pactum-local-host-provider",
+    "providerVersion": 1,
+    "providerAddress": "CAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQC526",
+    "escrowAddress": "CCLVGFF5QV2GSBGS77YBK7XZFDNMUWYKPRJCX7RXFW3PTHVKU477DKLT",
+    "assetAddress": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "methods": ["release", "refund", "split"],
+    "errors": [
+      "AuthorizationRequired",
+      "EscrowNotFunded",
+      "InvalidSplit",
+      "RecoveryUnauthorized"
+    ],
+    "notes": "Deterministic local-host escrow provider bound to the pinned registry and pact_bridge ABI artifacts. Live testnet Wasm codeHash values stay null until PACT-045 supplies the reproducible build digest."
+  },
+  "compatibility": {
+    "requiresPact028": "fixture roles and pact state scenarios",
+    "requiresPact043": "payment pacts lifecycle and money rules",
+    "requiresPact045": "reproducible Wasm build artifacts and codeHash values",
+    "requiresPact047": "real-authorization regression harness",
+    "requiresPact048": "settlement and conservation interfaces",
+    "mainnetPolicy": "excluded; this harness is testnet-pinned and offline-deterministic"
+  }
+}

@@ -1,16 +1,13 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { walletSession, type WalletProvider } from './wallet';
-import type { WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
+import { WalletSessionError, type WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
   assertExplanationMatchesIntent,
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import {
-  assertPaymentReadiness,
-  type WalletReadinessCheckInput,
-} from './walletReadiness';
+import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -26,6 +23,42 @@ import {
   type MoneyActionStage,
   type TransactionLookup,
 } from '../features/pacts/moneyAction';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+  type MoneyAction,
+  type MoneyActionIntent,
+  type TransactionPreview,
+} from './transactionPreview';
+
+/** Maps Soroban method names to preview money actions (PACT-105). */
+const METHOD_ACTIONS: Readonly<Record<string, MoneyAction>> = {
+  create_commitment: 'create',
+  create_pact: 'create',
+  accept: 'accept',
+  fund: 'fund',
+  fund_escrow: 'fund',
+  approve: 'approve_release',
+  release: 'approve_release',
+  refund: 'refund',
+  dispute: 'dispute',
+  resolve_dispute: 'resolve_dispute',
+  attest: 'attest',
+  transfer: 'transfer',
+  init: 'init_registry',
+};
+
+export interface TransactionPreviewOptions {
+  /** Economic intent shown to the user; defaults are derived from the call. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  /**
+   * UI gate: resolves true only when the user confirms the preview.
+   * Required — a money action must never reach the wallet without the
+   * preview being shown and explicitly confirmed (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
+}
 
 const BASE_FEE = '100000';
 
@@ -37,13 +70,15 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   web3auth: 'Signing with your social-login Stellar key...',
 };
 
-export async function submitGenericSorobanTx({
+async function submitGenericSorobanTxUnlocked({
   methodName,
   args,
   signerAddress,
   walletProvider = 'freighter',
   onStatusUpdate,
   onExplain,
+  previewIntent,
+  onPreview,
   rpcUrls,
   rpcUrl,
   contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
@@ -63,6 +98,10 @@ export async function submitGenericSorobanTx({
   onStatusUpdate?: (msg: string) => void;
   /** Optional callback receiving the bounded, hash-bound explanation before signing. */
   onExplain?: (explanation: TransactionExplanation) => void;
+  /** PACT-105: economic intent + UI confirmation gate shown before signing. */
+  previewIntent?: Partial<MoneyActionIntent>;
+  /** Required confirmation gate; signing is blocked without it. */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
   /** Ordered list of Soroban RPC endpoints (connection pool). */
   rpcUrls?: string[];
   /** @deprecated Use `rpcUrls`. */
@@ -203,6 +242,40 @@ export async function submitGenericSorobanTx({
       signerAddress,
     });
     onExplain?.(explanation);
+
+    assertTxSession('pre-sign');
+    // PACT-105: every money action shows signer/network/token/amounts/
+    // destination/warnings and blocks intent mismatch or unsupported
+    // operations before the wallet is asked to approve anything.
+    const action = previewIntent?.action ?? METHOD_ACTIONS[methodName] ?? 'transfer';
+    // Dispute stake token/amount/destination come from the stake transfer the
+    // signer authorizes in the exact prepared transaction (the registry pulls
+    // it through its configured DisputeToken contract — not assumed XLM). When
+    // the prepared transaction does not establish a stake transfer, no stake
+    // intent is invented and the preview blocks signing. A caller-supplied
+    // intent still wins here, but is then validated against that transfer and
+    // blocked on any mismatch.
+    const stakeIntent =
+      action === 'dispute' || action === 'resolve_dispute'
+        ? stakeIntentFromExplanation(explanation)
+        : null;
+    const preview = buildTransactionPreview({
+      intent: {
+        ...(stakeIntent ?? {}),
+        ...previewIntent,
+        // Signer/network/contract/function always come from the actual call,
+        // never from caller-supplied preview data.
+        action,
+        signerAddress,
+        networkPassphrase,
+        contractId,
+        functionName: methodName,
+        preparedAtMs: Date.now(),
+      },
+      explanation,
+    });
+    onStatusUpdate?.('Review the transaction preview to continue...');
+    await requireTransactionPreviewApproval(preview, onPreview);
 
     assertTxSession('pre-sign');
     stage = 'sign';
@@ -428,7 +501,8 @@ export async function submitAttest(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -440,6 +514,7 @@ export async function submitAttest(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
 }
 
@@ -448,7 +523,8 @@ export async function submitDispute(
   reason: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -460,6 +536,13 @@ export async function submitDispute(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
+    previewIntent: {
+      destinationLabel: 'Dispute stake escrow (registry)',
+      ...previewOptions.previewIntent,
+    },
   });
 }
 
@@ -468,7 +551,8 @@ export async function submitResolve(
   outcome: string,
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   const args = await beforeSubmission(() => [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
@@ -480,13 +564,24 @@ export async function submitResolve(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
+    // Stake token/amount/destination are derived from the prepared
+    // transaction in submitGenericSorobanTx; only the label is defaulted.
+    // The registry pays the stake itself, so if the prepared transaction
+    // does not establish the stake transfer, signing blocks rather than
+    // previewing an assumed XLM stake.
+    previewIntent: {
+      destinationLabel: 'Stake paid to',
+      ...previewOptions.previewIntent,
+    },
   });
 }
 
 export async function submitInitRegistry(
   signer: string,
   provider: WalletProvider,
-  onStatusUpdate?: (msg: string) => void,
+  onStatusUpdate: ((msg: string) => void) | undefined,
+  previewOptions: TransactionPreviewOptions,
 ) {
   return submitGenericSorobanTx({
     methodName: 'init',
@@ -494,5 +589,85 @@ export async function submitInitRegistry(
     signerAddress: signer,
     walletProvider: provider,
     onStatusUpdate,
+    ...previewOptions,
   });
+}
+
+
+/**
+ * Serialize wallet submissions per source account in this browser context.
+ *
+ * The account sequence is fetched and the transaction is built only after the
+ * previous submission for that signer has completed. This prevents parallel
+ * UI actions from preparing transactions against the same sequence number.
+ * The lock intentionally covers signing, submission and confirmation: releasing
+ * it earlier would allow a second action to reuse a sequence that is still in
+ * flight. Each queued action therefore performs a fresh account read and a new
+ * Soroban simulation when it reaches the head of the queue.
+ */
+const accountSubmissionTails = new Map<string, Promise<void>>();
+const queuedSessionOperations = new WeakMap<WalletSessionCoordinator, Set<string>>();
+
+export async function submitGenericSorobanTx(
+  params: Parameters<typeof submitGenericSorobanTxUnlocked>[0],
+) {
+  const key = params.signerAddress.trim();
+  if (!key) throw new Error('A source account is required to submit a Soroban transaction.');
+
+  // Reject duplicate requests while they are still waiting for the account queue.
+  const session = params.session ?? walletSession;
+  const epoch = session.getSnapshot().epoch;
+  const operation = params.operationKey ?? `${params.contractId ?? (import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID)}:${params.methodName}:${params.signerAddress}`;
+  const scopedOperation = `${epoch}:${operation}`;
+  const operations = queuedSessionOperations.get(session) ?? new Set<string>();
+  if (epoch > 0 || params.requireActiveSession) {
+    if (operations.has(scopedOperation)) {
+      throw new WalletSessionError('DUPLICATE_SUBMISSION', 'This operation is already in progress for the current wallet session.', { details: { epoch } });
+    }
+    operations.add(scopedOperation);
+    queuedSessionOperations.set(session, operations);
+  }
+
+  const previous = accountSubmissionTails.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => current);
+  accountSubmissionTails.set(key, tail);
+
+  await previous;
+  try {
+    // A stale sequence or an expired Soroban simulation is recoverable only
+    // by rebuilding from a newly fetched account and simulating again. Never
+    // resubmit the old signed envelope. The second pass invokes onExplain and
+    // the wallet signer again, so the user approves the refreshed transaction.
+    const retryable = (error: unknown) => {
+      if (!(error instanceof Error)) return false;
+      const structuredCode = (error as Error & { retryableSorobanCode?: string }).retryableSorobanCode;
+      if (structuredCode) return /txBadSeq|txTooLate|tx_bad_seq|tx_too_late/i.test(structuredCode);
+
+      // Preparation failures are raised before the wallet prompt. Do not use
+      // message matching on submission/signing errors: a wallet rejection must
+      // never trigger another signing prompt.
+      return error instanceof SorobanSimulationError &&
+        /expired simulation|simulation expired|stale footprint/i.test(error.message);
+    };
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await submitGenericSorobanTxUnlocked(params);
+      } catch (error) {
+        if (attempt >= 1 || !retryable(error)) throw error;
+        params.onStatusUpdate?.(
+          'The account sequence or simulation became stale. Refreshing account state and requesting a new approval...',
+        );
+      }
+    }
+  } finally {
+    operations.delete(scopedOperation);
+    release();
+    if (accountSubmissionTails.get(key) === tail) {
+      accountSubmissionTails.delete(key);
+    }
+  }
 }
