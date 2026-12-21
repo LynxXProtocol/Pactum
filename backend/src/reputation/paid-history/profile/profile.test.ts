@@ -6,9 +6,9 @@ import {
   buildRevokeLinkPayload,
   buildUpdateProfilePayload,
   ProfileOwnershipService,
-} from './profileStore.ts';
-import { evaluateLinkedProfileHistory } from './profileHistory.ts';
-import { ProfileError } from './types.ts';
+} from './profileStore';
+import { evaluateLinkedProfileHistory } from './profileHistory';
+import { ProfileError } from './types';
 import {
   createFixtureVerifier,
   makePaidRecord,
@@ -19,7 +19,7 @@ import {
   WALLET_BOB_PRIMARY,
   WALLET_COUNTERPARTY_1,
   WALLET_COUNTERPARTY_2,
-} from './fixtures.ts';
+} from './fixtures';
 
 function setup() {
   const clock = new TestClock(1_760_000_000);

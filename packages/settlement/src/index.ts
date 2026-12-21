@@ -108,6 +108,7 @@ export {
   type ApproveDeliveryInput,
   type DeliveryApprovalResult,
   type DeliveryEvent,
+  type DeliveryHistory,
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
@@ -305,3 +306,28 @@ export {
   type ReleaseInvalidator,
   type ResolveDisputeFreezeInput,
 } from './dispute.js';
+
+export {
+  assertNoSecretMaterialInReport,
+  auditUnsettledPactAccountability,
+  REHEARSAL_DEFAULTS,
+  REHEARSAL_RECOVERY_TARGETS,
+  REHEARSAL_SCHEMA_VERSION,
+  runDestructiveRecoveryRehearsals,
+  runKilledWorkerRehearsal,
+  runLostResponseRehearsal,
+  runProviderOutageRehearsal,
+  runResolverAbsenceRehearsal,
+  runRestoreAndReconciliationRehearsal,
+  verifyRehearsalInvariants,
+  type BoundaryRejectionRecord,
+  type IncidentTimelineEntry,
+  type PactConservationSummary,
+  type RecoveryAccountabilityRecord,
+  type RehearsalFixtureConfig,
+  type RehearsalInvariantCheck,
+  type RehearsalInvariantName,
+  type RehearsalScenarioId,
+  type RehearsalScenarioResult,
+  type RehearsalSuiteReport,
+} from './rehearsals.js';

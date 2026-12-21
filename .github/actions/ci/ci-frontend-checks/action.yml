@@ -1,0 +1,44 @@
+name: Frontend Checks
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.npm
+        ~/.cache/ms-playwright
+      key: ${{ runner.os }}-frontend-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-frontend-node-
+  - name: Install frontend host and remote dependencies
+    run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote -w packages/domain --include-workspace-root=false --include=optional
+    shell: bash
+  - name: Build shared domain dependency
+    run: npm run build -w packages/domain
+    shell: bash
+  - name: Run frontend linter
+    working-directory: frontend
+    run: npm run lint
+    shell: bash
+  - name: Run frontend unit tests
+    working-directory: frontend
+    run: npm test
+    shell: bash
+  - name: Build frontend
+    working-directory: frontend
+    run: npm run build
+    shell: bash
+  - name: Install Playwright browsers
+    working-directory: frontend
+    run: npx playwright install --with-deps chromium firefox
+    shell: bash
+  - name: Run frontend e2e tests
+    working-directory: frontend
+    run: npm run test:e2e
+    shell: bash
