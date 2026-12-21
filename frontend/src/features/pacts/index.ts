@@ -231,3 +231,75 @@ export {
   type PrivateClaimViewState,
   type PublicSignalField,
 } from './privateClaimModel';
+
+export {
+  SellerAgreementPanel,
+  type SellerAgreementPanelProps,
+} from './SellerAgreementPanel';
+export {
+  SellerAgreementDemo,
+  SELLER_DEMO_PREFIX,
+  type SellerAgreementDemoProps,
+  type SellerDemoScenario,
+} from './SellerAgreementDemo';
+export {
+  createFixtureSellerAgreementTransport,
+  createHttpSellerAgreementTransport,
+  type FixtureSellerTransportHandle,
+  type FixtureSellerTransportOptions,
+  type HttpSellerAgreementTransportOptions,
+} from './sellerAgreementApi';
+export {
+  PACT_TERMS_HASH_DOMAIN,
+  PACT_TERMS_HASH_VERSION,
+  SELLER_INTENT_VERSION,
+  SUPPORTED_CURRENCIES,
+  INVITATION_EXPIRY_OPTIONS,
+  buildSellerCanonicalIntent,
+  buildSellerShareUrl,
+  computeClientTermsHash,
+  containsSecretSeed,
+  createDefaultSellerFormValues,
+  deriveInvitationStatus,
+  formatMinorAmount,
+  formValuesFromPactRecord,
+  isValidStellarPublicAddress,
+  normalizeStellarInput,
+  parseDecimalToMinorUnits,
+  toRedactedSellerDiagnostic,
+  truncateSellerAddress,
+  validateSellerAgreementForm,
+} from './sellerAgreementValidation';
+export {
+  createInitialSellerState,
+  resolveBaseStatus,
+  sellerWorkflowReducer,
+  type SellerJourneyStatus,
+  type SellerPendingConfirmation,
+  type SellerRetryRequest,
+  type SellerWorkflowAction,
+  type SellerWorkflowState,
+} from './sellerAgreementWorkflow';
+export {
+  SellerAgreementApiError,
+  type CurrencyConfig,
+  type IssuedShareInvitation,
+  type PactPartySnapshotDto,
+  type PactTermsDto,
+  type SellerAgreementFormValues,
+  type SellerAgreementTransport,
+  type SellerApiErrorCode,
+  type SellerAuthContext,
+  type SellerCanonicalIntent,
+  type SellerFieldErrors,
+  type SellerFieldKey,
+  type SellerIntentAction,
+  type SellerInvitationSummary,
+  type SellerPactRecord,
+  type SellerPactStatus,
+  type SellerPactVersionRecord,
+  type SellerVersionChange,
+  type SellerVersionComparison,
+  type SupportedCurrency,
+  type ValidatedSellerTerms,
+} from './sellerAgreementTypes';
