@@ -83,7 +83,10 @@ describe('ZK local prover workload & responsiveness budgets (PACT-140 / #464)', 
     };
 
     const samples: number[] = [];
-    for (let i = 0; i < 10; i += 1) {
+    // Warm up the runtime, then measure enough samples for a meaningful p95.
+    const warmupRuns = 5;
+    const measuredRuns = 100;
+    for (let i = 0; i < warmupRuns + measuredRuns; i += 1) {
       const t0 = performance.now();
       const result = await runLocalProof(job, {
         fetch: fetchStub,
@@ -105,7 +108,8 @@ describe('ZK local prover workload & responsiveness budgets (PACT-140 / #464)', 
           publicSignals: ['1', tree.root.toString(), '800', '424242'],
         }),
       });
-      samples.push(performance.now() - t0);
+      const elapsed = performance.now() - t0;
+      if (i >= warmupRuns) samples.push(elapsed);
       assert.equal(result.diagnostics.requests.length, 4);
     }
 
