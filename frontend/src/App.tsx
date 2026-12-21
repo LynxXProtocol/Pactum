@@ -1,6 +1,6 @@
 import { CommitmentSignIn } from '@/components/CommitmentSignIn';
 import { formatOnChainId } from '@pactum/domain';
-import { useState, useEffect, lazy, Suspense, type FormEvent } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense, type FormEvent } from 'react';
 
 import './App.css';
 import LandingPage from './components/LandingPage';
@@ -41,12 +41,18 @@ import {
   DisputeRefundJourneyPanel,
   PactsDemoMode,
   PrivateClaimPresentationPanel,
+  SELLER_DEMO_PREFIX,
+  SellerAgreementDemo,
+  SellerAgreementPanel,
   SellerProfilePanel,
+  createHttpSellerAgreementTransport,
   isValidSellerAddress,
   normalizeSellerAddress,
   parseDemoRoute,
   type DemoRole,
+  type SellerDemoScenario,
 } from './features/pacts';
+import { signInWithFreighter } from './lib/walletSession';
 import {
   BUYER_FUNDING_DEMO_PREFIX,
   BuyerFundingDemo,
@@ -283,6 +289,8 @@ export default function App() {
   const [sellerFormError, setSellerFormError] = useState<string | null>(null);
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
   const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
+  const [sellerAgreementScenario, setSellerAgreementScenario] = useState<SellerDemoScenario>('ready');
+  const sellerAgreementTransport = useMemo(() => createHttpSellerAgreementTransport(), []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   // PACT-105: one preview gate for every money action in the host.
@@ -411,6 +419,25 @@ export default function App() {
         setActivePage('buyer-funding-demo');
         return;
       }
+      if (path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`)) {
+        const seg = path.slice(SELLER_DEMO_PREFIX.length).replace(/^\/+/, '');
+        const valid: SellerDemoScenario[] = [
+          'ready',
+          'wallet_disconnected',
+          'wrong_network',
+          'stale',
+          'rejected',
+        ];
+        setSellerAgreementScenario(
+          valid.includes(seg as SellerDemoScenario) ? (seg as SellerDemoScenario) : 'ready',
+        );
+        setActivePage('seller-agreement-demo');
+        return;
+      }
+      if (path === '/pacts/seller' || path === '/pacts/create') {
+        setActivePage('seller-create');
+        return;
+      }
       if (path === '/receipt' || path.startsWith('/receipt/')) {
         setActivePage('public-receipt');
         return;
@@ -507,6 +534,23 @@ export default function App() {
         onSelectScenario={(scenario) => {
           setBuyerFundingScenario(scenario);
           window.history.pushState({}, '', `${BUYER_FUNDING_DEMO_PREFIX}/${scenario}`);
+        }}
+        onExit={() => {
+          window.history.pushState({}, '', '/');
+          setActivePage('landing');
+        }}
+      />
+    );
+  }
+
+  if (activePage === 'seller-agreement-demo') {
+    return (
+      <SellerAgreementDemo
+        key={sellerAgreementScenario}
+        scenario={sellerAgreementScenario}
+        onSelectScenario={(scenario) => {
+          setSellerAgreementScenario(scenario);
+          window.history.pushState({}, '', `${SELLER_DEMO_PREFIX}/${scenario}`);
         }}
         onExit={() => {
           window.history.pushState({}, '', '/');
@@ -617,6 +661,31 @@ export default function App() {
             </button>
 
             <span className="nav-section-label">Actions</span>
+
+            <button
+              className={`nav-item ${activePage === 'seller-create' ? 'active' : ''}`}
+              id="nav-seller-create"
+              aria-label="Seller Agreement navigation"
+              onClick={() => {
+                setActivePage('seller-create');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h7l3 3v8H3z" />
+                  <path d="M5.5 8.5h5M5.5 11h3.5" />
+                </svg>
+              </span>
+              Seller Agreement
+            </button>
 
             <button
               className={`nav-item ${activePage === 'create' ? 'active' : ''}`}
@@ -1060,6 +1129,8 @@ export default function App() {
                     ? 'Seller Profile'
                     : activePage === 'commitments'
                       ? 'Commitments'
+                      : activePage === 'seller-create'
+                        ? 'Seller Agreement'
                       : activePage === 'create'
                         ? 'Create Commitment'
                         : activePage === 'funding'
@@ -1537,6 +1608,39 @@ export default function App() {
                   Enter a pact ID to view its payment receipt.
                 </div>
               ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Seller Agreement Creation & Sharing (PACT-094 / #502)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'seller-create' ? 'active' : ''}`}
+            id="page-seller-create"
+          >
+            {activePage === 'seller-create' && (
+              <SellerAgreementPanel
+                walletAddress={wallet.address}
+                supportedNetwork={wallet.supportedNetwork}
+                networkLabel={wallet.network ?? 'Stellar Testnet'}
+                networkPassphrase={wallet.networkPassphrase ?? undefined}
+                authToken={wallet.authToken}
+                sessionEpoch={wallet.sessionEpoch}
+                transport={sellerAgreementTransport}
+                onConnectWallet={() => void wallet.connectWallet()}
+                onAuthenticateWallet={async () => {
+                  if (!wallet.address) return;
+                  const result = await signInWithFreighter(wallet.address, {
+                    expectedEpoch: wallet.sessionEpoch,
+                    expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
+                  });
+                  wallet.setAuthSession(result.token, result.linkedAddresses, {
+                    address: result.address,
+                    networkPassphrase: result.networkPassphrase,
+                    expectedEpoch: result.epoch,
+                  });
+                }}
+              />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
