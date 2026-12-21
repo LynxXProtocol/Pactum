@@ -123,6 +123,16 @@ export interface MonitoringAlert {
   readonly metrics: Readonly<Record<string, number | boolean | string>>;
 }
 
+export interface DependencyHealthStates {
+  readonly rpc: DependencyHealthState;
+  readonly provider: DependencyHealthState;
+  readonly indexer: DependencyHealthState;
+  readonly outbox: DependencyHealthState;
+  readonly sponsor: DependencyHealthState;
+  readonly ttlMonitor: DependencyHealthState;
+  readonly reconciliation: DependencyHealthState;
+}
+
 export interface SettlementMonitoringReport {
   readonly version: 'pact-136.v1';
   readonly observedAtIso: string;
@@ -130,15 +140,7 @@ export interface SettlementMonitoringReport {
   readonly status: 'healthy' | 'degraded' | 'critical';
   readonly statusTrust: StatusTrustLevel;
   readonly stalledPactIds: readonly string[];
-  readonly dependencyStates: Readonly<Record<MonitoringComponent extends 'ttl_monitor' ? never : never, DependencyHealthState>> & {
-    readonly rpc: DependencyHealthState;
-    readonly provider: DependencyHealthState;
-    readonly indexer: DependencyHealthState;
-    readonly outbox: DependencyHealthState;
-    readonly sponsor: DependencyHealthState;
-    readonly ttlMonitor: DependencyHealthState;
-    readonly reconciliation: DependencyHealthState;
-  };
+  readonly dependencyStates: DependencyHealthStates;
   readonly metrics: {
     readonly lagLedgers: number;
     readonly openDiscrepancies: number;
