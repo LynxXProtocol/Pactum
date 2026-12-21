@@ -7,6 +7,8 @@
   "scripts": {
     "build:circuit": "node scripts/build-circuit.mjs && node scripts/write-artifact-manifest.mjs",
     "build:manifest": "node scripts/write-artifact-manifest.mjs",
+    "build:vectors": "node scripts/build-verifier-vectors.mjs",
+    "replay:vectors": "node scripts/replay-verifier-vectors.mjs",
     "demo": "node scripts/demo.mjs",
     "publish:snapshot": "node scripts/publish-snapshot.mjs",
     "verify:proof": "node scripts/verify-proof.mjs",
