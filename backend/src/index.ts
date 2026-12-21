@@ -41,6 +41,8 @@ import { createSupportRouter } from './payments/supportRoutes';
 import { SupportLookupService } from './payments/supportLookup';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
+import { PostgresDeliveryRevisionStore } from './payments/deliveryStore';
+import { PostgresEvidenceMetadataReader } from './payments/evidenceReferences';
 import { createPaymentsRouter } from './routes/payments';
 import client from 'prom-client';
 import { startTtlMonitorCron, createTtlRpcClient } from './indexer/cron';
@@ -353,12 +355,20 @@ const attestorCache = new AttestorCache(redis, attestorRepository, {
 });
 app.use('/', createAttestorRouter(attestorCache, attestorRepository));
 
-// ── Payment Pacts boundary (PACT-021 / PACT-089) ───────────────────────────
+// ── Payment Pacts boundary (PACT-021 / PACT-089 / PACT-079) ────────────────
+// Delivery revisions, their evidence links and approvals are durable
+// (migration 014). Funded pact snapshots and accepted policies still come from
+// the in-memory readers until the payment schema (PACT-069/PACT-031) lands.
 const paymentPactService = new PaymentPactService({
   pacts: new InMemoryPactStore(),
   policies: new InMemoryPolicyStore(),
+  deliveries: new PostgresDeliveryRevisionStore(pool),
+  evidence: new PostgresEvidenceMetadataReader(pool),
 });
-app.use('/api/v1/pacts', createPaymentsRouter(paymentPactService));
+app.use(
+  '/api/v1/pacts',
+  createPaymentsRouter(paymentPactService, { auth: sharedAuthService }),
+);
 
 // Metrics endpoint for Prometheus scraping
 app.get('/metrics', async (req: Request, res: Response) => {

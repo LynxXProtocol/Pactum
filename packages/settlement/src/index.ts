@@ -108,6 +108,7 @@ export {
   type ApproveDeliveryInput,
   type DeliveryApprovalResult,
   type DeliveryEvent,
+  type DeliveryHistory,
   type DeliveryLedgerDeps,
   type SubmitDeliveryInput,
 } from './delivery.js';
