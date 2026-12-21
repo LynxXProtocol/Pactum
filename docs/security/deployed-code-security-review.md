@@ -19,7 +19,7 @@ Every deployed or release-gating component is mapped to an owner and verified by
 | `settlement-threat-model` | `packages/settlement/src/threatModel.ts` | Layer 4: Settlement Authority & Replay Guard | `settlement-maintainers` |
 | `backend-hardening`       | `backend/src/security/hardening.ts`      | Layer 2: Access & Supply-Chain Hardening     | `backend-maintainers`    |
 | `scoped-signing`          | `backend/src/kms/scopedSigning.ts`       | Layer 2: Scoped Sponsor/Resolver KMS         | `backend-maintainers`    |
-| `security-audit-ci`       | `.github/workflows/security-audit.yml`   | Supply-Chain CI Gate                         | `devops-security`        |
+| `security-audit-ci`       | `.github/workflows/ci.yml`   | Supply-Chain CI Gate                         | `devops-security`        |
 | `security-policy`         | `SECURITY.md`                            | Disclosure & Severity Policy                 | `security-maintainers`   |
 
 ## 2. Threat Model & Enforced Security Invariants
@@ -34,7 +34,7 @@ Building on `pact-004.v1` (`10` governed roles across `admin`, `timelock_admin`,
    - Enforces least-privilege action matrices and canonical account binding (`SIGNER_AUTHORITY_INVALID` / `ACCOUNT_MISMATCH`), plus post-acceptance immutability (`PACT_FROZEN`, `CONTRACT_MISMATCH`, `TERMS_MISMATCH`).
    - Rejects single-use credential `jti` replay (`REPLAY_DETECTED`) and serializes concurrent `(pactId, action)` mutations (`ATTEMPT_IN_FLIGHT`).
 5. **Fail-Closed Redaction (`assertNoSecretMaterial`):** Rejects Stellar secret seeds (`S...`), private keys, tokens, or raw agreement fields from logs, error envelopes, and review packages without echoing sensitive values.
-6. **CI Supply-Chain Audit (`.github/workflows/security-audit.yml`):** Enforces `npm audit` across `frontend`, `backend`, and `sdk/js`, and `cargo audit` in `contracts/`.
+6. **CI Supply-Chain Audit (`.github/workflows/ci.yml`):** Enforces `npm audit` across `frontend`, `backend`, and `sdk/js`, and `cargo audit` in `contracts/`.
 
 ## 3. Findings Register & Launch Disposition Gate
 

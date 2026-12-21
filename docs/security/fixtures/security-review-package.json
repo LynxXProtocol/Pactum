@@ -49,7 +49,7 @@
     },
     {
       "id": "security-audit-ci",
-      "path": ".github/workflows/security-audit.yml",
+      "path": ".github/workflows/ci.yml",
       "layer": "Supply-Chain CI Gate",
       "owner": "devops-security"
     },
