@@ -77,6 +77,23 @@ describe('Verifier conformance vectors (#387)', () => {
     }
   });
 
+  it('rejects a submission count that would skip verification entirely', () => {
+    for (const submissions of [0, -1, 1.5, Number.NaN]) {
+      assert.throws(
+        () =>
+          runVector(fixture, {
+            id: 'probe-submissions',
+            why: 'submission count that never runs the verifier',
+            expect: 'valid',
+            mutate: { kind: 'none' },
+            submissions,
+          }),
+        /expected a positive integer/,
+        `submissions=${submissions} should be rejected`,
+      );
+    }
+  });
+
   it('the committed fixture matches what the generator writes (no doc drift)', () => {
     // --check exits non-zero when the committed file differs from a fresh build, which
     // is what stops the guide from documenting vectors the code no longer produces.

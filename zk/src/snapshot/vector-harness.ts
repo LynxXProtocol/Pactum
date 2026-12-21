@@ -205,6 +205,13 @@ export function runVector(fixture: VectorFixture, vector: VerifierVector): Vecto
   const verifier = new SnapshotClaimVerifier();
 
   const submissions = vector.submissions ?? 1;
+  if (!Number.isInteger(submissions) || submissions < 1) {
+    // A zero or non-integer count would run no verification at all and then report the
+    // uninitialised outcome as 'valid', so reject it before the loop.
+    throw new Error(
+      `Vector ${vector.id} has submissions ${String(vector.submissions)}; expected a positive integer`
+    );
+  }
   let last: { valid: boolean; code?: string; reason?: string } = { valid: false };
 
   for (let i = 0; i < submissions; i += 1) {

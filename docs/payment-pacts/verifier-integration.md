@@ -21,6 +21,34 @@ holds. `SnapshotClaimVerifier` checks that the root you asked for is authentic a
 current. Neither one substitutes for the other: a valid Groth16 proof against a root
 nobody vouches for proves that someone knows a Merkle path in a tree they invented.
 
+## The two layers do not share a root
+
+Worth stating on its own, because a snapshot check passing tells you nothing about the
+root a Groth16 proof is verified against. They are two different trees, with two different
+hashes, and neither one's root or inclusion proof substitutes for the other's:
+
+- **Snapshot layer (SHA-256).** `computeLeafHash` hashes
+  `pactum:leaf:v1:<HOLDER>:<stateCommitment>` and `hashPair` hashes
+  `pactum:node:v1:<left>:<right>`, so its leaves commit to a holder address and that
+  holder's state commitment. The domain-bound root is a further SHA-256 over the domain
+  tuple and the Merkle root (`computeBoundRoot`). All of this is
+  `zk/src/snapshot/binder.ts`.
+- **Proof layer (Poseidon).** A depth-16 Poseidon tree on BN254 over
+  `(address hi limb, address lo limb, score)` with the domain-tagged leaves described in
+  `docs/security/holder-threshold-v2.md` (`zk/src/tree.ts`, and in-circuit in
+  `zk/circuits/trust_threshold.circom`). The public signal `root` is that Poseidon root.
+
+So `SnapshotClaimVerifier` authenticates a *snapshot* root, and
+`verifyTrustThresholdProof` verifies a proof against a *Poseidon* root. Today this guide
+carries nothing that binds the two: no re-hashing of the SHA-256 tree into the Poseidon
+tree, and no equality between the snapshot layer's `boundRoot` and the proof's `root`.
+Authenticate them separately. Whatever `expectedRoot` you pass to the proof layer has to
+come from the publisher or registry entry you already trust for that
+`networkId`/`registryId`/`schemaVersion`/`epoch`, and must not be derived from
+`boundRoot`. A `reputation_snapshot` anchor stores one 32-byte `merkle_root` under the
+root authority's signature; check which tree your deployment anchors before you treat
+that value as the Poseidon root.
+
 ## The claim being made
 
 The bounded form used across the reputation surfaces (see
@@ -128,9 +156,13 @@ same proof.
 
 ```bash
 node zk/scripts/verify-proof.mjs \
-  --proof proof.json --public public.json --vkey build/verification_key.json \
+  --proof proof.json --public public.json --vkey zk/build/verification_key.json \
   --root <snapshot root> --min-threshold 800 --context 424242
 ```
+
+`--vkey` is read relative to your working directory, and `build:circuit` writes the key to
+`zk/build/verification_key.json`, so from the repository root the path carries the `zk/`
+prefix. Copying the key somewhere else first is optional, not required.
 
 All of `--root`, `--min-threshold` and `--context` are mandatory on purpose; they are the
 three things a pairing check alone does not tell you. Programmatically it is
