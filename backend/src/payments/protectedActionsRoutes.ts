@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Request, Response, Router } from 'express';
 import { z } from 'zod';
 
+import { subjectControlsAddress } from '../auth/middleware';
 import { createActionRateLimiter, ACTION_RATE_LIMIT_POLICIES, type RateLimitStore } from './rateLimit';
 
 const STELLAR = /^G[A-Z2-7]{55}$/;
@@ -93,6 +94,19 @@ export interface ProtectedActionsRouterOptions {
 export function createProtectedActionsRouter(options: ProtectedActionsRouterOptions): Router {
   const router = Router();
   const service = options.service ?? new InMemoryProtectedActionsService();
+
+  router.use((req: Request, res: Response, next) => {
+    if (!req.auth) {
+      res.status(401).json({ error: 'UNAUTHORIZED' });
+      return;
+    }
+    const actor = req.body?.actor;
+    if (typeof actor === 'string' && !subjectControlsAddress(req.auth, actor)) {
+      res.status(403).json({ error: 'ACTOR_ACCESS_DENIED' });
+      return;
+    }
+    next();
+  });
 
   const invitationLimit = createActionRateLimiter({
     policy: ACTION_RATE_LIMIT_POLICIES.invitation,

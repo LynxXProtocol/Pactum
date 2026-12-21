@@ -44,6 +44,9 @@ function request(
         path: `${target.pathname}${target.search}`,
         method: options.method ?? 'GET',
         headers: {
+          ...(path.startsWith('/api/v1/actions/') ? {
+            'x-test-subject': (options.body as { actor?: string } | undefined)?.actor ?? ACTOR_A,
+          } : {}),
           ...(body ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) } : {}),
           ...(options.headers ?? {}),
         },
@@ -247,7 +250,11 @@ describe('protected action routes', () => {
     const app = express();
     app.use(express.json());
     const store = new MemoryRateLimitStore();
-    app.use('/api/v1/actions', createProtectedActionsRouter({ store }));
+    app.use('/api/v1/actions', (req, _res, next) => {
+      const address = req.get('x-test-subject');
+      if (address) req.auth = { primaryAddress: address, linkedAddresses: [], sessionId: 'test', issuedAt: 0, expiresAt: 9999999999 };
+      next();
+    }, createProtectedActionsRouter({ store }));
     server = app.listen(0, '127.0.0.1');
     await new Promise<void>((r) => server.once('listening', r));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -255,6 +262,22 @@ describe('protected action routes', () => {
 
   after(async () => {
     await new Promise<void>((r) => server.close(() => r()));
+  });
+
+  it('rejects requests for another wallet', async () => {
+    const res = await request(baseUrl, '/api/v1/actions/sponsorships', {
+      method: 'POST', headers: { 'x-test-subject': ACTOR_A },
+      body: { actor: ACTOR_B, pactId: 'pact-1', asset: 'USDC', amount: '10' },
+    });
+    assert.equal(res.status, 403);
+  });
+
+  it('rejects requests without an authenticated subject', async () => {
+    const res = await request(baseUrl, '/api/v1/actions/invitations', {
+      method: 'POST', headers: { 'x-test-subject': '' },
+      body: { actor: ACTOR_A, invitee: 'example' },
+    });
+    assert.equal(res.status, 401);
   });
 
   it('accepts a valid invitation request', async () => {

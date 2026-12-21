@@ -49,6 +49,7 @@ import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
 import { SupportLookupService } from './payments/supportLookup';
 import { createProtectedActionsRouter } from './payments/protectedActionsRoutes';
+import { requireAuth } from './auth/middleware';
 import { createRateLimitStore } from './payments/rateLimit';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
@@ -396,7 +397,7 @@ app.use(
 // is limited by validated actor identity AND network source. Redis backs the
 // counters when available; on Redis/cache failure the limiter degrades to a
 // process-local limit and marks responses with X-RateLimit-Degraded: local.
-app.use('/api/v1/actions', createProtectedActionsRouter({ store: actionRateLimitStore }));
+app.use('/api/v1/actions', requireAuth(sharedAuthService), createProtectedActionsRouter({ store: actionRateLimitStore }));
 
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);
