@@ -22,7 +22,7 @@ Have an idea for a new feature or improvement? We'd love to hear it! Open an iss
 1. Fork the repository and create your branch from `main`.
 2. Make your changes and ensure tests pass.
 3. Update the documentation if your changes affect the user experience or architecture.
-4. Issue that pull request!
+4. Open your pull request using [`.github/pull_request_template.md`](./.github/pull_request_template.md) (see [`docs/payment-pacts/contributor-pr-template.md`](./docs/payment-pacts/contributor-pr-template.md) for required vs. conditional evidence rules and representative frontend/backend/contract examples).
 
 ### Payment Pacts API Compatibility Policy
 

@@ -13,6 +13,7 @@ This directory contains deterministic, contract-validated API examples for the P
 - [`pact-inbox.md`](./pact-inbox.md) — Paginated authenticated pact inbox (`GET /pacts`, `GET /api/pacts`): filters, stable cursor pagination, projection boundary, and as-of freshness metadata (PACT-077).
 - [`structured-logging.md`](./structured-logging.md) — Privacy-safe structured logging, redaction contract, operation IDs, state changes, and failure classification (Issue #365).
 - [`settlement-failure-recovery-matrix.md`](./settlement-failure-recovery-matrix.md) — Complete settlement failure and recovery matrix mapping every `SettlementErrorCode` to authorized actor, intervention tier (including provider and resolver escalation), safe action, expected effect, and five diagnostic fixtures in [`fixtures/settlement-failure-recovery-matrix.json`](./fixtures/settlement-failure-recovery-matrix.json) (PACT-050 / Issue #369).
+- [`contributor-pr-template.md`](./contributor-pr-template.md) — Guide and representative frontend/backend/contract drafts for [`.github/pull_request_template.md`](../../.github/pull_request_template.md) (PACT-026 / Issue #366).
 
 ## Authentication & Roles
 

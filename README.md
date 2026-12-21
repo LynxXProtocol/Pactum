@@ -177,7 +177,7 @@ This address is a testnet reference, not a production deployment or a guarantee 
 
 ## Contributing
 
-Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
+Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) and [contributor PR template guide](./docs/payment-pacts/contributor-pr-template.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
 
 ## Security
 
