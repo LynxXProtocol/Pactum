@@ -8,6 +8,7 @@
     "check": "node cli.js check --out fixtures",
     "budget:measure": "node workload-budget-runner.mjs --check",
     "budget:report": "node workload-budget-runner.mjs --check --format json --out fixtures/pilot-load-report.json",
-    "test:budget": "node --test ts/workload_budget.test.ts"
+    "test:budget": "node --test ts/workload_budget.test.ts",
+    "verify:e2e": "node --test verify-e2e-journeys.mjs"
   }
 }

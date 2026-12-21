@@ -15,7 +15,7 @@ import type {
   PactSnapshot,
   PayoutPreview,
   PayoutWarning,
-} from './types';
+} from './approvalTypes';
 
 /** Canonical asset identifier matching `@pactum/settlement` `assetKey`. */
 export function formatAssetKey(asset: AssetRef): string {
