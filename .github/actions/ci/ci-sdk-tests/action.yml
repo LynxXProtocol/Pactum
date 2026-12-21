@@ -1,0 +1,30 @@
+name: SDK Tests (@pactum/sdk)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-sdk-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-sdk-node-
+  - name: Install SDK dependencies
+    run: npm ci -w sdk/js -w packages/domain --include-workspace-root=false
+    shell: bash
+  - name: Build shared domain dependency
+    shell: bash
+    run: npm run build -w packages/domain
+  - name: Build SDK
+    working-directory: sdk/js
+    run: npm run build
+    shell: bash
+  - name: Run SDK tests
+    working-directory: sdk/js
+    run: npm test
+    shell: bash

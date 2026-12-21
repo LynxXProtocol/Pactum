@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import * as prettier from 'prettier';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const sdkRoot = path.resolve(scriptDir, '..');
@@ -18,6 +19,7 @@ const typeNames = {
   i128: 'bigint',
   optionAddress: 'string | undefined',
   optionU32: 'number | undefined',
+  providerIdentity: '{ provider: string; version: number; code_hash: string }',
   symbol: 'string',
   u32: 'number',
   u64: 'bigint',
@@ -32,6 +34,7 @@ const encoders = {
   i128: 'encodeI128',
   optionAddress: 'encodeOptionAddress',
   optionU32: 'encodeOptionU32',
+  providerIdentity: 'encodeProviderIdentity',
   symbol: 'encodeSymbol',
   u32: 'encodeU32',
   u64: 'encodeU64',
@@ -46,6 +49,7 @@ const rustTypes = {
   i128: 'i128',
   optionAddress: 'Option<Address>',
   optionU32: 'Option<u32>',
+  providerIdentity: 'ProviderIdentity',
   symbol: 'Symbol',
   u32: 'u32',
   u64: 'u64',
@@ -221,7 +225,8 @@ if (!checkOnly) await mkdir(outputDir, { recursive: true });
 
 for (const [contractName, contract] of Object.entries(spec.contracts)) {
   const outputPath = path.join(outputDir, `${contractName.toLowerCase()}.ts`);
-  const generated = render(contractName, contract);
+  const config = await prettier.resolveConfig(outputPath);
+  const generated = await prettier.format(render(contractName, contract), { ...config, filepath: outputPath });
   if (checkOnly) {
     let existing;
     try {

@@ -15,7 +15,7 @@ import {
 
 function commitment(id: number, overrides: Partial<Commitment> = {}): Commitment {
   return {
-    id,
+    id: String(id),
     issuer: 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C',
     counterparty: 'GB4UFBX57KE2RPEXB4NCPQHXL5UZL7HSFBVQ2YEZQDZ2DXR2X3CHHZX',
     terms_hash: 'a3f9c1d2e4b5678901234567890abcdef1234567890abcdef1234567890ab',
@@ -36,7 +36,7 @@ describe('listCommitments', () => {
     await upsertCommitment(commitment(2));
 
     const result = await listCommitments();
-    expect(result.map((c) => c.id)).toEqual([2, 1]);
+    expect(result.map((c) => c.id)).toEqual(['2', '1']);
   });
 
   it('filters by status', async () => {
@@ -44,7 +44,7 @@ describe('listCommitments', () => {
     await upsertCommitment(commitment(2, { status: 'Fulfilled', outcome: 'Fulfilled' }));
 
     const result = await listCommitments({ status: 'Fulfilled' });
-    expect(result.map((c) => c.id)).toEqual([2]);
+    expect(result.map((c) => c.id)).toEqual(['2']);
   });
 
   it('filters by address, matching either issuer or counterparty', async () => {
@@ -54,7 +54,7 @@ describe('listCommitments', () => {
     await upsertCommitment(commitment(3));
 
     const result = await listCommitments({ address: other });
-    expect(result.map((c) => c.id).sort()).toEqual([1, 2]);
+    expect(result.map((c) => c.id).sort()).toEqual(['1', '2']);
   });
 
   it('paginates when a limit is given', async () => {
@@ -64,8 +64,8 @@ describe('listCommitments', () => {
 
     const page1 = await listCommitments({ limit: 2, page: 1 });
     const page2 = await listCommitments({ limit: 2, page: 2 });
-    expect(page1.map((c) => c.id)).toEqual([3, 2]);
-    expect(page2.map((c) => c.id)).toEqual([1]);
+    expect(page1.map((c) => c.id)).toEqual(['3', '2']);
+    expect(page2.map((c) => c.id)).toEqual(['1']);
   });
 });
 
@@ -76,7 +76,7 @@ describe('patchCommitmentStatus', () => {
     await patchCommitmentStatus(1, { status: 'Fulfilled', outcome: 'Fulfilled' });
 
     const [result] = await listCommitments();
-    expect(result).toMatchObject({ id: 1, status: 'Fulfilled', outcome: 'Fulfilled' });
+    expect(result).toMatchObject({ id: '1', status: 'Fulfilled', outcome: 'Fulfilled' });
   });
 
   it('leaves outcome untouched when only status is given, e.g. a dispute', async () => {
@@ -85,7 +85,7 @@ describe('patchCommitmentStatus', () => {
     await patchCommitmentStatus(1, { status: 'Disputed' });
 
     const [result] = await listCommitments();
-    expect(result).toMatchObject({ id: 1, status: 'Disputed', outcome: null });
+    expect(result).toMatchObject({ id: '1', status: 'Disputed', outcome: null });
   });
 
   it('is a no-op when the commitment has not been indexed yet', async () => {

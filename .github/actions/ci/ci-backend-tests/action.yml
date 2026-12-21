@@ -1,0 +1,74 @@
+name: Backend Tests
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Setup Docker permissions
+    run: |
+      sudo chmod 666 /var/run/docker.sock
+      docker info
+    shell: bash
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-node-
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Install backend dependencies
+    run: npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
+    shell: bash
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Build settlement dependency
+    run: npm run build -w packages/settlement
+    shell: bash
+  - name: Run backend linter
+    working-directory: backend
+    run: npm run --if-present lint
+    shell: bash
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Run backend test suite
+    working-directory: backend
+    run: npm test
+    shell: bash
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock
+  - name: Run backend integration tests (Testcontainers)
+    working-directory: backend
+    run: env -u DATABASE_URL npm run test:integration
+    shell: bash
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pactum_test
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      TESTCONTAINERS_RYUK_PRIVILEGED: 'true'
+      DOCKER_HOST: unix:///var/run/docker.sock

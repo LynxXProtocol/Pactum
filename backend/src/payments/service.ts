@@ -13,9 +13,12 @@ import {
   type SettlementPolicy,
   type Escalation,
 } from '@pactum/settlement';
-import { logger } from '../logger/logger';
 import { getCorrelationId } from '../logger/correlation';
 import { AppError } from './errors';
+import {
+  paymentLogger as defaultPaymentLogger,
+  type PaymentStructuredLogger,
+} from './structuredLogger';
 
 const STELLAR_ADDRESS_PATTERN = /^G[A-Z2-7]{55}$/;
 
@@ -59,6 +62,7 @@ export interface PaymentPactServiceDeps {
   pacts: PactReader;
   policies: PolicyReader;
   clock?: Clock;
+  paymentLogger?: PaymentStructuredLogger;
 }
 
 export interface SubmitDeliveryCommand {
@@ -98,17 +102,24 @@ export interface WithdrawEscalationCommand {
 export class PaymentPactService {
   readonly ledger: DeliveryLedger;
   readonly escalation: DeadlineEscalation;
+  private readonly paymentLogger: PaymentStructuredLogger;
 
   constructor(deps: PaymentPactServiceDeps) {
     const clock: Clock = deps.clock ?? { nowSeconds: () => Math.floor(Date.now() / 1000) };
+    this.paymentLogger = deps.paymentLogger ?? defaultPaymentLogger;
     this.ledger = new DeliveryLedger({
       pacts: deps.pacts,
       policies: deps.policies,
       clock,
       onEvent: (event) => {
-        logger.info(`Settlement event: ${event.type}`, {
+        const isApproval = event.type === 'delivery.approved';
+        this.paymentLogger.logStateChange({
+          pactId: event.pactId,
+          action: event.type,
+          fromState: isApproval ? 'delivered' : 'funded',
+          toState: isApproval ? 'approved' : 'delivered',
           correlationId: getCorrelationId(),
-          ...event,
+          details: { ...event },
         });
       },
     });
@@ -118,9 +129,14 @@ export class PaymentPactService {
       delivery: this.ledger,
       clock,
       onEvent: (event) => {
-        logger.info(`Escalation event: ${event.type}`, {
+        const isWithdraw = event.type === 'escalation.withdrawn';
+        this.paymentLogger.logStateChange({
+          pactId: event.pactId,
+          action: event.type,
+          fromState: isWithdraw ? 'escalated' : 'overdue',
+          toState: isWithdraw ? 'withdrawn' : 'escalated',
           correlationId: getCorrelationId(),
-          ...event,
+          details: { ...event },
         });
       },
     });

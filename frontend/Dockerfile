@@ -25,9 +25,13 @@ COPY packages/domain/package.json ./packages/domain/
 COPY packages/settlement/package.json ./packages/settlement/
 COPY evm/package.json ./evm/
 COPY zk/package.json ./zk/
-RUN npm ci -w frontend --include-workspace-root=false --include=optional
+RUN npm ci -w frontend -w packages/domain --include-workspace-root=false --include=optional
 
+COPY packages/domain ./packages/domain
+COPY packages/wallet ./packages/wallet
+COPY zk ./zk
 COPY frontend ./frontend
+RUN npm run build -w packages/domain
 ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 # Module Federation remote endpoints are explicit build inputs only:

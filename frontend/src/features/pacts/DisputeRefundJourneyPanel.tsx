@@ -11,7 +11,7 @@ import type {
   MoneyStatus,
   MutualCancellationState,
   ResolvedAllocationView,
-} from './types';
+} from './disputeTypes';
 
 export interface DisputeRefundJourneyPanelProps {
   commitmentId?: number;
