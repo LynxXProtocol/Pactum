@@ -34,6 +34,8 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
+import SessionRecoveryPanel from './features/pacts/SessionRecoveryPanel';
+import { createHttpRoleEligibilityChecker } from './features/pacts/sessionRecoveryApi';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
 import { PactDetailPage } from './features/pacts/PactDetailPage';
@@ -63,6 +65,8 @@ import {
 import { fetchArbitrator } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
 import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
+
+const sessionRoleChecker = createHttpRoleEligibilityChecker();
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -265,6 +269,14 @@ function RemoteFallback({ label }: { label: string }) {
 
 export default function App() {
   const wallet = useWallet();
+  const connectedAddress = wallet.address;
+  const reauthenticateWallet =
+    connectedAddress && wallet.provider === 'freighter'
+      ? () => signInWithFreighter(connectedAddress, {
+          expectedEpoch: wallet.sessionEpoch,
+          expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
+        })
+      : undefined;
   // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
   // enabled, via a lazy chunk, so production-default builds never load the
   // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
@@ -806,6 +818,31 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'session' ? 'active' : ''}`}
+              id="nav-session"
+              aria-label="Session and drafts navigation"
+              onClick={() => {
+                setActivePage('session');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="2" width="10" height="12" rx="2" />
+                  <path d="M5.5 5.5h5M5.5 8.5h3" />
+                </svg>
+              </span>
+              Session &amp; Drafts
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'attest' ? 'active' : ''}`}
               id="nav-attest"
               onClick={() => {
@@ -1143,6 +1180,8 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
+                  : activePage === 'session'
+                    ? 'Session & Drafts'
                   : activePage === 'private-claim'
                     ? 'Private Claim'
                     : activePage === 'seller-profile'
@@ -1658,6 +1697,35 @@ export default function App() {
                   Enter a pact ID to view its payment receipt.
                 </div>
               ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Session recovery and safe drafts (PACT-106 / #448)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'session' ? 'active' : ''}`}
+            id="page-session"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Session &amp; Drafts</div>
+                <div className="section-sub">
+                  Recover after session expiry or account changes without exposing another account's
+                  drafts
+                </div>
+              </div>
+            </div>
+            {activePage === 'session' && (
+              <SessionRecoveryPanel
+                key={wallet.address ?? 'guest'}
+                viewerAddress={wallet.address}
+                authToken={wallet.authToken}
+                onReauthenticate={reauthenticateWallet}
+                onSetAuthSession={wallet.setAuthSession}
+                onLogout={wallet.disconnectWallet}
+                checkRoleEligibility={sessionRoleChecker}
+              />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
