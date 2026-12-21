@@ -36,6 +36,7 @@ import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage'
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
+import { PactDetailPage } from './features/pacts/PactDetailPage';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -67,9 +68,10 @@ interface CommitmentItemProps {
   commitment: Commitment;
   connectedAddress: string | null;
   provider: WalletProvider | null;
+  onViewDetail?: (id: string) => void;
 }
 
-function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentItemProps) {
+function CommitmentItem({ commitment, connectedAddress, provider, onViewDetail }: CommitmentItemProps) {
   const [showDecryptModal, setShowDecryptModal] = useState(false);
   const [ciphertext, setCiphertext] = useState<string | null>(null);
   const [loadingCiphertext, setLoadingCiphertext] = useState(false);
@@ -93,7 +95,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
 
   return (
     <>
-      <div className="commitment-item" key={commitment.id}>
+      <div className="commitment-item" key={commitment.id} data-testid={`commitment-item-${commitment.id}`} style={{ cursor: onViewDetail ? 'pointer' : 'default' }} onClick={() => onViewDetail?.(commitment.id)}>
         <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
           {commitment.issuer.charAt(0)}
         </div>
@@ -140,7 +142,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
             <button
               type="button"
               id={`decrypt-btn-${commitment.id}`}
-              onClick={handleDecryptClick}
+              onClick={(event) => { event.stopPropagation(); void handleDecryptClick(); }}
               disabled={loadingCiphertext}
               style={{
                 display: 'inline-flex',
@@ -182,6 +184,7 @@ function renderCommitmentItem(
   commitment: Commitment,
   connectedAddress: string | null,
   provider: WalletProvider | null,
+  onViewDetail?: (id: string) => void,
 ) {
   return (
     <CommitmentItem
@@ -189,6 +192,7 @@ function renderCommitmentItem(
       commitment={commitment}
       connectedAddress={connectedAddress}
       provider={provider}
+      onViewDetail={onViewDetail}
     />
   );
 }
@@ -282,6 +286,7 @@ export default function App() {
     'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
+  const [selectedPactId, setSelectedPactId] = useState<string | null>(null);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
   const [receiptPactId, setReceiptPactId] = useState('1');
   const [sellerAddressInput, setSellerAddressInput] = useState('');
@@ -1147,7 +1152,9 @@ export default function App() {
                                   ? 'Resolve Dispute'
                                   : activePage === 'lookup'
                                     ? 'Get Commitment'
-                                    : activePage === 'initialize'
+                                    : activePage === 'pact-detail'
+                                        ? `Pact #${selectedPactId ?? ''}`
+                                        : activePage === 'initialize'
                                       ? 'Initialize'
                                       : activePage === 'mobile-flows'
                                         ? 'Payment Pacts Flows'
@@ -1522,10 +1529,32 @@ export default function App() {
                   Failed to load commitments from the backend.
                 </div>
               )}
-              {commitmentsQuery.data?.map((c) =>
-                renderCommitmentItem(c, wallet.address, wallet.provider),
-              )}
+              {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, wallet.address, wallet.provider, (id) => {
+                setSelectedPactId(id);
+                setActivePage('pact-detail');
+                setIsMobileMenuOpen(false);
+              }))}
             </div>
+          </section>
+
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Pact Detail & Event Timeline
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'pact-detail' ? 'active' : ''}`} id="page-pact-detail">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Pact Detail</div>
+                <div className="section-sub">Authoritative ledger state and full event timeline</div>
+              </div>
+            </div>
+            <PactDetailPage
+              pactId={selectedPactId}
+              onBack={() => {
+                setActivePage('commitments');
+                setIsMobileMenuOpen(false);
+              }}
+            />
           </section>
 
           {/* ──────────────────────────────────────────────
