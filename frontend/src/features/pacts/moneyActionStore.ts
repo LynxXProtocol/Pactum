@@ -16,7 +16,7 @@
  * ask for a status check that was not strictly needed, never allow a second
  * payment.
  */
-import type { AppErrorDescriptor } from './appErrors';
+import { createSupportReference, type AppErrorDescriptor } from './appErrors';
 import {
   moneyActionReducer,
   type MoneyActionEvent,
@@ -30,14 +30,23 @@ interface Entry {
   state: StoredMoneyActionState;
   /** Caller data kept with the action, such as the allocation it submitted. */
   context: unknown;
+  /** Label of the action in flight, kept so an interrupted send can be named. */
+  operation: string | null;
 }
 
-interface PersistedEntry {
-  scope: string;
-  descriptor: AppErrorDescriptor;
-  lastCheck: ReconcileOutcome['status'] | null;
-  context: unknown;
-}
+type PersistedEntry =
+  /** An unknown outcome. */
+  | {
+      scope: string;
+      descriptor: AppErrorDescriptor;
+      lastCheck: ReconcileOutcome['status'] | null;
+      context: unknown;
+    }
+  /**
+   * An action that was being signed or sent. Saved before it starts, so a
+   * reload part-way through cannot unlock it.
+   */
+  | { scope: string; inFlight: true; operation: string; context: unknown };
 
 const STORAGE_KEY = 'pactum.unsettledMoneyActions.v1';
 const IDLE: StoredMoneyActionState = { phase: 'idle' };
@@ -65,8 +74,10 @@ function persist(): void {
   const store = storage();
   if (!store) return;
   const saved: PersistedEntry[] = [];
-  for (const [scope, { state, context }] of entries) {
-    if (state.phase === 'uncertain' || state.phase === 'reconciling') {
+  for (const [scope, { state, context, operation }] of entries) {
+    if (state.phase === 'submitting') {
+      saved.push({ scope, inFlight: true, operation: operation ?? 'Money action', context });
+    } else if (state.phase === 'uncertain' || state.phase === 'reconciling') {
       saved.push({
         scope,
         descriptor: state.descriptor,
@@ -97,22 +108,61 @@ function isDescriptor(value: unknown): value is AppErrorDescriptor {
   );
 }
 
+/**
+ * What a send interrupted by a reload or closed tab becomes. Whether it left
+ * the browser is unknown, and there is no hash to look up, so the user checks
+ * the agreement before trying again.
+ */
+function interruptedDescriptor(operation: string): AppErrorDescriptor {
+  return {
+    category: 'unknown',
+    kind: 'money-action',
+    operation,
+    recovery: 'reconcile',
+    title: 'Transaction status unknown',
+    message:
+      'The page was reloaded or closed while this action was being sent, so it may be on the network.',
+    nextStep: "Check the agreement's activity before trying again.",
+    supportReference: createSupportReference(),
+    txHash: null,
+    validUntil: null,
+    submittedLedger: null,
+  };
+}
+
 function restore(): void {
-  const raw = storage()?.getItem(STORAGE_KEY);
-  if (!raw) return;
   try {
+    // Inside the try: reading storage can throw (privacy settings, quota),
+    // and this runs while the app module loads.
+    const raw = storage()?.getItem(STORAGE_KEY);
+    if (!raw) return;
     const saved = JSON.parse(raw) as unknown;
     if (!Array.isArray(saved)) return;
-    for (const item of saved as Partial<PersistedEntry>[]) {
-      if (typeof item?.scope !== 'string' || !isDescriptor(item.descriptor)) continue;
-      entries.set(item.scope, {
+    for (const raw of saved as Record<string, unknown>[]) {
+      if (typeof raw?.scope !== 'string') continue;
+      if (raw.inFlight === true) {
+        const operation = typeof raw.operation === 'string' ? raw.operation : 'Money action';
+        entries.set(raw.scope, {
+          state: {
+            phase: 'uncertain',
+            descriptor: interruptedDescriptor(operation),
+            lastCheck: null,
+          },
+          context: raw.context ?? null,
+          operation,
+        });
+        continue;
+      }
+      if (!isDescriptor(raw.descriptor)) continue;
+      entries.set(raw.scope, {
         // A check that was running when the page went away is simply not done.
         state: {
           phase: 'uncertain',
-          descriptor: item.descriptor,
-          lastCheck: item.lastCheck ?? null,
+          descriptor: raw.descriptor,
+          lastCheck: (raw.lastCheck as ReconcileOutcome['status'] | null | undefined) ?? null,
         },
-        context: item.context ?? null,
+        context: raw.context ?? null,
+        operation: raw.descriptor.operation,
       });
     }
   } catch {
@@ -153,18 +203,24 @@ export function getMoneyActionContext(scope: string): unknown {
 
 /**
  * Applies `event` to the action under `scope`. `context` replaces the stored
- * caller data when given. Returns the new state.
+ * caller data and `operation` the action's label, when given. Every change is
+ * saved at once, so a `SUBMIT` is on record before the action starts.
+ * Returns the new state.
  */
 export function dispatchMoneyAction(
   scope: string,
   event: MoneyActionEvent<AppErrorDescriptor>,
   context?: unknown,
+  operation?: string,
 ): StoredMoneyActionState {
-  const entry = entries.get(scope) ?? { state: IDLE, context: null };
+  const entry = entries.get(scope) ?? { state: IDLE, context: null, operation: null };
   const state = moneyActionReducer(entry.state, event);
   const nextContext = context === undefined ? entry.context : context;
-  if (state === entry.state && nextContext === entry.context) return state;
-  entries.set(scope, { state, context: nextContext });
+  const nextOperation = operation === undefined ? entry.operation : operation;
+  if (state === entry.state && nextContext === entry.context && nextOperation === entry.operation) {
+    return state;
+  }
+  entries.set(scope, { state, context: nextContext, operation: nextOperation });
   changed();
   return state;
 }
@@ -222,7 +278,11 @@ export function orphanedMoneyActionScopes(): string[] {
 export function resetMoneyActionStore(): void {
   entries.clear();
   owners.clear();
-  storage()?.removeItem(STORAGE_KEY);
+  try {
+    storage()?.removeItem(STORAGE_KEY);
+  } catch {
+    // Nothing saved to clear.
+  }
   changed();
 }
 

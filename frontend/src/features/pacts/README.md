@@ -258,18 +258,31 @@ outcome, every money action in the app is disabled: the dispute panels and
 every on-chain button that goes through `handleGenericSubmit`.
 
 The lock outlives the component. Leaving a panel (for example going Home)
-keeps it, and coming back shows the same notice. Unknown outcomes are also
-kept in `sessionStorage`, so reloading the tab does not unlock them. While
-the panel that started one is not on screen, `UnsettledMoneyActions` at the
-top of the app shows it, with its status check.
+keeps it, and coming back shows the same notice. Actions are saved in
+`sessionStorage` from the moment they start, not only once they fail, so
+reloading the tab while one is being signed or sent restores it as an
+unknown outcome; with no hash to look up, the user checks the agreement
+before trying again. While the panel that started one is not on screen
+(unmounted, or mounted on a hidden page with `visible={false}`),
+`UnsettledMoneyActions` at the top of the app shows it, with its status
+check.
 
 The lock is global rather than per wallet or per agreement. At worst it asks
 for a status check that was not strictly needed; it never allows a second
 payment.
 
-A resolution keeps the allocation it submitted with its state. When a status
-check later confirms it, the panel shows that allocation, as a direct
-success does, without sending anything again.
+## Resolutions are final only when the agreement says so
+
+A successful `resolve_dispute` may record only one arbitrator's vote: on a
+committee-routed pact the agreement stays `Disputed` until enough votes are
+in. So after a resolution is applied, whether directly or confirmed by a
+status check, the panel reads the agreement's status
+(`readCommitmentStatus`, injected by the host). It shows the allocation as
+settled only once the agreement has left `Disputed`. Until then it says the
+resolution is recorded but not final, keeps the resolver controls, and
+offers "Check agreement status". The allocation shown is labelled as the
+split requested here, because `resolve_dispute` records only the outcome.
+The submission is never repeated to reach any of these states.
 
 If a caller supplies no lookup, or there is no hash, the notice asks the user
 to check the agreement's activity. It re-enables trying again only after they

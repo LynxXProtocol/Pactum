@@ -269,6 +269,15 @@ describe('wallet session checks (PACT-064)', () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it('rechecks the wallet session after reading the ledger, still before sending', async () => {
+    const { session, release } = sessionThatChangesAt(4);
+    const error = await submitWith(session);
+    expect(moneyActionInfo(error)?.stage).toBe('sign');
+    expect(mocks.latestLedger).toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it('tags a wallet switch caught after signing as sign, since nothing was sent', async () => {
     const { session, release } = sessionThatChangesAt(3);
     const error = await submitWith(session);

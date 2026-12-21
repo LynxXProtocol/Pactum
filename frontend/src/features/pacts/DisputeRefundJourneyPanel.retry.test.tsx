@@ -211,7 +211,11 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
 
   it('shows the submitted allocation when a status check confirms a resolution', async () => {
     const onResolveDispute = vi.fn(async () => timedOut());
-    mount({ onResolveDispute, lookupTransaction: async () => ({ status: 'SUCCESS' }) });
+    mount({
+      onResolveDispute,
+      lookupTransaction: async () => ({ status: 'SUCCESS' }),
+      readCommitmentStatus: async () => 'Fulfilled',
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
     });
@@ -220,6 +224,7 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
     });
+    expect(await screen.findByText(/Outcome:/)).toBeTruthy();
     expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
     expect(screen.queryByRole('button', { name: 'Execute Split / Fulfilled' })).toBeNull();
 
@@ -229,5 +234,88 @@ describe('DisputeRefundJourneyPanel retry boundaries', () => {
     });
     expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
     expect(onResolveDispute).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports an applied resolution as a recorded vote until the agreement leaves Disputed', async () => {
+    let status = 'Disputed';
+    const onResolveDispute = vi.fn(async () => timedOut());
+    mount({
+      onResolveDispute,
+      lookupTransaction: async () => ({ status: 'SUCCESS' }),
+      readCommitmentStatus: async () => status,
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check transaction status' }));
+    });
+    expect((await screen.findByText(/not final yet/)).textContent).toBeTruthy();
+    expect(screen.queryByText(/Outcome:/)).toBeNull();
+    // The resolver controls stay, so the result is not reported as settled.
+    expect(screen.getByRole('button', { name: 'Execute Split / Fulfilled' })).toBeTruthy();
+
+    status = 'Fulfilled';
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Check agreement status' }));
+    });
+    expect(screen.getByText(/Outcome:/).textContent).toContain('paid');
+    expect(screen.getByText(/split requested here/)).toBeTruthy();
+    expect(onResolveDispute).toHaveBeenCalledTimes(1);
+  });
+
+  it('never reports a directly applied resolution as final without the agreement status', async () => {
+    mount({ onResolveDispute: vi.fn(async () => {}) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Execute Split / Fulfilled' }));
+    });
+    expect(screen.getByText(/not final yet/)).toBeTruthy();
+    expect(screen.queryByText(/Outcome:/)).toBeNull();
+  });
+
+  it('shows an unknown outcome at the top of the app while its panel is hidden', async () => {
+    const view = mount({ onRaiseDispute: vi.fn(async () => timedOut()) });
+    await raiseDispute();
+    // The user moves to another page; the panel stays mounted but hidden.
+    view.rerender(
+      <DisputeRefundJourneyPanel
+        commitmentId={7}
+        buyer={BUYER}
+        viewerAddress={BUYER}
+        visible={false}
+        onRaiseDispute={vi.fn()}
+      />,
+    );
+    render(<UnsettledMoneyActions />);
+    expect(screen.getByText(/is not settled yet/).textContent).toContain('Raise dispute');
+  });
+
+  it('keeps an action that was being sent locked after a reload', async () => {
+    // The send never settles before the page goes away.
+    const onRaiseDispute = vi.fn(() => new Promise<void>(() => {}));
+    const first = mount({ onRaiseDispute });
+    await raiseDispute();
+    first.unmount();
+
+    reloadMoneyActionStore();
+    mount({ onRaiseDispute });
+    expect(screen.getByRole('alert').textContent).toContain('reloaded or closed');
+    expect(disputeButton().disabled).toBe(true);
+
+    // With no hash to look up, the user confirms by checking the agreement.
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'I checked: it is not on the agreement' }),
+      );
+    });
+    expect(disputeButton().disabled).toBe(false);
+    expect(onRaiseDispute).toHaveBeenCalledTimes(1);
+  });
+
+  it('still loads when session storage cannot be read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    expect(() => reloadMoneyActionStore()).not.toThrow();
   });
 });

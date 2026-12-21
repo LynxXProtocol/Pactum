@@ -227,6 +227,9 @@ export async function submitGenericSorobanTx({
     // The transaction can only be included after the ledger current now. A
     // later NOT_FOUND is trusted only if the node still holds that ledger.
     submittedLedger = await latestLedgerSequence(pool);
+    // The lookup above awaited, so the wallet could have changed meanwhile.
+    // Nothing is sent yet: a failure here stays at `sign`.
+    assertTxSession('pre-submit');
     stage = 'submit';
     const sendResult = await pool.sendTransaction(signedTx);
     if (sendResult.status === 'ERROR' || sendResult.errorResult) {

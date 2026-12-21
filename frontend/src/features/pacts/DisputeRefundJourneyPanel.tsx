@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   deriveEvidencePermissions,
   deriveMoneyStatus,
@@ -29,6 +29,18 @@ export interface DisputeRefundJourneyPanelProps {
   ) => Promise<void>;
   /** Reads a transaction by hash when an outcome is unknown. Defaults to Soroban RPC. */
   lookupTransaction?: (hash: string) => Promise<TransactionLookup>;
+  /**
+   * Reads the agreement's current status (`Pending`, `Disputed`, `Fulfilled`,
+   * ...), or null when unknown. A successful `resolve_dispute` may only record
+   * one arbitrator's vote, so a resolution is shown as final only once the
+   * agreement has left `Disputed`. Without it, it is never shown as final.
+   */
+  readCommitmentStatus?: (commitmentId: number) => Promise<string | null>;
+  /**
+   * False while the panel is mounted but not on screen (a hidden page). Its
+   * unknown outcomes are then shown at the top of the app instead.
+   */
+  visible?: boolean;
 }
 
 const MONEY_STATUS_LABELS: Record<MoneyStatus, { label: string; badgeClass: string }> = {
@@ -54,6 +66,8 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   onRaiseDispute,
   onResolveDispute,
   lookupTransaction,
+  readCommitmentStatus,
+  visible = true,
 }) => {
   // PACT-111: each on-chain action is guarded. Its state is kept per pact in
   // the shared money-action store, so it survives leaving this panel, and an
@@ -62,11 +76,13 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   const disputeAction = useMoneyAction({
     operation: 'Raise dispute',
     scope: `pact:${commitmentId}:dispute`,
+    owner: visible,
     lookupTransaction,
   });
   const resolveAction = useMoneyAction({
     operation: 'Resolve dispute',
     scope: `pact:${commitmentId}:resolve`,
+    owner: visible,
     lookupTransaction,
   });
   const moneyLocked = !disputeAction.canSubmit || !resolveAction.canSubmit;
@@ -79,35 +95,71 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
   const [sellerAllocInput, setSellerAllocInput] = useState(totalAmountStroops);
   const [buyerAllocInput, setBuyerAllocInput] = useState('0');
   const [resolvedAllocation, setResolvedAllocation] = useState<ResolvedAllocationView | null>(null);
-  // A resolution whose outcome was unknown and that a status check later
-  // confirmed: show the allocation it submitted, as a direct success does.
-  // The submission is never repeated to get here.
-  const confirmedAllocation =
-    resolveAction.state.phase === 'succeeded' && resolveAction.state.reconciled
-      ? (resolveAction.context as ResolvedAllocationView | null)
-      : null;
-  const shownAllocation = resolvedAllocation ?? confirmedAllocation;
-  // Keep it once shown, so dismissing the "Confirmed" notice does not bring
-  // the allocation form back.
-  if (confirmedAllocation && !resolvedAllocation) setResolvedAllocation(confirmedAllocation);
+  // A resolution transaction that was applied while the agreement is not yet
+  // final, for example one arbitrator's vote on a committee-routed pact.
+  const [awaitingFinal, setAwaitingFinal] = useState<{
+    allocation: ResolvedAllocationView;
+    status: string | null;
+  } | null>(null);
   const [actionStatus, setActionStatus] = useState<{
     type: 'info' | 'warning' | 'success' | 'error';
     message: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  /**
+   * After `resolve_dispute` was applied: show the allocation as settled only
+   * once the agreement has left `Disputed`. Otherwise say the resolution is
+   * recorded but not final, and keep the resolver controls.
+   */
+  const settleResolution = useCallback(
+    async (allocation: ResolvedAllocationView): Promise<void> => {
+      let status: string | null = null;
+      try {
+        status = readCommitmentStatus ? await readCommitmentStatus(commitmentId) : null;
+      } catch {
+        status = null;
+      }
+      if (status !== null && status !== 'Disputed' && status !== 'Pending') {
+        setAwaitingFinal(null);
+        setResolvedAllocation(allocation);
+        setActionStatus({
+          type: 'success',
+          message: `Resolution final (${status}). Funds allocated only to agreed participants.`,
+        });
+      } else {
+        setAwaitingFinal({ allocation, status });
+        setActionStatus(null);
+      }
+    },
+    [commitmentId, readCommitmentStatus],
+  );
+
+  // A resolution whose outcome was unknown and that a status check later
+  // confirmed applied: check finalization as a direct success does. The
+  // submission is never repeated to get here.
+  const resolveState = resolveAction.state;
+  const submittedAllocation = resolveAction.context as ResolvedAllocationView | null;
+  const settledFor = useRef<unknown>(null);
+  useEffect(() => {
+    if (resolveState.phase !== 'succeeded' || !resolveState.reconciled) return;
+    if (settledFor.current === resolveState || !submittedAllocation) return;
+    settledFor.current = resolveState;
+    void settleResolution(submittedAllocation);
+  }, [resolveState, submittedAllocation, settleResolution]);
+
   const moneyStatus = useMemo(
     () =>
       mutualCancel.status === 'mutually_agreed'
         ? 'cancelled_refunded'
-        : shownAllocation
-          ? shownAllocation.outcomeKind === 'split_resolved'
+        : resolvedAllocation
+          ? resolvedAllocation.outcomeKind === 'split_resolved'
             ? 'split_settled'
-            : shownAllocation.outcomeKind === 'refunded'
+            : resolvedAllocation.outcomeKind === 'refunded'
               ? 'refunded_to_buyer'
               : 'released_to_seller'
           : deriveMoneyStatus(commitmentStatus),
-    [commitmentStatus, mutualCancel.status, shownAllocation],
+    [commitmentStatus, mutualCancel.status, resolvedAllocation],
   );
 
   const role = useMemo(
@@ -239,6 +291,8 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           setActionStatus(null);
           return;
         }
+        await settleResolution(allocation);
+        return;
       }
       setResolvedAllocation(allocation);
       setActionStatus({
@@ -428,22 +482,51 @@ export const DisputeRefundJourneyPanel: React.FC<DisputeRefundJourneyPanelProps>
           }}
         >
           <div style={{ fontWeight: 600, marginBottom: '8px' }}>Resolved Allocations</div>
-          {shownAllocation ? (
+          {awaitingFinal && !resolvedAllocation && (
+            <div className="inline-alert info" role="status" style={{ marginBottom: '10px' }}>
+              <div>
+                <strong>Resolution recorded, not final yet.</strong> The transaction was applied,
+                but the agreement is{' '}
+                {awaitingFinal.status
+                  ? `still ${awaitingFinal.status}`
+                  : 'not confirmed as resolved'}
+                . If an arbitrator committee decides this pact, your vote is recorded and the
+                outcome is final once enough votes are in. Requested split: seller{' '}
+                {formatStroops(awaitingFinal.allocation.sellerAmountStroops)}, buyer{' '}
+                {formatStroops(awaitingFinal.allocation.buyerAmountStroops)}.{' '}
+                {readCommitmentStatus && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => void settleResolution(awaitingFinal.allocation)}
+                  >
+                    Check agreement status
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {resolvedAllocation ? (
             <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
               <div>
-                Outcome: <strong>{shownAllocation.outcomeKind}</strong>
+                Outcome: <strong>{resolvedAllocation.outcomeKind}</strong>
               </div>
               <div>
-                Seller Payout: <strong>{formatStroops(shownAllocation.sellerAmountStroops)}</strong>
+                Seller Payout:{' '}
+                <strong>{formatStroops(resolvedAllocation.sellerAmountStroops)}</strong>
               </div>
               <div>
-                Buyer Refund: <strong>{formatStroops(shownAllocation.buyerAmountStroops)}</strong>
+                Buyer Refund:{' '}
+                <strong>{formatStroops(resolvedAllocation.buyerAmountStroops)}</strong>
               </div>
               <div>
-                Fixed Fee: <strong>{formatStroops(shownAllocation.fixedFeeStroops)}</strong>
+                Fixed Fee: <strong>{formatStroops(resolvedAllocation.fixedFeeStroops)}</strong>
               </div>
               <div>
-                Digest: <code>{shownAllocation.resolutionDigest}</code>
+                Digest: <code>{resolvedAllocation.resolutionDigest}</code>
+              </div>
+              <div style={{ opacity: 0.75 }}>
+                Amounts are the split requested here; the contract records the outcome.
               </div>
             </div>
           ) : (

@@ -132,7 +132,9 @@ export function useMoneyAction({
       if (anyMoneyActionUnsettled() || !canSubmitMoneyAction(getMoneyActionState(key))) {
         return false;
       }
-      dispatchMoneyAction(key, { type: 'SUBMIT' }, context ?? null);
+      // Saved before the action starts, so a reload while it is signed or
+      // sent restores it as an unknown outcome instead of unlocking it.
+      dispatchMoneyAction(key, { type: 'SUBMIT' }, context ?? null, operationLabel ?? operation);
       try {
         await action();
         dispatchMoneyAction(key, { type: 'SUCCEEDED' });

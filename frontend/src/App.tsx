@@ -1878,6 +1878,7 @@ export default function App() {
               <DisputeRefundJourneyPanel
                 viewerAddress={wallet.address}
                 lookupTransaction={lookupSorobanTransaction}
+                visible={activePage === 'dispute'}
                 onRaiseDispute={async (commitmentId, reason) => {
                   if (!wallet.address || !wallet.provider) {
                     throw new Error('Connect a Stellar wallet to raise a dispute.');
@@ -2048,6 +2049,8 @@ export default function App() {
               <DisputeRefundJourneyPanel
                 commitmentStatus="Disputed"
                 lookupTransaction={lookupSorobanTransaction}
+                readCommitmentStatus={async (id) => (await fetchCommitmentById(id))?.status ?? null}
+                visible={activePage === 'resolve'}
                 viewerAddress={wallet.address}
                 resolverAddress={wallet.address ?? ''}
                 onResolveDispute={async (commitmentId, outcome) => {
