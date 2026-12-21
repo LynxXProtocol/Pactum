@@ -221,7 +221,7 @@ router.post(
 
 // GET /commitments/:id - Fetch a single commitment by its on-chain id.
 // Mounted after /export above so that path segment is never captured here.
-router.get('/:id', async (req: Request, res: Response): Promise<void> => {
+router.get('/:id', authenticate, async (req: Request, res: Response): Promise<void> => {
   let id: OnChainId;
   try {
     const rawId = Array.isArray(req.params.id) ? req.params.id[0] ?? '' : req.params.id ?? '';

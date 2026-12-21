@@ -28,7 +28,7 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
     let active = true;
     setState({ loading: true, error: null, commitment: null });
 
-    fetchCommitmentById(Number(pactId))
+    fetchCommitmentById(pactId)
       .then((commitment) => {
         if (!active) return;
         setState({ loading: false, error: null, commitment });
