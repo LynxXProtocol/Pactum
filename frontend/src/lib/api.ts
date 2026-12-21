@@ -237,8 +237,30 @@ export class ApiRequestError extends Error {
   }
 }
 
+function getStoredAuthToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem('pactum_auth_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: unknown };
+    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : null;
+  } catch {
+    return null;
+  }
+}
+
+function withAuthHeaders(init?: RequestInit): RequestInit {
+  const token = getStoredAuthToken();
+  if (!token) return init ?? {};
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return { ...init, headers };
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const res = await fetch(`${API_BASE_URL}${path}`, withAuthHeaders(options));
   const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
 
   if (!res.ok) {
@@ -338,7 +360,10 @@ export async function fetchCommitmentById(
   id: OnChainId | bigint | number,
 ): Promise<Commitment | null> {
   const canonicalId = formatOnChainId(id);
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
+  const res = await fetch(
+    `${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`,
+    withAuthHeaders(),
+  );
   if (res.status === 404) {
     return null;
   }
