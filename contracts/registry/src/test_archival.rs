@@ -292,9 +292,8 @@ fn test_extend_commitment_ttl_keeps_aged_pact_readable_and_actionable() {
     // archive the contract instance itself in the test host; on-chain that
     // case is recovered with RestoreFootprint + this call, as documented.)
     env.ledger().with_mut(|l| {
-        l.sequence_number += crate::commitments::TTL_EXTEND_LEDGERS
-            - crate::commitments::TTL_THRESHOLD_LEDGERS
-            + 1;
+        l.sequence_number +=
+            crate::commitments::TTL_EXTEND_LEDGERS - crate::commitments::TTL_THRESHOLD_LEDGERS + 1;
         l.timestamp = 5000;
     });
     assert!(client.extend_commitment_ttl(&id));

@@ -414,7 +414,8 @@ pub fn reputation_restored(env: &Env, address: &Address, restored_v2: bool) {
 /// operation in the same transaction). Indexers use this to maintain their
 /// archival watchlist. Carries only the commitment id — no claim data.
 pub fn commitment_restored(env: &Env, id: u64, restored: bool) {
-    env.events().publish((symbol_short!("cmtrstr"), id), restored);
+    env.events()
+        .publish((symbol_short!("cmtrstr"), id), restored);
 }
 
 /// Publishes an event when an attestor stakes tokens into the registry vault.
