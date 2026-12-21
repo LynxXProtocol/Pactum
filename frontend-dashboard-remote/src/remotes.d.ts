@@ -17,6 +17,11 @@ declare module 'host/WalletContext' {
   export interface WalletContextType {
     address: string | null;
     provider: WalletProviderName | null;
+    network?: string | null;
+    networkPassphrase?: string | null;
+    supportedNetwork?: boolean;
+    sessionEpoch?: number;
+    sessionStatus?: 'disconnected' | 'connected' | 'network_mismatch' | 'locked' | 'invalidated';
     isConnected: boolean;
     isInstalled: boolean;
     isConnecting: boolean;

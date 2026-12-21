@@ -12,11 +12,22 @@ export interface PactTerms {
   metadata?: Record<string, string | number | boolean>;
 }
 
+/** Parties whose identity is part of the agreed document. */
+export interface PactPartySnapshot {
+  seller: string;
+  buyer: string | null;
+  resolver: string | null;
+}
+
 export interface PactVersionRecord {
   pactId: string;
   version: number;
   terms: PactTerms;
   termsHash: string;
+  /** Hash encoding that produced `termsHash`; absent on pre-PACT-078 rows. */
+  termsHashVersion?: string;
+  /** Party snapshot captured with this version (optional for legacy rows). */
+  parties?: PactPartySnapshot;
   createdBy: string;
   createdAt: string;
   frozen: boolean;
@@ -31,6 +42,7 @@ export interface PactRecord {
   currentVersion: number;
   acceptedVersion: number | null;
   termsHash: string;
+  termsHashVersion?: string;
   terms: PactTerms;
   createdAt: string;
   updatedAt: string;
@@ -42,6 +54,9 @@ export interface PactInvitationRecord {
   pactId: string;
   version: number;
   termsHash: string;
+  termsHashVersion?: string;
+  /** Parties as they existed when the invitation was issued. */
+  parties?: PactPartySnapshot;
   tokenHash: string;
   tokenPrefix: string;
   createdBy: string;
@@ -66,8 +81,10 @@ export interface InvitationPreview {
   pactId: string;
   version: number;
   termsHash: string;
+  termsHashVersion?: string;
   seller: string;
   resolver: string | null;
+  parties?: PactPartySnapshot;
   intendedBuyer: string | null;
   terms: PactTerms;
   expiresAt: string;

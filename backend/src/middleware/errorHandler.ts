@@ -1,9 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
-import { redactReceiptPath } from './receiptPath';
 import { logger } from '../logger/logger';
 import { generateCorrelationId, getCorrelationId } from '../logger/correlation';
 import { CORRELATION_ID_HEADER } from './correlationId';
 import { toAppError } from '../payments/errors';
+import { classifyFailure, redactPathForLogs } from '../payments/structuredLogger';
 
 /**
  * Centralized Express error-handling middleware.
@@ -27,12 +27,15 @@ export function errorHandler(
   res.setHeader(CORRELATION_ID_HEADER, correlationId);
 
   const appError = toAppError(err);
+  const classification = classifyFailure(appError);
   const logContext = {
     correlationId,
     code: appError.code,
     status: appError.status,
+    failureCategory: classification.failureCategory,
+    retryable: classification.retryable,
     method: req.method,
-    path: redactReceiptPath(req.originalUrl || req.path),
+    path: redactPathForLogs(req.originalUrl || req.path),
     details: appError.details,
   };
 

@@ -168,6 +168,8 @@ This address is a testnet reference, not a production deployment or a guarantee 
 - [Simulated buyer and seller demo](./docs/pacts-demo-mode.md)
 - [Wallet recovery](./docs/wallet-recovery.md)
 - [Environment and network manifests](./docs/environment-manifests.md)
+- [Reputation interpretation guidance](./docs/payment-pacts/reputation-interpretation.md)
+- [Paid-history reputation policy](./docs/paid-history-reputation.md)
 - [Zero-knowledge reputation proofs](./docs/zk-reputation-proofs.md)
 - [Module federation](./docs/module-federation.md)
 - [Reproducible installs](./docs/reproducible-installs.md)

@@ -408,6 +408,16 @@ pub fn reputation_restored(env: &Env, address: &Address, restored_v2: bool) {
         .publish((symbol_short!("reprstr"), address.clone()), restored_v2);
 }
 
+/// Publishes an event when a commitment entry's TTL is extended by a
+/// permissionless caller (PACT-141). `restored` is `false` when no live
+/// entry was found (never created, or archived without a `RestoreFootprint`
+/// operation in the same transaction). Indexers use this to maintain their
+/// archival watchlist. Carries only the commitment id — no claim data.
+pub fn commitment_restored(env: &Env, id: u64, restored: bool) {
+    env.events()
+        .publish((symbol_short!("cmtrstr"), id), restored);
+}
+
 /// Publishes an event when an attestor stakes tokens into the registry vault.
 pub fn staked(env: &Env, attestor: &Address, amount: i128) {
     env.events()

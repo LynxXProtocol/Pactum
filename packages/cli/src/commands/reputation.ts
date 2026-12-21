@@ -3,7 +3,17 @@ import chalk from 'chalk';
 import { StrKey } from '@stellar/stellar-sdk';
 import { PactumClient } from '@pactum/sdk';
 import { getStoredCredentials } from '../config.js';
+import {
+  LEGACY_SCORE_MODELS,
+  computeDeterministicReputation,
+  labelLegacyScore,
+} from '../../../domain/src/reputation.js';
 
+/**
+ * @deprecated Legacy CLI-only weighted score (`legacy-cli-outcomes-v0`).
+ * Retained for backwards compatibility and explicitly labeled as legacy; do not
+ * equate with `pact-118.v1` deterministic rates or `pact-005.v1` paid-history eligibility.
+ */
 export function calculateTrustScore(fulfilled: number, late: number, breached: number): number {
   const total = fulfilled + late + breached;
   if (total === 0) return 50; // Neutral baseline for new address
@@ -91,8 +101,14 @@ export function createReputationCommand(): Command {
           const fulfilled = Number(reputation.fulfilledCount);
           const late = Number(reputation.lateCount);
           const breached = Number(reputation.breachedCount);
-          const total = fulfilled + late + breached;
+          const deterministic = computeDeterministicReputation({ fulfilled, late, breached });
+          const total = deterministic.sampleSize;
           const score = calculateTrustScore(fulfilled, late, breached);
+          const legacyScore = labelLegacyScore(
+            LEGACY_SCORE_MODELS.CLI_OUTCOMES,
+            score,
+            deterministic.sampleSize,
+          );
 
           if (options.json) {
             console.log(
@@ -100,7 +116,12 @@ export function createReputationCommand(): Command {
                 {
                   address,
                   network,
+                  policyVersion: deterministic.policyVersion,
+                  sampleSize: deterministic.sampleSize,
+                  ratesBasisPoints: deterministic.ratesBasisPoints,
+                  ratesPercent: deterministic.ratesPercent,
                   score,
+                  legacyScore,
                   reputation: {
                     fulfilled,
                     late,
@@ -118,7 +139,12 @@ export function createReputationCommand(): Command {
           console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Reputation Scorecard\n'));
           console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
           console.log(`  ${chalk.gray('Network:')}          ${chalk.magenta(network)}`);
-          console.log(`  ${chalk.gray('Trust Score:')}      ${formatTrustScoreBadge(score)}\n`);
+          console.log(`  ${chalk.gray('Policy Version:')}   ${chalk.cyan(deterministic.policyVersion)}`);
+          console.log(`  ${chalk.gray('Sample Size:')}      ${chalk.bold(deterministic.sampleSize)} commitments`);
+          console.log(
+            `  ${chalk.gray('On-Time Rate:')}     ${chalk.bold(`${deterministic.ratesPercent.onTimePercent}%`)} (${deterministic.ratesBasisPoints.onTimeRateBps} bps)`,
+          );
+          console.log(`  ${chalk.gray('Legacy Score:')}     ${formatTrustScoreBadge(score)} ${chalk.dim(`[${legacyScore.model}]`)}\n`);
 
           console.log(chalk.bold('  Fulfillment Breakdown:'));
           console.log(`    ${chalk.green('✔ Fulfilled:')}    ${chalk.bold(fulfilled)} commitments`);

@@ -15,8 +15,10 @@ import {
   PactRole,
 } from './types';
 import {
+  AccountThresholdResolver,
   buildChallengeMessage,
   computeChallengeDigest,
+  fetchStellarAccountThresholds,
   generateHighEntropyToken,
   isContractAddress,
   isValidAnyStellarAddress,
@@ -24,7 +26,7 @@ import {
   normalizeStellarAddress,
   signSessionToken,
   verifySessionToken,
-  verifyStellarSignature,
+  verifyStellarChallengeWithThresholds,
 } from './signature';
 import {
   SUPPORTED_CONTRACT_AUTH_STANDARDS,
@@ -44,6 +46,7 @@ export interface AuthServiceOptions {
   supportedContractAuthStandards?: readonly ContractAuthStandard[];
   contractAuthVerifier?: ContractAuthVerifier;
   contractAuthResourceLimits?: Partial<ContractAuthResourceLimits>;
+  accountThresholdResolver?: AccountThresholdResolver;
 }
 
 const DEFAULT_CHALLENGE_TTL_SECONDS = 300; // 5 minutes
@@ -72,6 +75,7 @@ export class AuthService {
   private readonly supportedContractAuthStandards: readonly ContractAuthStandard[];
   private readonly contractAuthVerifier?: ContractAuthVerifier;
   private readonly contractAuthResourceLimits: ContractAuthResourceLimits;
+  private readonly accountThresholdResolver?: AccountThresholdResolver;
 
   constructor(options: AuthServiceOptions = {}) {
     this.store = options.store ?? new InMemoryAuthStore();
@@ -90,6 +94,11 @@ export class AuthService {
     this.contractAuthResourceLimits = resolveContractAuthResourceLimits(
       options.contractAuthResourceLimits,
     );
+    this.accountThresholdResolver =
+      options.accountThresholdResolver ??
+      (process.env.STELLAR_HORIZON_URL
+        ? (addr) => fetchStellarAccountThresholds(addr, process.env.STELLAR_HORIZON_URL)
+        : undefined);
   }
 
   async issueChallenge(input: {
@@ -135,8 +144,8 @@ export class AuthService {
       nonce,
       issuedAt,
       expiresAt,
-      domain: isContract ? domain : undefined,
-      networkPassphrase: isContract ? networkPassphrase : undefined,
+      domain,
+      networkPassphrase,
       context: input.context,
     });
 
@@ -430,29 +439,31 @@ export class AuthService {
       authStandard?: ContractAuthStandard;
     },
   ): Promise<void> {
+    const challengeDomain = challenge.domain ?? this.domain;
+    const challengeNetwork = challenge.networkPassphrase ?? this.networkPassphrase;
+
+    if (expectedBinding?.domain && expectedBinding.domain !== challengeDomain) {
+      throw new AuthUnauthorizedError(
+        'DOMAIN_MISMATCH',
+        'Auth domain does not match issued challenge',
+      );
+    }
+    if (
+      expectedBinding?.networkPassphrase &&
+      expectedBinding.networkPassphrase !== challengeNetwork
+    ) {
+      throw new AuthUnauthorizedError(
+        'NETWORK_MISMATCH',
+        'Auth network does not match issued challenge',
+      );
+    }
+
     if (isContractAddress(address)) {
-      const challengeDomain = challenge.domain ?? this.domain;
-      const challengeNetwork = challenge.networkPassphrase ?? this.networkPassphrase;
       const standard: ContractAuthStandard =
         challenge.authStandard && challenge.authStandard !== 'ed25519'
           ? challenge.authStandard
           : this.supportedContractAuthStandards[0];
 
-      if (expectedBinding?.domain && expectedBinding.domain !== challengeDomain) {
-        throw new AuthUnauthorizedError(
-          'DOMAIN_MISMATCH',
-          'Contract-account auth domain does not match issued challenge',
-        );
-      }
-      if (
-        expectedBinding?.networkPassphrase &&
-        expectedBinding.networkPassphrase !== challengeNetwork
-      ) {
-        throw new AuthUnauthorizedError(
-          'NETWORK_MISMATCH',
-          'Contract-account auth network does not match issued challenge',
-        );
-      }
       if (expectedBinding?.authStandard && expectedBinding.authStandard !== standard) {
         throw new AuthValidationError(
           'AUTH_STANDARD_MISMATCH',
@@ -493,8 +504,17 @@ export class AuthService {
       return;
     }
 
-    if (!verifyStellarSignature(address, challenge.message, signature)) {
-      throw new AuthUnauthorizedError('INVALID_SIGNATURE', 'Signature verification failed');
+    const verification = await verifyStellarChallengeWithThresholds(
+      address,
+      challenge.message,
+      signature,
+      this.accountThresholdResolver,
+    );
+    if (!verification.valid) {
+      throw new AuthUnauthorizedError(
+        'INVALID_SIGNATURE',
+        verification.reason ?? 'Signature verification failed',
+      );
     }
   }
 }

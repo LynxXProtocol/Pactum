@@ -59,3 +59,27 @@ export function trustScore(counts: ReputationCounts): number {
   const weighted = fulfilled * OUTCOME_WEIGHTS.fulfilled + late * OUTCOME_WEIGHTS.late;
   return Math.floor(weighted / total);
 }
+
+export interface LegacyZkScoreMetadata {
+  isLegacy: true;
+  model: typeof LEGACY_TRUST_SCORE_MODEL;
+  score: number;
+  scale: '0..1000';
+  sampleSize: number;
+}
+
+/**
+ * Returns the legacy 0..1000 ZK Trust Score alongside explicit model and sample-size
+ * metadata so callers never equate it with `pact-005.v1` paid-history eligibility or
+ * `pact-118.v1` deterministic rates.
+ */
+export function legacyTrustScoreMetadata(counts: ReputationCounts): LegacyZkScoreMetadata {
+  const score = trustScore(counts);
+  return {
+    isLegacy: true,
+    model: LEGACY_TRUST_SCORE_MODEL,
+    score,
+    scale: '0..1000',
+    sampleSize: counts.fulfilled + counts.late + counts.breached,
+  };
+}
