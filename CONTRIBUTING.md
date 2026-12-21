@@ -33,8 +33,8 @@ error code or paid-history policy rule, read
 - Do not silently change existing public behavior.
 - Additive changes are allowed in `v1`; breaking changes need a new major version or
   policy version and at least 180 days of deprecation notice.
-- Update the docs and fixtures in `docs/payment-pacts/` in the same pull request.
-- Run the validation commands in [`docs/payment-pacts/README.md`](./docs/payment-pacts/README.md).
+- Update the docs and fixtures in `docs/payment-pacts/` (including [`docs/payment-pacts/settlement-failure-recovery-matrix.md`](./docs/payment-pacts/settlement-failure-recovery-matrix.md) when adding or changing settlement error codes) in the same pull request.
+- Run the validation commands in [`docs/payment-pacts/README.md`](./docs/payment-pacts/README.md) and `node scripts/ci/check-settlement-recovery-matrix.mjs check`.
 
 ## Development Setup
 
