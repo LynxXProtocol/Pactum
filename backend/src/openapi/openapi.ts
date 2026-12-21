@@ -1168,6 +1168,39 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/{id}/commands/approve-release': {
+        post: {
+          summary: 'Build buyer approval/release signing intent',
+          description: 'Validates buyer authority and binds the command to the accepted pact version/terms hash and delivery revision digest. Returns a client-signing intent; does not sign or submit.',
+          tags: ['Pacts'],
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedVersion','revision','contentDigest'], properties: { expectedVersion: { type: 'integer', minimum: 1 }, revision: { type: 'integer', minimum: 1 }, contentDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' }, evidenceDigest: { type: 'string', pattern: '^[a-f0-9]{64}$', nullable: true }, idempotencyKey: { type: 'string' } } } } } },
+          responses: { '201': { description: 'Signing intent created' }, '200': { description: 'Idempotent replay' }, '400': { description: 'Invalid request' }, '401': { description: 'Unauthorized' }, '403': { description: 'Forbidden' }, '404': { description: 'Not found' }, '409': { description: 'State/version conflict' } },
+        },
+      },
+      '/pacts/{id}/commands/cancel/consent': {
+        post: {
+          summary: 'Record cancellation consent signing intent',
+          description: 'Validates buyer/seller authority and records cancellation consent bound to the accepted pact version/terms hash and reason digest. Returns a client-signing intent; does not sign or submit.',
+          tags: ['Pacts'],
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedVersion','reasonDigest'], properties: { expectedVersion: { type: 'integer', minimum: 1 }, reasonDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' }, idempotencyKey: { type: 'string' } } } } } },
+          responses: { '201': { description: 'Signing intent created' }, '200': { description: 'Idempotent replay' }, '400': { description: 'Invalid request' }, '401': { description: 'Unauthorized' }, '403': { description: 'Forbidden' }, '404': { description: 'Not found' }, '409': { description: 'State/version conflict' } },
+        },
+      },
+      '/pacts/{id}/commands/cancel/execute': {
+        post: {
+          summary: 'Build mutual cancellation execute signing intent',
+          description: 'Validates buyer/seller authority and requires both consents for the same accepted pact state/reason digest. Returns a client-signing intent; does not sign or submit.',
+          tags: ['Pacts'],
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['expectedVersion','reasonDigest'], properties: { expectedVersion: { type: 'integer', minimum: 1 }, reasonDigest: { type: 'string', pattern: '^[a-f0-9]{64}$' }, idempotencyKey: { type: 'string' } } } } } },
+          responses: { '201': { description: 'Signing intent created' }, '200': { description: 'Idempotent replay' }, '400': { description: 'Invalid request' }, '401': { description: 'Unauthorized' }, '403': { description: 'Forbidden' }, '404': { description: 'Not found' }, '409': { description: 'State/version conflict or missing mutual consent' } },
+        },
+      },
       '/pacts/{id}/disputes/open': {
         post: {
           summary: 'Open Dispute on Accepted Pact (Buyer or Seller)',

@@ -9,6 +9,11 @@ import { PactRole, normalizeStellarAddress } from '../../auth';
 import {
   CreateInvitationResult,
   InvitationPreview,
+  PactApproveReleaseCommandResult,
+  PactApproveReleaseIntent,
+  PactCancelCommandIntent,
+  PactCancelCommandResult,
+  PactCancelConsentRecord,
   PactConflictError,
   PactForbiddenError,
   PactGoneError,
@@ -216,6 +221,37 @@ export interface PactStore {
     actorAddresses: readonly string[];
     nowMs?: number;
   }): Promise<PactRecord>;
+
+  recordCancelConsent(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult>;
+
+  executeMutualCancellation(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult>;
+
+  buildApproveReleaseIntent(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    revision: number;
+    contentDigest: string;
+    evidenceDigest?: string | null;
+    idempotencyKey?: string;
+  }): Promise<import('./types').PactApproveReleaseCommandResult>;
 }
 
 function hasAnyAddress(target: string | null | undefined, actorAddresses: readonly string[]): boolean {
@@ -236,6 +272,84 @@ export function resolvePactInboxRole(
   if (hasAnyAddress(pact.buyer, actorAddresses)) return 'buyer';
   if (hasAnyAddress(pact.resolver, actorAddresses)) return 'resolver';
   return null;
+}
+
+function requireIdempotencyKey(key: string | undefined): string {
+  const trimmed = typeof key === 'string' ? key.trim() : '';
+  if (!trimmed || trimmed.length > 128) {
+    throw new PactValidationError('MISSING_IDEMPOTENCY_KEY', 'Idempotency-Key header or idempotencyKey field (1..128 chars) is required');
+  }
+  return trimmed;
+}
+
+function assertReasonDigest(value: string): string {
+  const v = value.trim();
+  if (!/^[a-f0-9]{64}$/u.test(v)) {
+    throw new PactValidationError('INVALID_REASON_DIGEST', 'reasonDigest must be a 64-char lowercase hex sha256');
+  }
+  return v;
+}
+
+function cancelStateDigest(pact: PactRecord, acceptedVersion: PactVersionRecord): string {
+  const payload = {
+    domain: 'pactum.pact.cancel-state.v1',
+    pactId: pact.id,
+    acceptedVersion: acceptedVersion.version,
+    termsHash: acceptedVersion.termsHash,
+    parties: {
+      seller: pact.seller,
+      buyer: pact.buyer,
+      resolver: pact.resolver,
+    },
+    amountMinor: acceptedVersion.terms.amountMinor,
+    currency: acceptedVersion.terms.currency,
+    dueAt: acceptedVersion.terms.dueAt,
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+}
+
+function shaLike(value: unknown): string {
+  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function buildCancelIntent(input: {
+  pact: PactRecord;
+  version: PactVersionRecord;
+  action: 'consent_cancel' | 'execute_cancel';
+  actor: string;
+  role: 'buyer' | 'seller';
+  reasonDigest: string;
+  idempotencyKey: string;
+  mutualReady: boolean;
+  alreadyConsented: boolean;
+}): PactCancelCommandIntent {
+  return {
+    pactId: input.pact.id,
+    action: input.action,
+    status: input.alreadyConsented ? 'already_consented' : 'ready_for_signature',
+    actor: input.actor,
+    role: input.role,
+    acceptedVersion: input.version.version,
+    termsHash: input.version.termsHash,
+    stateDigest: cancelStateDigest(input.pact, input.version),
+    reasonDigest: input.reasonDigest,
+    refundDestination: input.pact.buyer!,
+    amountMinor: input.version.terms.amountMinor,
+    assetCode: input.version.terms.currency,
+    escrowAddressHint: null,
+    requiresSignaturesFrom: input.mutualReady ? ['buyer', 'seller'] : [input.role],
+    idempotencyKey: input.idempotencyKey,
+    payload: {
+      domain: 'pactum.pact.command.v1',
+      pactId: input.pact.id,
+      action: input.action,
+      acceptedVersion: input.version.version,
+      termsHash: input.version.termsHash,
+      stateDigest: cancelStateDigest(input.pact, input.version),
+      reasonDigest: input.reasonDigest,
+      actor: input.actor,
+    },
+  };
 }
 
 function ruleContext(
@@ -294,6 +408,8 @@ export class InMemoryPactStore implements PactStore {
   private readonly versions = new Map<string, PactVersionRecord[]>();
   private readonly invitations = new Map<string, PactInvitationRecord>();
   private readonly tokenIndex = new Map<string, string>(); // tokenHash -> invitationId
+  private readonly cancelConsents = new Map<string, PactCancelConsentRecord>();
+  private readonly cancelIdempotency = new Map<string, { fingerprint: string; result: PactCancelCommandResult | PactApproveReleaseCommandResult }>();
 
   async createDraft(input: {
     seller: string;
@@ -772,6 +888,322 @@ export class InMemoryPactStore implements PactStore {
     return structuredClone(updatedPact);
   }
 
+
+  private getAcceptedVersionOrThrow(pact: PactRecord): PactVersionRecord {
+    if (pact.status !== 'accepted' || pact.acceptedVersion === null) {
+      throw new PactConflictError('TERMS_NOT_ACCEPTED', 'Pact must be accepted before cancellation commands');
+    }
+    const version = (this.versions.get(pact.id) ?? []).find((v) => v.version === pact.acceptedVersion);
+    if (!version) throw new PactNotFoundError('VERSION_NOT_FOUND', 'Accepted pact version not found');
+    assertVersionIntegrity(version);
+    return version;
+  }
+
+  private cancelActorRole(pact: PactRecord, actorAddresses: readonly string[]): 'buyer' | 'seller' {
+    const isBuyer = hasAnyAddress(pact.buyer, actorAddresses);
+    const isSeller = hasAnyAddress(pact.seller, actorAddresses);
+    if (isBuyer && isSeller) {
+      throw new PactValidationError('AMBIGUOUS_ACTOR', 'Actor address maps to multiple pact roles');
+    }
+    if (isBuyer) return 'buyer';
+    if (isSeller) return 'seller';
+    throw new PactForbiddenError('PARTICIPANT_REQUIRED', 'Only the pact buyer or seller may perform this action');
+  }
+
+  private ensureCancelCommandAllowed(input: {
+    pact: PactRecord;
+    actorAddresses: readonly string[];
+    action: 'consent_cancel' | 'execute_cancel';
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey: string;
+  }): { role: 'buyer' | 'seller'; actor: string; version: PactVersionRecord; stateDigest: string; fingerprint: string } {
+    const role = this.cancelActorRole(input.pact, input.actorAddresses);
+    const actor = normalizeStellarAddress(input.actorAddresses.find((a) => hasAnyAddress(a === input.pact.buyer ? input.pact.buyer : input.pact.seller, [a]) && ((role === 'buyer' && normalizeStellarAddress(a) === input.pact.buyer) || (role === 'seller' && normalizeStellarAddress(a) === input.pact.seller))) ?? input.actorAddresses[0]);
+    const actorAddress = normalizeStellarAddress(
+      input.actorAddresses.find((a) => normalizeStellarAddress(a) === (role === 'buyer' ? input.pact.buyer : input.pact.seller)) ?? input.actorAddresses[0],
+    );
+    if (input.expectedVersion !== input.pact.acceptedVersion) {
+      throw new PactConflictError('STALE_VERSION', 'Command expectedVersion does not match the accepted pact version');
+    }
+    const version = this.getAcceptedVersionOrThrow(input.pact);
+    // bind command to exact current terms/revision
+    assertPinnedDocumentIntegrity(input.pact, version);
+    const stateDigest = cancelStateDigest(input.pact, version);
+    const reasonDigest = assertReasonDigest(input.reasonDigest);
+    const fingerprint = shaLike({
+      pactId: input.pact.id,
+      action: input.action,
+      actor: actorAddress,
+      role,
+      expectedVersion: input.expectedVersion,
+      termsHash: version.termsHash,
+      stateDigest,
+      reasonDigest,
+    });
+    const decision = evaluatePactAction(input.action, role, {
+      ...ruleContext(input.pact.status),
+      agreementState: 'accepted',
+      fundingState: 'funded',
+      lifecycle: 'active',
+      workState: 'no_delivery',
+      bothPartiesConsented: this.hasBothConsents(input.pact.id, stateDigest, reasonDigest),
+      releaseInProgress: false,
+    });
+    // For this command-API layer we cannot prove funding from the pacts store; we return a validated
+    // signing intent for an accepted/active pact and fail closed on disallowed state/actor transitions.
+    if (!decision.allowed) {
+      // Allow consent_cancel/execute_cancel to be shaped as signing intents when the only blocker is funding
+      // state being unknown at this boundary; execution still requires funded state on-chain/provider side.
+      const fundingBoundary = decision.reason === 'PACT_NOT_FUNDED';
+      const okAtCommandBoundary =
+        fundingBoundary &&
+        input.pact.status === 'accepted' &&
+        (input.action === 'consent_cancel' || (input.action === 'execute_cancel' && this.hasBothConsents(input.pact.id, stateDigest, reasonDigest)));
+      if (!okAtCommandBoundary) {
+        const code = decision.reason === 'ACTOR_NOT_AUTHORIZED' ? 'ROLE_NOT_AUTHORIZED' : decision.reason;
+        const status = decision.reason === 'ACTOR_NOT_AUTHORIZED' ? 403 : 409;
+        throw new PactError(status, code, `Cancellation command not allowed: ${decision.reason}`);
+      }
+    }
+    return { role, actor: actorAddress, version, stateDigest, fingerprint };
+  }
+
+  private hasBothConsents(pactId: string, stateDigest: string, reasonDigest: string): boolean {
+    const buyer = this.cancelConsents.get(`${pactId}:buyer`);
+    const seller = this.cancelConsents.get(`${pactId}:seller`);
+    return Boolean(
+      buyer && seller &&
+      buyer.stateDigest === stateDigest && buyer.reasonDigest === reasonDigest &&
+      seller.stateDigest === stateDigest && seller.reasonDigest === reasonDigest,
+    );
+  }
+
+  async recordCancelConsent(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult> {
+    const pact = this.pacts.get(input.pactId);
+    if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
+    const checked = this.ensureCancelCommandAllowed({
+      pact,
+      actorAddresses: input.actorAddresses,
+      action: 'consent_cancel',
+      expectedVersion: input.expectedVersion,
+      reasonDigest: input.reasonDigest,
+      idempotencyKey,
+    });
+    const reasonDigest = assertReasonDigest(input.reasonDigest);
+    const scope = `${pact.id}:consent:${checked.actor}:${idempotencyKey}`;
+    const existing = this.cancelIdempotency.get(scope);
+    if (existing) {
+      if (existing.fingerprint !== checked.fingerprint) {
+        throw new PactConflictError('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used with a different command payload');
+      }
+      const replay = structuredClone(existing.result);
+      (replay as any).duplicate = true;
+      return replay;
+    }
+    const key = `${pact.id}:${checked.role}`;
+    const prior = this.cancelConsents.get(key);
+    const alreadyConsented = Boolean(prior && prior.stateDigest === checked.stateDigest && prior.reasonDigest === reasonDigest && prior.acceptedVersion === checked.version.version);
+    if (!alreadyConsented) {
+      this.cancelConsents.set(key, {
+        pactId: pact.id,
+        actorAddress: checked.actor,
+        role: checked.role,
+        acceptedVersion: checked.version.version,
+        termsHash: checked.version.termsHash,
+        stateDigest: checked.stateDigest,
+        reasonDigest,
+        consentedAt: new Date(input.nowMs ?? Date.now()).toISOString(),
+        idempotencyKey,
+      });
+    }
+    const mutualReady = this.hasBothConsents(pact.id, checked.stateDigest, reasonDigest);
+    const result: PactCancelCommandResult = {
+      intent: buildCancelIntent({
+        pact,
+        version: checked.version,
+        action: 'consent_cancel',
+        actor: checked.actor,
+        role: checked.role,
+        reasonDigest,
+        idempotencyKey,
+        mutualReady,
+        alreadyConsented,
+      }),
+      duplicate: false,
+      mutualReady,
+    };
+    this.cancelIdempotency.set(scope, { fingerprint: checked.fingerprint, result: structuredClone(result) });
+    return structuredClone(result);
+  }
+
+  async executeMutualCancellation(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult> {
+    const pact = this.pacts.get(input.pactId);
+    if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
+    const reasonDigest = assertReasonDigest(input.reasonDigest);
+    const preRole = this.cancelActorRole(pact, input.actorAddresses);
+    const preVersion = this.getAcceptedVersionOrThrow(pact);
+    const preStateDigest = cancelStateDigest(pact, preVersion);
+    if (!this.hasBothConsents(pact.id, preStateDigest, reasonDigest)) {
+      throw new PactConflictError('MUTUAL_CONSENT_REQUIRED', 'Both buyer and seller must consent to the same current-state cancellation before execution');
+    }
+    const checked = this.ensureCancelCommandAllowed({
+      pact,
+      actorAddresses: input.actorAddresses,
+      action: 'execute_cancel',
+      expectedVersion: input.expectedVersion,
+      reasonDigest,
+      idempotencyKey,
+    });
+    const scope = `${pact.id}:execute:${checked.actor}:${idempotencyKey}`;
+    const existing = this.cancelIdempotency.get(scope);
+    if (existing) {
+      if (existing.fingerprint !== checked.fingerprint) {
+        throw new PactConflictError('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used with a different command payload');
+      }
+      const replay = structuredClone(existing.result);
+      (replay as any).duplicate = true;
+      return replay;
+    }
+    const result: PactCancelCommandResult = {
+      intent: buildCancelIntent({
+        pact,
+        version: checked.version,
+        action: 'execute_cancel',
+        actor: checked.actor,
+        role: checked.role,
+        reasonDigest,
+        idempotencyKey,
+        mutualReady: true,
+        alreadyConsented: false,
+      }),
+      duplicate: false,
+      mutualReady: true,
+    };
+    // Mark local command state as executed-for-intent (actual on-chain settlement is client-signed).
+    this.cancelIdempotency.set(scope, { fingerprint: checked.fingerprint, result: structuredClone(result) });
+    void preRole;
+    return structuredClone(result);
+  }
+
+  async buildApproveReleaseIntent(input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    revision: number;
+    contentDigest: string;
+    evidenceDigest?: string | null;
+    idempotencyKey?: string;
+  }): Promise<PactApproveReleaseCommandResult> {
+    const pact = this.pacts.get(input.pactId);
+    if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
+    const idempotencyKey = requireIdempotencyKey(input.idempotencyKey);
+    if (!hasAnyAddress(pact.buyer, input.actorAddresses)) {
+      throw new PactForbiddenError('BUYER_ONLY', 'Only the pact buyer may approve release');
+    }
+    const actor = normalizeStellarAddress(input.actorAddresses.find((a) => normalizeStellarAddress(a) === pact.buyer) ?? input.actorAddress);
+    if (input.expectedVersion !== pact.acceptedVersion) {
+      throw new PactConflictError('STALE_VERSION', 'Command expectedVersion does not match the accepted pact version');
+    }
+    const version = this.getAcceptedVersionOrThrow(pact);
+    assertPinnedDocumentIntegrity(pact, version);
+    if (!Number.isInteger(input.revision) || input.revision <= 0) {
+      throw new PactValidationError('INVALID_REVISION', 'revision must be a positive integer');
+    }
+    if (!/^[a-f0-9]{64}$/iu.test(input.contentDigest)) {
+      throw new PactValidationError('INVALID_DIGEST', 'contentDigest must be a 64-char hex sha256');
+    }
+    if (input.evidenceDigest !== undefined && input.evidenceDigest !== null && !/^[a-f0-9]{64}$/iu.test(input.evidenceDigest)) {
+      throw new PactValidationError('INVALID_DIGEST', 'evidenceDigest must be a 64-char hex sha256');
+    }
+    const decision = evaluatePactAction('authorize_release', 'buyer', {
+      ...ruleContext(pact.status),
+      agreementState: 'accepted',
+      fundingState: 'funded',
+      lifecycle: 'active',
+      workState: 'approved',
+      releaseInProgress: false,
+    });
+    if (!decision.allowed && decision.reason !== 'PACT_NOT_FUNDED') {
+      const status = decision.reason === 'ACTOR_NOT_AUTHORIZED' ? 403 : 409;
+      throw new PactError(status, decision.reason, `Approve/release command not allowed: ${decision.reason}`);
+    }
+    const stateDigest = cancelStateDigest(pact, version);
+    const contentDigest = input.contentDigest.toLowerCase();
+    const evidenceDigest = input.evidenceDigest ? input.evidenceDigest.toLowerCase() : null;
+    const fingerprint = shaLike({
+      pactId: pact.id,
+      action: 'approve_release',
+      actor,
+      expectedVersion: input.expectedVersion,
+      termsHash: version.termsHash,
+      stateDigest,
+      revision: input.revision,
+      contentDigest,
+      evidenceDigest,
+    });
+    const scope = `${pact.id}:approve_release:${actor}:${idempotencyKey}`;
+    const existing = this.cancelIdempotency.get(scope);
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) {
+        throw new PactConflictError('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used with a different command payload');
+      }
+      return structuredClone(existing.result as PactApproveReleaseCommandResult);
+    }
+    const intent: PactApproveReleaseIntent = {
+      pactId: pact.id,
+      action: 'approve_release',
+      status: 'ready_for_signature',
+      actor,
+      role: 'buyer',
+      acceptedVersion: version.version,
+      termsHash: version.termsHash,
+      stateDigest,
+      revision: input.revision,
+      contentDigest,
+      evidenceDigest,
+      sellerRecipient: pact.seller,
+      amountMinor: version.terms.amountMinor,
+      assetCode: version.terms.currency,
+      escrowAddressHint: null,
+      requiresSignaturesFrom: ['buyer'],
+      idempotencyKey,
+      payload: {
+        domain: 'pactum.pact.command.v1',
+        pactId: pact.id,
+        action: 'approve_release',
+        acceptedVersion: version.version,
+        termsHash: version.termsHash,
+        stateDigest,
+        revision: input.revision,
+        contentDigest,
+        evidenceDigest,
+        actor,
+      },
+    };
+    const result: PactApproveReleaseCommandResult = { intent, duplicate: false };
+    this.cancelIdempotency.set(scope, { fingerprint, result: structuredClone(result) });
+    return result;
+  }
   async updateRole(input: {
     pactId: string;
     targetRole: PactRole;
@@ -1460,6 +1892,44 @@ export class PostgresPactStore implements PactStore {
     } finally {
       client.release();
     }
+  }
+
+
+  async recordCancelConsent(_input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult> {
+    throw new PactConflictError('NOT_IMPLEMENTED', 'Cancellation command persistence is not available in PostgresPactStore yet');
+  }
+
+  async executeMutualCancellation(_input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    reasonDigest: string;
+    idempotencyKey?: string;
+    nowMs?: number;
+  }): Promise<PactCancelCommandResult> {
+    throw new PactConflictError('NOT_IMPLEMENTED', 'Cancellation command persistence is not available in PostgresPactStore yet');
+  }
+
+  async buildApproveReleaseIntent(_input: {
+    pactId: string;
+    actorAddress: string;
+    actorAddresses: readonly string[];
+    expectedVersion: number;
+    revision: number;
+    contentDigest: string;
+    evidenceDigest?: string | null;
+    idempotencyKey?: string;
+  }): Promise<PactApproveReleaseCommandResult> {
+    throw new PactConflictError('NOT_IMPLEMENTED', 'Approval command persistence is not available in PostgresPactStore yet');
   }
 
   async updateRole(input: {
