@@ -349,3 +349,46 @@ export {
   type SupportedCurrency,
   type ValidatedSellerTerms,
 } from './sellerAgreementTypes';
+
+// Shared status badges and precision-safe money formatting (PACT-022 / #364).
+export {
+  MONEY_FORMAT_EXAMPLES,
+  formatMoney,
+  formatMoneyFromDecimal,
+  formatMoneyParts,
+  formatMoneySafe,
+  groupIntegerString,
+  type FormatMoneyOptions,
+  type FormatMoneySafeResult,
+  type FormattedMoneyParts,
+  type MoneyDirection,
+  type MoneyFormatExample,
+  type MoneyInputUnit,
+  type MoneySemantic,
+} from '../../lib/moneyFormat';
+export {
+  CORE_PAYMENT_BADGE_CATEGORIES,
+  resolveLegacyStatusBadgeMeta,
+  resolveMobileFlowPaymentState,
+  resolvePaymentBadgeMeta,
+  type CorePaymentBadgeCategory,
+  type LegacyStatusBadgeMeta,
+  type PaymentBadgeCategory,
+  type PaymentBadgeInput,
+  type PaymentStatusBadgeMeta,
+  type StatusBorderStyle,
+  type StatusIconName,
+} from '../../lib/statusPresentation';
+export {
+  LegacyStatusBadge,
+  StatusBadge,
+  StatusIcon,
+  type LegacyStatusBadgeProps,
+  type StatusBadgeProps,
+} from '../../components/StatusBadge';
+export { MoneyAmount, type MoneyAmountProps } from '../../components/MoneyAmount';
+export {
+  StatusAndMoneyReference,
+  type ReferenceViewState,
+  type StatusAndMoneyReferenceProps,
+} from '../../components/StatusAndMoneyReference';
