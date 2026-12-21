@@ -13,14 +13,7 @@ export const PACT_CONTRACT_VERSION = 'pact-009.v1' as const;
 export const PACT_API_VERSION = 'v1' as const;
 
 export type PactLifecycleState =
-  | 'pending'
-  | 'active'
-  | 'fulfilled'
-  | 'late'
-  | 'breached'
-  | 'disputed'
-  | 'refunded'
-  | 'cancelled';
+  'pending' | 'active' | 'fulfilled' | 'late' | 'breached' | 'disputed' | 'refunded' | 'cancelled';
 
 export type PactOutcome = 'fulfilled' | 'late' | 'breached';
 
@@ -78,14 +71,11 @@ const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> =
  * Fails closed when the id or timestamp is not a safe non-negative integer.
  */
 export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
-  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
-    throw new Error('Commitment id cannot be represented exactly as a string id');
-  }
+  formatOnChainId(commitment.id);
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
   }
-  const createdAt =
-    commitment.created_at === undefined ? null : String(commitment.created_at);
+  const createdAt = commitment.created_at === undefined ? null : String(commitment.created_at);
   return {
     contract_version: PACT_CONTRACT_VERSION,
     id: String(commitment.id),
@@ -100,9 +90,7 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
         : LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'fulfilled' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'late' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'breached'
-          ? (LIFECYCLE_BY_LEGACY_STATUS[
-              commitment.outcome
-            ] as PactOutcome)
+          ? (LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] as PactOutcome)
           : null,
     created_at: createdAt,
     attested_at:
@@ -321,6 +309,7 @@ export async function fetchReputationProof(
 export async function fetchCommitments(
   filters: CommitmentFilters = {},
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<Commitment[]> {
   const params = new URLSearchParams();
 
@@ -332,7 +321,7 @@ export async function fetchCommitments(
   const query = params.toString();
   const res = await request<Commitment[] | CommitmentsResponse>(
     `/commitments${query ? `?${query}` : ''}`,
-    { signal },
+    { signal, headers },
   );
   if (Array.isArray(res)) {
     return res;
@@ -397,14 +386,37 @@ export interface EncryptedTermsResponse {
   createdAt: string;
 }
 
-  const query = params.toString()
-  return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`, { signal })
-}
-
-export function fetchCommitment(id: number, signal?: AbortSignal): Promise<Commitment> {
+export function fetchCommitment(id: string | number, signal?: AbortSignal): Promise<Commitment> {
   return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal })
 }
 
-export function fetchPactEvents(pactId: number, signal?: AbortSignal): Promise<PactEvent[]> {
+export function fetchPactEvents(pactId: string | number, signal?: AbortSignal): Promise<PactEvent[]> {
   return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal })
+}
+
+/**
+ * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
+ * The backend never receives plaintext — only an opaque encrypted blob.
+ */
+export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ message: string }> {
+  return request<{ message: string }>('/commitments/encrypted', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Fetches the ciphertext blob for a commitment. Decryption happens in the browser.
+ *
+ * @param commitmentId - The on-chain commitment ID (number as string).
+ */
+export function fetchEncryptedTerms(
+  commitmentId: string,
+  signal?: AbortSignal,
+): Promise<EncryptedTermsResponse> {
+  return request<EncryptedTermsResponse>(
+    `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
+    { signal },
+  );
 }

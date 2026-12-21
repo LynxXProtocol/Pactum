@@ -5,7 +5,7 @@ import {
   OutboxAuthError,
   OutboxStateError,
   computeOutboxBackoffMs,
-} from './index.ts';
+} from './index';
 
 describe('Durable Transactional Job Outbox (#500 / PACT-076)', () => {
   it('commits atomically with state writes, rolls back on domain failure, and deduplicates without repeating settlement', async () => {

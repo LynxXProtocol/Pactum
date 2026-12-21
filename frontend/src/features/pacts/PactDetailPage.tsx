@@ -168,7 +168,7 @@ function TimelineEvent({ event, isLast }: TimelineEventProps) {
 // ─── main component ───────────────────────────────────────────────────────────
 
 export interface PactDetailPageProps {
-  pactId: number | null
+  pactId: string | number | null
   onBack?: () => void
 }
 
