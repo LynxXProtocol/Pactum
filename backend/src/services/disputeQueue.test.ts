@@ -10,7 +10,7 @@ function queue(alerts: EscalationAlert[] = [], now = () => T0) {
     operators: ['op-alice', 'op-bob'],
     escalationThresholdMs: { critical: 15 * 60_000, high: 60 * 60_000 },
     realertIntervalMs: 30 * 60_000,
-    onAlert: (a) => alerts.push(a),
+    onAlert: (a) => { alerts.push(a); },
     now,
   });
 }
