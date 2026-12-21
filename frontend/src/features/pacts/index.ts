@@ -1,4 +1,46 @@
 export { default as PactsDemoMode } from './PactsDemoMode';
+export { default as ReceiptPanel, ReceiptView, type ReceiptPanelProps } from './ReceiptPanel';
+export {
+  RECEIPT_EXPORT_VERSION,
+  RECEIPT_PRIVACY_NOTICE,
+  ReceiptExportError,
+  buildReceiptExport,
+  downloadReceipt,
+  receiptFileName,
+  serializeReceiptCsv,
+  serializeReceiptJson,
+} from './receiptExport';
+export type { ReceiptExportDocument, ReceiptExportFormat } from './receiptExport';
+export {
+  assertPrivateReceipt,
+} from './receiptValidation';
+export {
+  explorerUrl,
+  formatReceiptAmount,
+  getReceiptStatusMeta,
+  isReceiptCompleted,
+} from './receiptFormat';
+export { createHttpReceiptTransport, type ReceiptTransport } from './receiptApi';
+export {
+  createFixtureReceipt,
+  createFixtureReceiptForOutcome,
+  createFixtureReceiptTransport,
+  FIXTURE_RECEIPT_ID,
+  FIXTURE_TX_HASH,
+} from './receiptFixtures';
+export {
+  initialState as initialReceiptState,
+  receiptReducer,
+  type ReceiptAction,
+  type ReceiptExportState,
+  type ReceiptViewState,
+} from './receiptWorkflow';
+export { ReceiptApiError } from './receiptTypes';
+export type {
+  PaymentReceipt,
+  ReceiptAmounts,
+  ReceiptOutcome,
+} from './receiptTypes';
 export {
   DEMO_DISCLAIMER,
   DEMO_EMPTY_MESSAGE,
@@ -73,6 +115,14 @@ export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
 
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
+export {
+  createBrowserPasskeyCapabilityDetector,
+  type PasskeyCapabilityDetector,
+  type PasskeyCapabilityEnvironment,
+  type PasskeyCapabilityResult,
+  type PasskeyUnavailableReason,
+} from './passkeyOnboarding';
 export { NotificationCenter, type NotificationCenterProps } from './NotificationCenter';
 export {
   buildAuthorizedPactRoute,
@@ -125,3 +175,131 @@ export {
   type InboxRole,
   type InboxStatusFilter,
 } from './inboxTypes';
+export {
+  MONEY_ACTION_LABELS,
+  TransactionPreviewBlockedError,
+  buildTransactionPreview,
+  formatPreviewAmount,
+  networkLabelForPassphrase,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+} from '../../lib/transactionPreview';
+export type {
+  MoneyAction,
+  MoneyActionIntent,
+  PreviewAmount,
+  PreviewBlocker,
+  PreviewBlockerCode,
+  PreviewToken,
+  TransactionPreview,
+  TransactionPreviewStatus,
+} from '../../lib/transactionPreview';
+export {
+  TransactionPreviewDialog,
+  TransactionPreviewSummary,
+  useTransactionPreviewGate,
+} from './components/TransactionPreviewDialog';
+
+export {
+  default as PrivateClaimPresentationPanel,
+  PrivateClaimPresentationView,
+  type PrivateClaimPresentationPanelProps,
+  type PrivateClaimPresentationViewProps,
+} from './PrivateClaimPresentationPanel';
+export {
+  PRIVATE_CLAIM_FEATURE_ENV_VAR,
+  PRIVATE_CLAIM_FLAG_DISABLED_MESSAGE,
+  PRIVATE_CLAIM_REVIEW_ENV_VAR,
+  PRIVATE_CLAIM_REVIEW_PENDING_MESSAGE,
+  resolvePrivateClaimFeatureGate,
+  type PrivateClaimDisableReason,
+  type PrivateClaimGateStatus,
+} from './privateClaimGate';
+export {
+  FIXTURE_CLAIM_BASE_TIME_MS,
+  PRIVATE_CLAIM_STATEMENT_ID,
+  PrivateClaimError,
+  assertNoPrivateDisclosure,
+  createFixturePrivateClaimTransport,
+  createPrivateClaimFixture,
+  formatTtlRemaining,
+  isClaimExpired,
+  type PrivateClaimErrorCode,
+  type PrivateClaimPreview,
+  type PrivateClaimShareReceipt,
+  type PrivateClaimTransport,
+  type PrivateClaimViewState,
+  type PublicSignalField,
+} from './privateClaimModel';
+
+export {
+  SellerAgreementPanel,
+  type SellerAgreementPanelProps,
+} from './SellerAgreementPanel';
+export {
+  SellerAgreementDemo,
+  SELLER_DEMO_PREFIX,
+  type SellerAgreementDemoProps,
+  type SellerDemoScenario,
+} from './SellerAgreementDemo';
+export {
+  createFixtureSellerAgreementTransport,
+  createHttpSellerAgreementTransport,
+  type FixtureSellerTransportHandle,
+  type FixtureSellerTransportOptions,
+  type HttpSellerAgreementTransportOptions,
+} from './sellerAgreementApi';
+export {
+  PACT_TERMS_HASH_DOMAIN,
+  PACT_TERMS_HASH_VERSION,
+  SELLER_INTENT_VERSION,
+  SUPPORTED_CURRENCIES,
+  INVITATION_EXPIRY_OPTIONS,
+  buildSellerCanonicalIntent,
+  buildSellerShareUrl,
+  computeClientTermsHash,
+  containsSecretSeed,
+  createDefaultSellerFormValues,
+  deriveInvitationStatus,
+  formatMinorAmount,
+  formValuesFromPactRecord,
+  isValidStellarPublicAddress,
+  normalizeStellarInput,
+  parseDecimalToMinorUnits,
+  toRedactedSellerDiagnostic,
+  truncateSellerAddress,
+  validateSellerAgreementForm,
+} from './sellerAgreementValidation';
+export {
+  createInitialSellerState,
+  resolveBaseStatus,
+  sellerWorkflowReducer,
+  type SellerJourneyStatus,
+  type SellerPendingConfirmation,
+  type SellerRetryRequest,
+  type SellerWorkflowAction,
+  type SellerWorkflowState,
+} from './sellerAgreementWorkflow';
+export {
+  SellerAgreementApiError,
+  type CurrencyConfig,
+  type IssuedShareInvitation,
+  type PactPartySnapshotDto,
+  type PactTermsDto,
+  type SellerAgreementFormValues,
+  type SellerAgreementTransport,
+  type SellerApiErrorCode,
+  type SellerAuthContext,
+  type SellerCanonicalIntent,
+  type SellerFieldErrors,
+  type SellerFieldKey,
+  type SellerIntentAction,
+  type SellerInvitationSummary,
+  type SellerPactRecord,
+  type SellerPactStatus,
+  type SellerPactVersionRecord,
+  type SellerVersionChange,
+  type SellerVersionComparison,
+  type SupportedCurrency,
+  type ValidatedSellerTerms,
+} from './sellerAgreementTypes';

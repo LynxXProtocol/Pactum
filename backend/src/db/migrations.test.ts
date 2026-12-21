@@ -39,7 +39,7 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
       true,
       `Live migrations contain collisions or invalid format: ${result.errors.join('; ')}`,
     );
-    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013', '019']);
     assert.ok(files.length >= 11, `Expected at least 11 migrations, found ${files.length}`);
   });
 
@@ -75,6 +75,15 @@ describe('Migration Prefix Collision Guard (Pactum #232)', () => {
     assert.ok(
       result.errors.some((err: string) => err.includes("Duplicate migration prefix '012'")),
     );
+  });
+
+  it('rejects new files sharing the historical 019 prefix', () => {
+    const result = validateMigrationPrefixList([
+      '019_delivery_revisions.sql',
+      '019_pact_payment_projections.sql',
+      '019_new_feature.sql',
+    ]);
+    assert.equal(result.valid, false);
   });
 
   it('should detect duplicate numeric prefixes across multiple migration files', () => {

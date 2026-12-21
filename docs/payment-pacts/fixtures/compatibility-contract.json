@@ -182,6 +182,39 @@
       "source": "backend/src/routes/proofs.ts:73",
       "successStatuses": [200],
       "errorStatuses": [400, 500]
+    },
+    {
+      "id": "pacts.deliveries.list",
+      "method": "GET",
+      "path": "/api/v1/pacts/:pactId/deliveries",
+      "aliases": [],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/payments.ts:119",
+      "successStatuses": [200],
+      "errorStatuses": [400, 401, 403, 404, 500]
+    },
+    {
+      "id": "pacts.deliveries.submit",
+      "method": "POST",
+      "path": "/api/v1/pacts/:pactId/deliveries",
+      "aliases": [],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/payments.ts:142",
+      "successStatuses": [200, 201],
+      "errorStatuses": [400, 401, 403, 404, 409, 422, 500, 503]
+    },
+    {
+      "id": "pacts.deliveries.approve",
+      "method": "POST",
+      "path": "/api/v1/pacts/:pactId/deliveries/:revision/approve",
+      "aliases": [],
+      "version": "v1",
+      "legacyRead": false,
+      "source": "backend/src/routes/payments.ts:178",
+      "successStatuses": [200],
+      "errorStatuses": [400, 401, 403, 404, 409, 422, 500]
     }
   ],
   "statusMappings": {
