@@ -10,7 +10,7 @@ import type {
   Network,
   PactApprovalDataSource,
   PayoutReleaseGateway,
-} from './types';
+} from './approvalTypes';
 
 export interface UseApprovalReleaseJourneyOptions {
   readonly pactId: string;

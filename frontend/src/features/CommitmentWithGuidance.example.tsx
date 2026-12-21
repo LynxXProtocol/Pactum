@@ -7,7 +7,7 @@
  * This file demonstrates the recommended integration pattern. Copy and adapt for your use case.
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import StuckPaymentGuidance, { type CommitmentWithAssessment } from './StuckPaymentGuidance';
 import EscalationRemedy from './EscalationRemedy';
 

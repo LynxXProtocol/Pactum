@@ -1,3 +1,6 @@
+import type { PactFundingState, PactRuleWorkState } from '@pactum/domain';
+import type { PactRole } from '../../auth/types';
+
 export type PactStatus = 'draft' | 'accepted' | 'frozen' | 'cancelled';
 
 export interface PactTerms {
@@ -9,11 +12,22 @@ export interface PactTerms {
   metadata?: Record<string, string | number | boolean>;
 }
 
+/** Parties whose identity is part of the agreed document. */
+export interface PactPartySnapshot {
+  seller: string;
+  buyer: string | null;
+  resolver: string | null;
+}
+
 export interface PactVersionRecord {
   pactId: string;
   version: number;
   terms: PactTerms;
   termsHash: string;
+  /** Hash encoding that produced `termsHash`; absent on pre-PACT-078 rows. */
+  termsHashVersion?: string;
+  /** Party snapshot captured with this version (optional for legacy rows). */
+  parties?: PactPartySnapshot;
   createdBy: string;
   createdAt: string;
   frozen: boolean;
@@ -28,6 +42,7 @@ export interface PactRecord {
   currentVersion: number;
   acceptedVersion: number | null;
   termsHash: string;
+  termsHashVersion?: string;
   terms: PactTerms;
   createdAt: string;
   updatedAt: string;
@@ -39,6 +54,9 @@ export interface PactInvitationRecord {
   pactId: string;
   version: number;
   termsHash: string;
+  termsHashVersion?: string;
+  /** Parties as they existed when the invitation was issued. */
+  parties?: PactPartySnapshot;
   tokenHash: string;
   tokenPrefix: string;
   createdBy: string;
@@ -63,8 +81,10 @@ export interface InvitationPreview {
   pactId: string;
   version: number;
   termsHash: string;
+  termsHashVersion?: string;
   seller: string;
   resolver: string | null;
+  parties?: PactPartySnapshot;
   intendedBuyer: string | null;
   terms: PactTerms;
   expiresAt: string;
@@ -83,9 +103,20 @@ export class PactError extends Error {
 }
 
 export class PactValidationError extends PactError {
-  constructor(code = 'BAD_REQUEST', message = 'Invalid pact request') {
+  constructor(
+    code = 'BAD_REQUEST',
+    message = 'Invalid pact request',
+    public readonly details?: unknown,
+  ) {
     super(400, code, message);
     this.name = 'PactValidationError';
+  }
+}
+
+export class PactInboxUnavailableError extends PactError {
+  constructor(code = 'INBOX_UNAVAILABLE', message = 'Pact inbox metadata is unavailable') {
+    super(503, code, message);
+    this.name = 'PactInboxUnavailableError';
   }
 }
 
@@ -115,4 +146,49 @@ export class PactGoneError extends PactError {
     super(410, code, message);
     this.name = 'PactGoneError';
   }
+}
+
+export type PactInboxWorkStatus = PactRuleWorkState;
+
+export interface PactInboxItem extends PactRecord {
+  role: PactRole;
+  paymentStatus: PactFundingState;
+  workStatus: PactInboxWorkStatus;
+}
+
+export interface PactInboxFilter {
+  role?: PactRole;
+  payment_status?: PactFundingState;
+  work_status?: PactInboxWorkStatus;
+}
+
+export interface PactInboxAsOf {
+  ledger_sequence: number | null;
+  ledger_hash: string | null;
+  ledger_closed_at: string | null;
+  observed_at: string;
+}
+
+export type PactInboxFreshnessStatus = 'fresh' | 'stale' | 'unknown';
+
+export interface PactInboxFreshness {
+  status: PactInboxFreshnessStatus;
+  age_seconds: number | null;
+  max_age_seconds: number;
+}
+
+export interface PactInboxResponse {
+  items: PactInboxItem[];
+  next_cursor: string | null;
+  limit: number;
+  has_more: boolean;
+  filter: PactInboxFilter;
+  as_of: PactInboxAsOf;
+  freshness: PactInboxFreshness;
+}
+
+export interface PactInboxStoreQuery {
+  role?: PactRole;
+  after?: { time: string; id: string };
+  limit?: number;
 }

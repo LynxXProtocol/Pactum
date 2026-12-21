@@ -1,16 +1,38 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 
 const FEATURE_DIR = import.meta.dirname;
 
+// The demo must remain isolated even when other Pacts features use APIs.
+// Follow local imports and re-exports from the demo entry points.
 function readFeatureSources(): Array<{ name: string; content: string }> {
-  return readdirSync(FEATURE_DIR)
-    .filter((name) => /\.(ts|tsx|css)$/.test(name) && !/\.(test|spec)\.(ts|tsx)$/.test(name))
-    .map((name) => ({
-      name,
-      content: readFileSync(join(FEATURE_DIR, name), 'utf8'),
-    }));
+  const pending = ['PactsDemoMode.tsx', 'PactsDemoMode.css', 'demoEngine.ts', 'demoAgreements.ts']
+    .map((name) => resolve(FEATURE_DIR, name));
+  const seen = new Set<string>();
+  const sources: Array<{ name: string; content: string }> = [];
+  const sourceRoot = resolve(FEATURE_DIR, '../..');
+  while (pending.length) {
+    const file = pending.pop()!;
+    if (seen.has(file)) continue;
+    const localPath = relative(sourceRoot, file);
+    if (localPath.startsWith('..')) throw new Error('Demo import leaves frontend source: ' + file);
+    seen.add(file);
+    const content = readFileSync(file, 'utf8');
+    sources.push({ name: relative(FEATURE_DIR, file), content });
+    const imports = /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?)['"]([^'"]+)['"]/g;
+    for (const match of content.matchAll(imports)) {
+      const specifier = match[1];
+      if (!specifier.startsWith('.')) continue;
+      const base = resolve(dirname(file), specifier);
+      const candidates = [base, base + '.ts', base + '.tsx', base + '.css',
+        base.replace(/\.js$/, '.ts'), resolve(base, 'index.ts'), resolve(base, 'index.tsx')];
+      const dependency = candidates.find((candidate) => existsSync(candidate) && statSync(candidate).isFile());
+      if (!dependency) throw new Error('Unresolved demo import: ' + specifier);
+      pending.push(dependency);
+    }
+  }
+  return sources;
 }
 
 describe('Payment Pacts demo isolation', () => {

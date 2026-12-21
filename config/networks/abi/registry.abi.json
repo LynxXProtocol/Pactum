@@ -1,0 +1,1971 @@
+{
+  "schemaVersion": 1,
+  "contract": "registry",
+  "crate": "registry",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/registry/src/lib.rs",
+  "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
+  "methodCount": 67,
+  "typeCount": 17,
+  "errorCount": 124,
+  "methods": [
+    {
+      "name": "attest",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "outcome",
+          "type": "CommitmentStatus"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "attest_milestone",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "milestone_index",
+          "type": "u32"
+        },
+        {
+          "name": "outcome",
+          "type": "CommitmentStatus"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "batch_create_commitments",
+      "params": [
+        {
+          "name": "params",
+          "type": "Vec<commitments::CommitmentParams>"
+        }
+      ],
+      "returns": "Vec<u64>"
+    },
+    {
+      "name": "cast_dispute_vote",
+      "params": [
+        {
+          "name": "attestor",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "outcome",
+          "type": "CommitmentStatus"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "check_dispute_timeout",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "configure_rollup",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "quorum",
+          "type": "u32"
+        },
+        {
+          "name": "challenge_secs",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "create_commitment",
+      "params": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        },
+        {
+          "name": "resolver_address",
+          "type": "Address"
+        },
+        {
+          "name": "oracle",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "schema_id",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "attestors",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "vote_threshold",
+          "type": "u32"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "create_milestone_commitment",
+      "params": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        },
+        {
+          "name": "resolver_address",
+          "type": "Address"
+        },
+        {
+          "name": "milestone_count",
+          "type": "u32"
+        },
+        {
+          "name": "oracle",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "schema_id",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "attestors",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "vote_threshold",
+          "type": "u32"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "decode_settlement_lifecycle",
+      "params": [
+        {
+          "name": "payload",
+          "type": "Vec<soroban_sdk::Val>"
+        }
+      ],
+      "returns": "Result<events::SettlementLifecycleEvent, Error>"
+    },
+    {
+      "name": "dispute",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "finalize_paid_v2",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "evidence",
+          "type": "reputation::PaidOutcomeRecord"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "finalize_unstake",
+      "params": [
+        {
+          "name": "attestor",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "force_include",
+      "params": [
+        {
+          "name": "submitter",
+          "type": "Address"
+        },
+        {
+          "name": "leaf_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "sequence_id",
+          "type": "u64"
+        },
+        {
+          "name": "proof",
+          "type": "Vec<MerkleNode>"
+        },
+        {
+          "name": "against_batch_seq",
+          "type": "Option<u64>"
+        },
+        {
+          "name": "opened_at",
+          "type": "u64"
+        },
+        {
+          "name": "expected_batch_seq",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "get_arbitrator",
+      "params": [],
+      "returns": "Address"
+    },
+    {
+      "name": "get_arbitrators",
+      "params": [],
+      "returns": "Vec<Address>"
+    },
+    {
+      "name": "get_batch_root",
+      "params": [
+        {
+          "name": "batch_seq",
+          "type": "u64"
+        }
+      ],
+      "returns": "Option<BatchRootRecord>"
+    },
+    {
+      "name": "get_commitment",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Commitment"
+    },
+    {
+      "name": "get_encrypted_trust_score",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "he_reputation::EncryptedScore"
+    },
+    {
+      "name": "get_forced_inclusion",
+      "params": [
+        {
+          "name": "leaf_hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "Option<ForcedInclusionRecord>"
+    },
+    {
+      "name": "get_milestone",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "milestone_index",
+          "type": "u32"
+        }
+      ],
+      "returns": "Option<CommitmentStatus>"
+    },
+    {
+      "name": "get_pact_bridge",
+      "params": [],
+      "returns": "Option<Address>"
+    },
+    {
+      "name": "get_paid_outcome",
+      "params": [
+        {
+          "name": "commitment_id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Option<reputation::PaidOutcomeRecord>"
+    },
+    {
+      "name": "get_paid_reputation",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "reputation::PaidReputation"
+    },
+    {
+      "name": "get_pause_guardian",
+      "params": [],
+      "returns": "Option<Address>"
+    },
+    {
+      "name": "get_provider_pin_v2",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        }
+      ],
+      "returns": "Option<BytesN<32>>"
+    },
+    {
+      "name": "get_recommended_fee",
+      "params": [],
+      "returns": "i128"
+    },
+    {
+      "name": "get_reputation",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "reputation::Reputation"
+    },
+    {
+      "name": "get_reputation_v2",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "reputation::ReputationV2"
+    },
+    {
+      "name": "get_stake_info",
+      "params": [
+        {
+          "name": "attestor",
+          "type": "Address"
+        }
+      ],
+      "returns": "AttestorStake"
+    },
+    {
+      "name": "get_trust_score",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "Option<u32>"
+    },
+    {
+      "name": "get_upgrade_admin",
+      "params": [],
+      "returns": "Option<Address>"
+    },
+    {
+      "name": "init_upgrade_admin",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "initialize",
+      "params": [
+        {
+          "name": "arbitrators",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "is_exit_paused",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "is_intake_paused",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "is_overdue",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "is_paused",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "is_upgrade_immutable",
+      "params": [],
+      "returns": "bool"
+    },
+    {
+      "name": "last_batch_seq",
+      "params": [],
+      "returns": "u64"
+    },
+    {
+      "name": "migrate_commitment",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Commitment"
+    },
+    {
+      "name": "migrate_reputation_batch",
+      "params": [
+        {
+          "name": "addresses",
+          "type": "Vec<Address>"
+        }
+      ],
+      "returns": "u32"
+    },
+    {
+      "name": "migration_pending",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "pause",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "pause_exit",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "pause_intake",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "pin_provider_implementation_v2",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "quarantine_provider_v2",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "request_unstake",
+      "params": [
+        {
+          "name": "attestor",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "resolve_dispute",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "final_outcome",
+          "type": "CommitmentStatus"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "restore_reputation",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "restore_trust_history",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "schema_version",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "set_dispute_token",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "set_pact_bridge",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "bridge",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "set_pause_guardian",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "guardian",
+          "type": "Option<Address>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "set_staking_token",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "set_upgrade_admin",
+      "params": [
+        {
+          "name": "new_admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "stake_attestor",
+      "params": [
+        {
+          "name": "attestor",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "submit_batch_root",
+      "params": [
+        {
+          "name": "submitter",
+          "type": "Address"
+        },
+        {
+          "name": "batch_root",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "batch_seq",
+          "type": "u64"
+        },
+        {
+          "name": "signers",
+          "type": "Vec<Address>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "submit_encrypted_outcome",
+      "params": [
+        {
+          "name": "address",
+          "type": "Address"
+        },
+        {
+          "name": "enc_outcome",
+          "type": "he_reputation::EncryptedScore"
+        },
+        {
+          "name": "outcome_kind",
+          "type": "u32"
+        },
+        {
+          "name": "proof",
+          "type": "he_reputation::RangeProof"
+        },
+        {
+          "name": "pk_n",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "unpause",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "unpause_exit",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "unpause_intake",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "update_fee_oracle",
+      "params": [
+        {
+          "name": "observed_fee",
+          "type": "i128"
+        }
+      ],
+      "returns": "fee_oracle::OracleState"
+    },
+    {
+      "name": "upgrade",
+      "params": [
+        {
+          "name": "new_wasm_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "new_schema_version",
+          "type": "u32"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "verify_provider_hash_v2",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "verify_provider_upgrade_v2",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "schema",
+          "type": "u32"
+        }
+      ],
+      "returns": "()"
+    }
+  ],
+  "types": [
+    {
+      "name": "commitments::Commitment",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        },
+        {
+          "name": "status",
+          "type": "CommitmentStatus"
+        },
+        {
+          "name": "created_at",
+          "type": "u64"
+        },
+        {
+          "name": "attested_at",
+          "type": "Option<u64>"
+        },
+        {
+          "name": "resolver_address",
+          "type": "Address"
+        },
+        {
+          "name": "oracle",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "schema_id",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "attestors",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "counters",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "commitments::CommitmentParams",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "counterparty",
+          "type": "Address"
+        },
+        {
+          "name": "terms_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "due_at",
+          "type": "u64"
+        },
+        {
+          "name": "resolver_address",
+          "type": "Address"
+        },
+        {
+          "name": "oracle",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "schema_id",
+          "type": "Option<u32>"
+        },
+        {
+          "name": "attestors",
+          "type": "Vec<Address>"
+        },
+        {
+          "name": "vote_threshold",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "commitments::CommitmentStatus",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Pending",
+          "value": 0
+        },
+        {
+          "name": "Fulfilled",
+          "value": 1
+        },
+        {
+          "name": "Late",
+          "value": 2
+        },
+        {
+          "name": "Breached",
+          "value": 3
+        },
+        {
+          "name": "Disputed",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "events::SettlementLifecycleEvent",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "operation_id",
+          "type": "u64"
+        },
+        {
+          "name": "kind",
+          "type": "SettlementLifecycleKind"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "asset",
+          "type": "Option<Address>"
+        },
+        {
+          "name": "network",
+          "type": "Option<BytesN<32>>"
+        }
+      ]
+    },
+    {
+      "name": "events::SettlementLifecycleKind",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Created",
+          "value": 0
+        },
+        {
+          "name": "Attested",
+          "value": 1
+        },
+        {
+          "name": "Disputed",
+          "value": 2
+        },
+        {
+          "name": "Resolved",
+          "value": 3
+        },
+        {
+          "name": "Confirmed",
+          "value": 4
+        },
+        {
+          "name": "Failed",
+          "value": 5
+        },
+        {
+          "name": "MilestoneAttested",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "name": "fee_oracle::OracleState",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "recommended_fee",
+          "type": "i128"
+        },
+        {
+          "name": "integral",
+          "type": "i128"
+        },
+        {
+          "name": "prev_error",
+          "type": "i128"
+        },
+        {
+          "name": "last_ledger",
+          "type": "u32"
+        },
+        {
+          "name": "observation_count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "he_reputation::EncryptedScore",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "lo",
+          "type": "u64"
+        },
+        {
+          "name": "hi",
+          "type": "u64"
+        },
+        {
+          "name": "count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "he_reputation::RangeProof",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "commitment",
+          "type": "u64"
+        },
+        {
+          "name": "witness_a",
+          "type": "u64"
+        },
+        {
+          "name": "witness_b",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "reputation::PaidOutcomeKind",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Paid",
+          "value": 1
+        },
+        {
+          "name": "Late",
+          "value": 2
+        },
+        {
+          "name": "SplitResolved",
+          "value": 3
+        },
+        {
+          "name": "Refunded",
+          "value": 4
+        },
+        {
+          "name": "Cancelled",
+          "value": 5
+        }
+      ]
+    },
+    {
+      "name": "reputation::PaidOutcomeRecord",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "commitment_id",
+          "type": "u64"
+        },
+        {
+          "name": "pact_id_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "settlement_digest",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        },
+        {
+          "name": "buyer",
+          "type": "Address"
+        },
+        {
+          "name": "seller",
+          "type": "Address"
+        },
+        {
+          "name": "paid_amount",
+          "type": "i128"
+        },
+        {
+          "name": "refund_amount",
+          "type": "i128"
+        },
+        {
+          "name": "kind",
+          "type": "PaidOutcomeKind"
+        },
+        {
+          "name": "finalized_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "reputation::PaidReputation",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "paid_count",
+          "type": "u32"
+        },
+        {
+          "name": "late_count",
+          "type": "u32"
+        },
+        {
+          "name": "split_resolved_count",
+          "type": "u32"
+        },
+        {
+          "name": "refunded_count",
+          "type": "u32"
+        },
+        {
+          "name": "cancelled_count",
+          "type": "u32"
+        },
+        {
+          "name": "total_paid_volume",
+          "type": "i128"
+        },
+        {
+          "name": "total_refunded_volume",
+          "type": "i128"
+        },
+        {
+          "name": "updated_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "reputation::Reputation",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "fulfilled_count",
+          "type": "u32"
+        },
+        {
+          "name": "late_count",
+          "type": "u32"
+        },
+        {
+          "name": "breached_count",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "reputation::ReputationV2",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "fulfilled_count",
+          "type": "u32"
+        },
+        {
+          "name": "late_count",
+          "type": "u32"
+        },
+        {
+          "name": "breached_count",
+          "type": "u32"
+        },
+        {
+          "name": "direct_count",
+          "type": "u64"
+        },
+        {
+          "name": "attested_count",
+          "type": "u64"
+        },
+        {
+          "name": "updated_at",
+          "type": "u64"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "rollup::BatchRootRecord",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "root",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "batch_seq",
+          "type": "u64"
+        },
+        {
+          "name": "submitted_at",
+          "type": "u64"
+        },
+        {
+          "name": "submitter",
+          "type": "Address"
+        }
+      ]
+    },
+    {
+      "name": "rollup::ForcedInclusionRecord",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "leaf_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "sequence_id",
+          "type": "u64"
+        },
+        {
+          "name": "included_at",
+          "type": "u64"
+        },
+        {
+          "name": "submitter",
+          "type": "Address"
+        },
+        {
+          "name": "against_root",
+          "type": "Option<BytesN<32>>"
+        }
+      ]
+    },
+    {
+      "name": "rollup::MerkleNode",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "sibling",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "is_right",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "staking::AttestorStake",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "staked",
+          "type": "i128"
+        },
+        {
+          "name": "unbonding_until",
+          "type": "Option<u64>"
+        },
+        {
+          "name": "locked",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "enum": "Error",
+      "name": "DueAtInPast",
+      "code": 1
+    },
+    {
+      "enum": "Error",
+      "name": "CommitmentNotFound",
+      "code": 2
+    },
+    {
+      "enum": "Error",
+      "name": "AlreadyResolved",
+      "code": 3
+    },
+    {
+      "enum": "Error",
+      "name": "Unauthorized",
+      "code": 4
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidOutcome",
+      "code": 5
+    },
+    {
+      "enum": "Error",
+      "name": "AlreadyInitialized",
+      "code": 6
+    },
+    {
+      "enum": "Error",
+      "name": "NotArbitrator",
+      "code": 7
+    },
+    {
+      "enum": "Error",
+      "name": "DisputeWindowExpired",
+      "code": 8
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidTransition",
+      "code": 9
+    },
+    {
+      "enum": "Error",
+      "name": "NotInitialized",
+      "code": 10
+    },
+    {
+      "enum": "Error",
+      "name": "NotAuthorized",
+      "code": 11
+    },
+    {
+      "enum": "Error",
+      "name": "Overflow",
+      "code": 12
+    },
+    {
+      "enum": "Error",
+      "name": "ReentrantCall",
+      "code": 13
+    },
+    {
+      "enum": "Error",
+      "name": "UpgradeAdminNotSet",
+      "code": 14
+    },
+    {
+      "enum": "Error",
+      "name": "UpgradeAdminAlreadySet",
+      "code": 15
+    },
+    {
+      "enum": "Error",
+      "name": "SchemaDowngrade",
+      "code": 16
+    },
+    {
+      "enum": "Error",
+      "name": "UnsupportedSchemaVersion",
+      "code": 17
+    },
+    {
+      "enum": "Error",
+      "name": "MigrationNotEnabled",
+      "code": 18
+    },
+    {
+      "enum": "Error",
+      "name": "BatchTooLarge",
+      "code": 19
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidMilestoneCount",
+      "code": 20
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidMilestoneIndex",
+      "code": 21
+    },
+    {
+      "enum": "Error",
+      "name": "MilestoneAlreadyAttested",
+      "code": 22
+    },
+    {
+      "enum": "Error",
+      "name": "MilestoneOutOfOrder",
+      "code": 23
+    },
+    {
+      "enum": "Error",
+      "name": "EmptyArbitratorSet",
+      "code": 24
+    },
+    {
+      "enum": "Error",
+      "name": "AlreadyVoted",
+      "code": 25
+    },
+    {
+      "enum": "Error",
+      "name": "InsufficientStake",
+      "code": 26
+    },
+    {
+      "enum": "Error",
+      "name": "UnbondingPending",
+      "code": 27
+    },
+    {
+      "enum": "Error",
+      "name": "UnbondingNotElapsed",
+      "code": 28
+    },
+    {
+      "enum": "Error",
+      "name": "DisputeActive",
+      "code": 29
+    },
+    {
+      "enum": "Error",
+      "name": "StakingTokenNotSet",
+      "code": 30
+    },
+    {
+      "enum": "Error",
+      "name": "ZeroAmount",
+      "code": 31
+    },
+    {
+      "enum": "Error",
+      "name": "NotAttestor",
+      "code": 32
+    },
+    {
+      "enum": "Error",
+      "name": "AttestorAlreadyVoted",
+      "code": 33
+    },
+    {
+      "enum": "Error",
+      "name": "ThresholdInvalid",
+      "code": 34
+    },
+    {
+      "enum": "Error",
+      "name": "VotingClosed",
+      "code": 35
+    },
+    {
+      "enum": "Error",
+      "name": "VotesNotMet",
+      "code": 36
+    },
+    {
+      "enum": "Error",
+      "name": "UseVotingResolution",
+      "code": 37
+    },
+    {
+      "enum": "Error",
+      "name": "ProtocolPaused",
+      "code": 38
+    },
+    {
+      "enum": "Error",
+      "name": "ReputationArchived",
+      "code": 39
+    },
+    {
+      "enum": "Error",
+      "name": "DisputeTokenNotSet",
+      "code": 40
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidDisputeStakeAmount",
+      "code": 41
+    },
+    {
+      "enum": "Error",
+      "name": "RollupChallengePending",
+      "code": 42
+    },
+    {
+      "enum": "Error",
+      "name": "RollupProofInvalid",
+      "code": 43
+    },
+    {
+      "enum": "Error",
+      "name": "OracleNotInitialized",
+      "code": 44
+    },
+    {
+      "enum": "Error",
+      "name": "NotAdmin",
+      "code": 45
+    },
+    {
+      "enum": "Error",
+      "name": "AdminAlreadySet",
+      "code": 46
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidRangeProof",
+      "code": 47
+    },
+    {
+      "enum": "Error",
+      "name": "IntakePaused",
+      "code": 48
+    },
+    {
+      "enum": "Error",
+      "name": "ExitPaused",
+      "code": 49
+    },
+    {
+      "enum": "Error",
+      "name": "NotPauseGuardian",
+      "code": 50
+    },
+    {
+      "enum": "Error",
+      "name": "PactBridgeNotSet",
+      "code": 51
+    },
+    {
+      "enum": "Error",
+      "name": "NotPactBridge",
+      "code": 52
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidSettlementEvidence",
+      "code": 53
+    },
+    {
+      "enum": "Error",
+      "name": "PaidOutcomeAlreadyFinalized",
+      "code": 54
+    },
+    {
+      "enum": "Error",
+      "name": "SelfAttestationForbidden",
+      "code": 55
+    },
+    {
+      "enum": "Error",
+      "name": "UnsupportedEventVersion",
+      "code": 56
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidEventPayload",
+      "code": 57
+    },
+    {
+      "enum": "Error",
+      "name": "EventVersionMismatch",
+      "code": 58
+    },
+    {
+      "enum": "Error",
+      "name": "ProviderImplementationNotPinned",
+      "code": 59
+    },
+    {
+      "enum": "Error",
+      "name": "ProviderImplementationMismatch",
+      "code": 60
+    },
+    {
+      "enum": "Error",
+      "name": "UnsupportedProviderUpgrade",
+      "code": 61
+    },
+    {
+      "enum": "Error",
+      "name": "ProviderQuarantined",
+      "code": 62
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "DueAtInPast",
+      "code": 1
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "CommitmentNotFound",
+      "code": 2
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "AlreadyResolved",
+      "code": 3
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "Unauthorized",
+      "code": 4
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidOutcome",
+      "code": 5
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "AlreadyInitialized",
+      "code": 6
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotArbitrator",
+      "code": 7
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "DisputeWindowExpired",
+      "code": 8
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidTransition",
+      "code": 9
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotInitialized",
+      "code": 10
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotAuthorized",
+      "code": 11
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "Overflow",
+      "code": 12
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ReentrantCall",
+      "code": 13
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UpgradeAdminNotSet",
+      "code": 14
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UpgradeAdminAlreadySet",
+      "code": 15
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "SchemaDowngrade",
+      "code": 16
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UnsupportedSchemaVersion",
+      "code": 17
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "MigrationNotEnabled",
+      "code": 18
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "BatchTooLarge",
+      "code": 19
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidMilestoneCount",
+      "code": 20
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidMilestoneIndex",
+      "code": 21
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "MilestoneAlreadyAttested",
+      "code": 22
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "MilestoneOutOfOrder",
+      "code": 23
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "EmptyArbitratorSet",
+      "code": 24
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "AlreadyVoted",
+      "code": 25
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InsufficientStake",
+      "code": 26
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UnbondingPending",
+      "code": 27
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UnbondingNotElapsed",
+      "code": 28
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "DisputeActive",
+      "code": 29
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "StakingTokenNotSet",
+      "code": 30
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ZeroAmount",
+      "code": 31
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotAttestor",
+      "code": 32
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "AttestorAlreadyVoted",
+      "code": 33
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ThresholdInvalid",
+      "code": 34
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "VotingClosed",
+      "code": 35
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "VotesNotMet",
+      "code": 36
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "UseVotingResolution",
+      "code": 37
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ProtocolPaused",
+      "code": 38
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ReputationArchived",
+      "code": 39
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "DisputeTokenNotSet",
+      "code": 40
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidDisputeStakeAmount",
+      "code": 41
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "RollupChallengePending",
+      "code": 42
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "RollupProofInvalid",
+      "code": 43
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "OracleNotInitialized",
+      "code": 44
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotAdmin",
+      "code": 45
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "AdminAlreadySet",
+      "code": 46
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "InvalidRangeProof",
+      "code": 47
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "IntakePaused",
+      "code": 48
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "ExitPaused",
+      "code": 49
+    },
+    {
+      "enum": "RegistryErrorCodes",
+      "name": "NotPauseGuardian",
+      "code": 50
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "PactBridgeNotSet",
+      "code": 51
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "NotPactBridge",
+      "code": 52
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "InvalidSettlementEvidence",
+      "code": 53
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "PaidOutcomeAlreadyFinalized",
+      "code": 54
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "SelfAttestationForbidden",
+      "code": 55
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "UnsupportedEventVersion",
+      "code": 56
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "InvalidEventPayload",
+      "code": 57
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "EventVersionMismatch",
+      "code": 58
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "ProviderImplementationNotPinned",
+      "code": 59
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "ProviderImplementationMismatch",
+      "code": 60
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "UnsupportedProviderUpgrade",
+      "code": 61
+    },
+    {
+      "enum": "SettlementErrorCodes",
+      "name": "ProviderQuarantined",
+      "code": 62
+    }
+  ]
+}

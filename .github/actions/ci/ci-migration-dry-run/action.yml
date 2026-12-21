@@ -1,0 +1,69 @@
+name: Migration Dry-Run
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Set up Node.js (.nvmrc)
+    uses: actions/setup-node@v4
+    with:
+      node-version-file: .nvmrc
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
+  - name: Cache npm dependencies
+    uses: actions/cache@v4
+    with:
+      path: ~/.npm
+      key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
+      restore-keys: |
+        ${{ runner.os }}-node-
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
+  - name: Install backend dependencies
+    run: npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
+    shell: bash
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
+  - name: Build settlement dependency
+    run: npm run build -w packages/settlement
+    shell: bash
+  - name: Build backend
+    working-directory: backend
+    run: npm run build
+    shell: bash
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
+  - name: Verify unique numeric IDs and migration prefixes (Issue
+    run: node scripts/ci/check-numeric-ids.mjs
+    shell: bash
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
+  - name: Run migration dry-run against ephemeral TimescaleDB
+    working-directory: backend
+    run: node dist/db/migrate-dry-run.js
+    shell: bash
+    env:
+      TIMESCALEDB_HOST: localhost
+      TIMESCALEDB_PORT: 5432
+      TIMESCALEDB_DATABASE: pactum_migration_test
+      TIMESCALEDB_USER: postgres
+      TIMESCALEDB_PASSWORD: postgres
