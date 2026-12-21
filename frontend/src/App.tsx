@@ -40,6 +40,7 @@ import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
   PactsDemoMode,
+  PrivateClaimPresentationPanel,
   SellerProfilePanel,
   isValidSellerAddress,
   normalizeSellerAddress,
@@ -1053,7 +1054,9 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'seller-profile'
+                  : activePage === 'private-claim'
+                     ? 'Private Claim'
+                     : activePage === 'seller-profile'
                     ? 'Seller Profile'
                     : activePage === 'commitments'
                       ? 'Commitments'
@@ -2252,9 +2255,12 @@ export default function App() {
                 during payment-shell startup. Disabled builds get an explicit
                 notice instead of the panel. */}
             {activePage === 'reputation' && (
-              <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
-                <RollupStatusPanel demoMode />
-              </ExperimentalFeatureGate>
+              <>
+                <PrivateClaimPresentationPanel walletAddress={wallet.address} />
+                <ExperimentalFeatureGate feature="rollup" loadingLabel="Optimistic Rollup">
+                  <RollupStatusPanel demoMode />
+                </ExperimentalFeatureGate>
+              </>
             )}
           </section>
 
