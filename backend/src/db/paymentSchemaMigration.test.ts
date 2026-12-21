@@ -69,27 +69,27 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
     }
   });
 
-  it('adds migration 015 after the snapshot with a unique sequential prefix', () => {
+  it('adds migration 020 after the snapshot with a unique sequential prefix', () => {
     const snapshot = readSnapshot();
     const files = fs.readdirSync(migrationsDir).filter((file) => file.endsWith('.sql'));
     const result = validateMigrationPrefixList(files);
     assert.equal(result.valid, true, result.errors.join('; '));
 
-    const newFiles = files.filter((file) => file >= '019').sort();
-    assert.deepEqual(newFiles, ['019_payment_schema_baseline.sql']);
-    assert.equal(result.prefixMap.get('019')?.length, 1, 'Prefix 015 must remain unique');
+    const newFiles = files.filter((file) => file >= '020').sort();
+    assert.deepEqual(newFiles, ['020_payment_schema_baseline.sql']);
+    assert.equal(result.prefixMap.get('020')?.length, 1, 'Prefix 020 must remain unique');
     assert.ok(
       files.every(
         (file) => snapshot.legacyMigrations.some((e) => e.file === file) || file >= '015',
       ),
     );
-    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013']);
+    assert.deepEqual([...result.duplicates.keys()].sort(), ['012', '013', '019']);
   });
 
-  it('migration 015 is additive, idempotent, and does not alter legacy relations', () => {
+  it('migration 020 is additive, idempotent, and does not alter legacy relations', () => {
     const snapshot = readSnapshot();
     const sql = fs.readFileSync(
-      path.join(migrationsDir, '019_payment_schema_baseline.sql'),
+      path.join(migrationsDir, '020_payment_schema_baseline.sql'),
       'utf8',
     );
     const clean = stripSqlComments(sql);
@@ -103,7 +103,7 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
     assert.deepEqual(
       destructiveStatements,
       [],
-      'Migration 015 must not contain destructive or privilege-changing statements',
+      'Migration 020 must not contain destructive or privilege-changing statements',
     );
 
     for (const legacyTable of snapshot.legacyTables) {
@@ -114,7 +114,7 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
       assert.equal(
         pattern.test(clean),
         false,
-        `Migration 015 must not touch legacy relation ${legacyTable}`,
+        `Migration 020 must not touch legacy relation ${legacyTable}`,
       );
     }
 
@@ -126,10 +126,10 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
     assert.match(clean, /WHEN 'cancelled' THEN NULL/);
   });
 
-  it('manual rollback removes only 015 objects and leaves the prior schema recoverable', () => {
+  it('manual rollback removes only 020 objects and leaves the prior schema recoverable', () => {
     const snapshot = readSnapshot();
     const rollbackSql = fs.readFileSync(
-      path.join(rollbacksDir, '019_payment_schema_baseline_rollback.sql'),
+      path.join(rollbacksDir, '020_payment_schema_baseline_rollback.sql'),
       'utf8',
     );
     const cleanRollback = stripSqlComments(rollbackSql);
@@ -157,7 +157,7 @@ describe('Additive payment-schema migration baseline (PACT-020 / #399)', () => {
 
     // Simulate apply then manual recovery against the realistic prior snapshot.
     const migration = listedObjects(
-      fs.readFileSync(path.join(migrationsDir, '019_payment_schema_baseline.sql'), 'utf8'),
+      fs.readFileSync(path.join(migrationsDir, '020_payment_schema_baseline.sql'), 'utf8'),
     );
     const afterApply = new Set([...snapshot.legacyTables, ...migration.tables]);
     assert.equal(afterApply.size, snapshot.legacyTables.length + 2);

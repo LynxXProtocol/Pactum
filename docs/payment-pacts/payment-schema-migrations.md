@@ -1,8 +1,9 @@
 # Additive payment-schema migration baseline (PACT-020 / #399)
 
-Migration `019_payment_schema_baseline.sql` introduces the payment-domain
-tables without editing any historical migration. Historical files
-`001`..`014` keep their original bytes and recorded SHA-256 checksums.
+Migration `020_payment_schema_baseline.sql` introduces the payment-domain
+tables without editing any historical migration. Historical files keep their
+original bytes and recorded SHA-256 checksums; the deterministic snapshot pins
+`001`..`014`.
 
 ## Forward-only boundaries
 
@@ -11,7 +12,7 @@ tables without editing any historical migration. Historical files
   and a changed file fails the migration run.
 - **Additive DDL only.** A new migration may create new tables, indexes, and
   views. It must not rename, drop, truncate, or rewrite legacy tables or
-  rewrite historical rows. Changes after `015` use `016_`, `017_`, and so on.
+  rewrite historical rows. Changes after `020` use `021_`, `022_`, and so on.
 - **Idempotent retries.** New objects use `IF NOT EXISTS` where PostgreSQL
   supports it. `payment_pact_legacy_projection` uses `CREATE OR REPLACE VIEW`
   for its new, uniquely named view.
@@ -32,11 +33,11 @@ tables without editing any historical migration. Historical files
 
 Read paths must handle both states during rollout:
 
-1. **Before 015**: no `payment_pacts` row exists. Serve the legacy read shape
+1. **Before 020**: no `payment_pacts` row exists. Serve the legacy read shape
    from existing tables, and do not infer a receipt from a legacy status.
-2. **After 015, row missing**: treat the pact as legacy/unprojected. Do not
+2. **After 020, row missing**: treat the pact as legacy/unprojected. Do not
    create a payment row during a read.
-3. **After 015, row present**: use `payment_pacts` for payment state; the
+3. **After 020, row present**: use `payment_pacts` for payment state; the
    projection view is only a legacy display adapter.
 
 ## Rollback and recovery strategy
@@ -50,20 +51,20 @@ prior-schema snapshot.
    pg_dump --schema-only --file=prior-014-schema.sql "$DATABASE_URL"
    pg_dump --format=custom --file=prior-014-full.dump "$DATABASE_URL"
    ```
-2. **If 015 fails during apply**, the runner transaction rolls back
-   automatically. Fix the migration and deploy a new file; do not edit 015 after
+2. **If 020 fails during apply**, the runner transaction rolls back
+   automatically. Fix the migration and deploy a new file; do not edit 020 after
    any environment has applied it.
-3. **If 015 applied but must be reverted**, stop all writers, take a fresh
+3. **If 020 applied but must be reverted**, stop all writers, take a fresh
    backup, and reconcile any pending payment against canonical chain state.
-   Then apply `backend/src/db/rollbacks/019_payment_schema_baseline_rollback.sql`
+   Then apply `backend/src/db/rollbacks/020_payment_schema_baseline_rollback.sql`
    manually:
    ```sh
-   psql "$DATABASE_URL" -f backend/src/db/rollbacks/019_payment_schema_baseline_rollback.sql
+   psql "$DATABASE_URL" -f backend/src/db/rollbacks/020_payment_schema_baseline_rollback.sql
    ```
    The script drops only the projection view, `payment_events`, and
    `payment_pacts`. Legacy tables and `schema_migrations` stay intact. Delete
-   the 015 row from `schema_migrations` only if the schema is confirmed back at
-   014 and the migration will be re-applied later.
+   the 020 row from `schema_migrations` only if the schema is confirmed back at
+   019 and the migration will be re-applied later.
 4. **If the database is restored from the prior snapshot**, verify legacy
    tables and checksums match the snapshot, then roll forward again when ready.
 5. **Prefer forward repair** once payment rows exist: add a new migration that
@@ -74,11 +75,11 @@ prior-schema snapshot.
 
 - `backend/tests/fixtures/payment-schema-prior-014.json` records every legacy
   migration filename and SHA-256 checksum, plus the legacy table names present
-  before 015.
+  before 020.
 - `backend/src/db/paymentSchemaMigration.test.ts` verifies:
   - all prior migration checksums still match the snapshot;
-  - migration 015 is purely additive and references no legacy table;
-  - the rollback script removes only objects created by 015 and leaves legacy
+  - migration 020 is purely additive and references no legacy table;
+  - the rollback script removes only objects created by 020 and leaves legacy
     tables and migration history alone;
   - a simulated apply/recovery keeps the prior schema snapshot intact and
     round-trips the migration boundary.

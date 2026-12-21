@@ -1,6 +1,6 @@
--- Migration 015: additive payment-domain schema baseline (PACT-020 / #399).
+-- Migration 020: additive payment-domain schema baseline (PACT-020 / #399).
 --
--- Forward-only. Historical migrations 001..014 are immutable and are not
+-- Forward-only. Historical migrations 001..019 are immutable and are not
 -- edited here. Every statement below is additive: new objects use the
 -- `payment_` prefix, do not alter or drop legacy tables, and use IF NOT EXISTS
 -- so a retried migration is idempotent. There is deliberately no foreign key
@@ -9,7 +9,7 @@
 --
 -- The migration runner (`timescale.ts`) applies this file in one transaction
 -- and records its checksum in `schema_migrations`. Rollback is manual, from
--- `src/db/rollbacks/019_payment_schema_baseline_rollback.sql`, after the
+-- `src/db/rollbacks/020_payment_schema_baseline_rollback.sql`, after the
 -- recovery checks in docs/payment-pacts/payment-schema-migrations.md.
 
 CREATE TABLE IF NOT EXISTS payment_pacts (

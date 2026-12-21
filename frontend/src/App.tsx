@@ -71,7 +71,12 @@ interface CommitmentItemProps {
   onViewDetail?: (id: string) => void;
 }
 
-function CommitmentItem({ commitment, connectedAddress, provider, onViewDetail }: CommitmentItemProps) {
+function CommitmentItem({
+  commitment,
+  connectedAddress,
+  provider,
+  onViewDetail,
+}: CommitmentItemProps) {
   const [showDecryptModal, setShowDecryptModal] = useState(false);
   const [ciphertext, setCiphertext] = useState<string | null>(null);
   const [loadingCiphertext, setLoadingCiphertext] = useState(false);
@@ -95,7 +100,13 @@ function CommitmentItem({ commitment, connectedAddress, provider, onViewDetail }
 
   return (
     <>
-      <div className="commitment-item" key={commitment.id} data-testid={`commitment-item-${commitment.id}`} style={{ cursor: onViewDetail ? 'pointer' : 'default' }} onClick={() => onViewDetail?.(commitment.id)}>
+      <div
+        className="commitment-item"
+        key={commitment.id}
+        data-testid={`commitment-item-${commitment.id}`}
+        style={{ cursor: onViewDetail ? 'pointer' : 'default' }}
+        onClick={() => onViewDetail?.(commitment.id)}
+      >
         <div className="commitment-avatar" style={{ background: '#e8e4f3', color: '#5b4d8a' }}>
           {commitment.issuer.charAt(0)}
         </div>
@@ -142,7 +153,10 @@ function CommitmentItem({ commitment, connectedAddress, provider, onViewDetail }
             <button
               type="button"
               id={`decrypt-btn-${commitment.id}`}
-              onClick={(event) => { event.stopPropagation(); void handleDecryptClick(); }}
+              onClick={(event) => {
+                event.stopPropagation();
+                void handleDecryptClick();
+              }}
               disabled={loadingCiphertext}
               style={{
                 display: 'inline-flex',
@@ -294,7 +308,8 @@ export default function App() {
   const [sellerFormError, setSellerFormError] = useState<string | null>(null);
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
   const [buyerFundingScenario, setBuyerFundingScenario] = useState<FixtureScenario>('happy');
-  const [sellerAgreementScenario, setSellerAgreementScenario] = useState<SellerDemoScenario>('ready');
+  const [sellerAgreementScenario, setSellerAgreementScenario] =
+    useState<SellerDemoScenario>('ready');
   const sellerAgreementTransport = useMemo(() => createHttpSellerAgreementTransport(), []);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -1128,69 +1143,43 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'delivery'
-                        ? 'Proof of Delivery'
-                        : activePage === 'attest'
-                          ? 'Attest'
-                          : activePage === 'dispute'
-                            ? 'Raise Dispute'
-                            : activePage === 'resolve'
-                              ? 'Resolve Dispute'
-                              : activePage === 'lookup'
-                                ? 'Get Commitment'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : activePage === 'mobile-flows'
-                                    ? 'Payment Pacts Flows'
-                                    : activePage === 'mesh'
-                                      ? 'BFT Mesh Network'
-                                      : activePage === 'initialize'
-                                        ? 'Initialize'
-                                        : activePage === 'demo'
-                                          ? 'Demo Mode'
-                                          : 'Dashboard'}
-                  : activePage === 'seller-profile'
                   : activePage === 'private-claim'
-                     ? 'Private Claim'
-                     : activePage === 'seller-profile'
-                    ? 'Seller Profile'
-                    : activePage === 'commitments'
-                      ? 'Commitments'
-                      : activePage === 'seller-create'
-                        ? 'Seller Agreement'
-                      : activePage === 'create'
-                        ? 'Create Commitment'
-                        : activePage === 'funding'
-                          ? 'Funding Prerequisites'
-                          : activePage === 'delivery'
-                          ? 'Proof of Delivery'
-                          : activePage === 'receipt'
-                            ? 'Receipt & Export'
-                            : activePage === 'attest'
-                              ? 'Attest'
-                              : activePage === 'dispute'
-                                ? 'Raise Dispute'
-                                : activePage === 'resolve'
-                                  ? 'Resolve Dispute'
-                                  : activePage === 'lookup'
-                                    ? 'Get Commitment'
-                                    : activePage === 'pact-detail'
-                                        ? `Pact #${selectedPactId ?? ''}`
-                                        : activePage === 'initialize'
-                                      ? 'Initialize'
-                                      : activePage === 'mobile-flows'
-                                        ? 'Payment Pacts Flows'
-                                        : activePage === 'mesh'
-                                          ? 'BFT Mesh Network'
-                                          : activePage === 'initialize'
-                                            ? 'Initialize'
-                                            : activePage === 'demo'
-                                              ? 'Demo Mode'
-                                              : 'Dashboard'}
+                    ? 'Private Claim'
+                    : activePage === 'seller-profile'
+                      ? 'Seller Profile'
+                      : activePage === 'commitments'
+                        ? 'Commitments'
+                        : activePage === 'seller-create'
+                          ? 'Seller Agreement'
+                          : activePage === 'create'
+                            ? 'Create Commitment'
+                            : activePage === 'funding'
+                              ? 'Funding Prerequisites'
+                              : activePage === 'delivery'
+                                ? 'Proof of Delivery'
+                                : activePage === 'receipt'
+                                  ? 'Receipt & Export'
+                                  : activePage === 'attest'
+                                    ? 'Attest'
+                                    : activePage === 'dispute'
+                                      ? 'Raise Dispute'
+                                      : activePage === 'resolve'
+                                        ? 'Resolve Dispute'
+                                        : activePage === 'lookup'
+                                          ? 'Get Commitment'
+                                          : activePage === 'pact-detail'
+                                            ? `Pact #${selectedPactId ?? ''}`
+                                            : activePage === 'initialize'
+                                              ? 'Initialize'
+                                              : activePage === 'mobile-flows'
+                                                ? 'Payment Pacts Flows'
+                                                : activePage === 'mesh'
+                                                  ? 'BFT Mesh Network'
+                                                  : activePage === 'initialize'
+                                                    ? 'Initialize'
+                                                    : activePage === 'demo'
+                                                      ? 'Demo Mode'
+                                                      : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1555,23 +1544,29 @@ export default function App() {
                   Failed to load commitments from the backend.
                 </div>
               )}
-              {commitmentsQuery.data?.map((c) => renderCommitmentItem(c, wallet.address, wallet.provider, (id) => {
-                setSelectedPactId(id);
-                setActivePage('pact-detail');
-                setIsMobileMenuOpen(false);
-              }))}
+              {commitmentsQuery.data?.map((c) =>
+                renderCommitmentItem(c, wallet.address, wallet.provider, (id) => {
+                  setSelectedPactId(id);
+                  setActivePage('pact-detail');
+                  setIsMobileMenuOpen(false);
+                }),
+              )}
             </div>
           </section>
-
 
           {/* ──────────────────────────────────────────────
          PAGE: Pact Detail & Event Timeline
          ────────────────────────────────────────────── */}
-          <section className={`page ${activePage === 'pact-detail' ? 'active' : ''}`} id="page-pact-detail">
+          <section
+            className={`page ${activePage === 'pact-detail' ? 'active' : ''}`}
+            id="page-pact-detail"
+          >
             <div className="section-header">
               <div>
                 <div className="section-title">Pact Detail</div>
-                <div className="section-sub">Authoritative ledger state and full event timeline</div>
+                <div className="section-sub">
+                  Authoritative ledger state and full event timeline
+                </div>
               </div>
             </div>
             <PactDetailPage
@@ -1851,7 +1846,14 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Attest Commitment', () =>
-                        submitAttest(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
+                        submitAttest(
+                          Number(idStr),
+                          outcome,
+                          wallet.address!,
+                          wallet.provider!,
+                          undefined,
+                          previewOptions,
+                        ),
                       );
                     }}
                     disabled={isSubmitting}
@@ -2004,7 +2006,14 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Raise Dispute', () =>
-                        submitDispute(Number(idStr), reason, wallet.address!, wallet.provider!, undefined, previewOptions),
+                        submitDispute(
+                          Number(idStr),
+                          reason,
+                          wallet.address!,
+                          wallet.provider!,
+                          undefined,
+                          previewOptions,
+                        ),
                       );
                     }}
                   >
@@ -2093,7 +2102,14 @@ export default function App() {
                 if (!wallet.address || !wallet.provider) {
                   throw new Error('Connect a Stellar wallet to raise a dispute.');
                 }
-                await submitDispute(commitmentId, reason, wallet.address, wallet.provider, undefined, previewOptions);
+                await submitDispute(
+                  commitmentId,
+                  reason,
+                  wallet.address,
+                  wallet.provider,
+                  undefined,
+                  previewOptions,
+                );
               }}
             />
           </section>
@@ -2185,7 +2201,14 @@ export default function App() {
                         return;
                       }
                       handleGenericSubmit('Resolve Dispute', () =>
-                        submitResolve(Number(idStr), outcome, wallet.address!, wallet.provider!, undefined, previewOptions),
+                        submitResolve(
+                          Number(idStr),
+                          outcome,
+                          wallet.address!,
+                          wallet.provider!,
+                          undefined,
+                          previewOptions,
+                        ),
                       );
                     }}
                   >
@@ -2262,7 +2285,14 @@ export default function App() {
                 if (!wallet.address || !wallet.provider) {
                   throw new Error('Connect the designated resolver wallet to execute.');
                 }
-                await submitResolve(commitmentId, outcome, wallet.address, wallet.provider, undefined, previewOptions);
+                await submitResolve(
+                  commitmentId,
+                  outcome,
+                  wallet.address,
+                  wallet.provider,
+                  undefined,
+                  previewOptions,
+                );
               }}
             />
           </section>
@@ -2608,7 +2638,12 @@ export default function App() {
                     disabled={isSubmitting}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
-                        submitInitRegistry(wallet.address!, wallet.provider!, undefined, previewOptions),
+                        submitInitRegistry(
+                          wallet.address!,
+                          wallet.provider!,
+                          undefined,
+                          previewOptions,
+                        ),
                       );
                     }}
                   >
