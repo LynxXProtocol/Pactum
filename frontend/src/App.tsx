@@ -35,6 +35,7 @@ import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import ReceiptPanel from './features/pacts/ReceiptPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -118,9 +119,7 @@ function CommitmentItem({ commitment, connectedAddress, provider }: CommitmentIt
           <div className="commitment-parties">
             {commitment.issuer} &rarr; {commitment.counterparty}
           </div>
-          <div className="commitment-due">
-            {formatDeadline(commitment.due_at)}
-          </div>
+          <div className="commitment-due">{formatDeadline(commitment.due_at)}</div>
         </div>
         <div
           className="commitment-status"
@@ -277,6 +276,7 @@ export default function App() {
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
+  const [receiptPactId, setReceiptPactId] = useState('1');
   const [sellerAddressInput, setSellerAddressInput] = useState('');
   const [sellerLookupAddress, setSellerLookupAddress] = useState<string | null>(null);
   const [sellerFormError, setSellerFormError] = useState<string | null>(null);
@@ -691,6 +691,31 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'receipt' ? 'active' : ''}`}
+              id="nav-receipt"
+              aria-label="Receipt and export navigation"
+              onClick={() => {
+                setActivePage('receipt');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M3 2.5h10v11l-2-1.2-2 1.2-2-1.2-2 1.2z" />
+                  <path d="M5.5 5.5h5M5.5 8h5" />
+                </svg>
+              </span>
+              Receipt &amp; Export
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'attest' ? 'active' : ''}`}
               id="nav-attest"
               onClick={() => {
@@ -1038,25 +1063,27 @@ export default function App() {
                           ? 'Funding Prerequisites'
                           : activePage === 'delivery'
                           ? 'Proof of Delivery'
-                          : activePage === 'attest'
-                            ? 'Attest'
-                            : activePage === 'dispute'
-                              ? 'Raise Dispute'
-                              : activePage === 'resolve'
-                                ? 'Resolve Dispute'
-                                : activePage === 'lookup'
-                                  ? 'Get Commitment'
-                                  : activePage === 'initialize'
-                                    ? 'Initialize'
-                                    : activePage === 'mobile-flows'
-                                      ? 'Payment Pacts Flows'
-                                      : activePage === 'mesh'
-                                        ? 'BFT Mesh Network'
-                                        : activePage === 'initialize'
-                                          ? 'Initialize'
-                                          : activePage === 'demo'
-                                            ? 'Demo Mode'
-                                            : 'Dashboard'}
+                          : activePage === 'receipt'
+                            ? 'Receipt & Export'
+                            : activePage === 'attest'
+                              ? 'Attest'
+                              : activePage === 'dispute'
+                                ? 'Raise Dispute'
+                                : activePage === 'resolve'
+                                  ? 'Resolve Dispute'
+                                  : activePage === 'lookup'
+                                    ? 'Get Commitment'
+                                    : activePage === 'initialize'
+                                      ? 'Initialize'
+                                      : activePage === 'mobile-flows'
+                                        ? 'Payment Pacts Flows'
+                                        : activePage === 'mesh'
+                                          ? 'BFT Mesh Network'
+                                          : activePage === 'initialize'
+                                            ? 'Initialize'
+                                            : activePage === 'demo'
+                                              ? 'Demo Mode'
+                                              : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1465,6 +1492,46 @@ export default function App() {
               ) : (
                 <div className="inline-alert warning">
                   Enter a pact ID to manage proof of delivery.
+                </div>
+              ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Private Receipt and Export (PACT-102 / #444)
+         ────────────────────────────────────────────── */}
+          <section className={`page ${activePage === 'receipt' ? 'active' : ''}`} id="page-receipt">
+            <div className="section-header">
+              <div>
+                <div className="section-title">Payment Receipt</div>
+                <div className="section-sub">
+                  Review amounts, fees, outcome and the public explorer reference, then export a
+                  private-safe record
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <label htmlFor="receipt-pact-id" style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Pact ID
+                </label>
+                <input
+                  id="receipt-pact-id"
+                  className="form-input"
+                  value={receiptPactId}
+                  onChange={(event) => setReceiptPactId(event.target.value.trim())}
+                  inputMode="numeric"
+                  style={{ width: '110px' }}
+                />
+              </div>
+            </div>
+            {activePage === 'receipt' &&
+              (receiptPactId ? (
+                <ReceiptPanel
+                  key={`${receiptPactId}:${wallet.address ?? 'guest'}`}
+                  pactId={receiptPactId}
+                  viewerAddress={wallet.address}
+                />
+              ) : (
+                <div className="inline-alert warning">
+                  Enter a pact ID to view its payment receipt.
                 </div>
               ))}
           </section>
@@ -2291,8 +2358,7 @@ export default function App() {
                           <strong>Counterparty:</strong> {lookupResult.counterparty}
                         </div>
                         <div>
-                          <strong>Due:</strong>{' '}
-                          {formatDeadline(lookupResult.due_at)}
+                          <strong>Due:</strong> {formatDeadline(lookupResult.due_at)}
                         </div>
                         {lookupResult.outcome && (
                           <div>
