@@ -34,9 +34,12 @@ hashes, and neither one's root or inclusion proof substitutes for the other's:
   tuple and the Merkle root (`computeBoundRoot`). All of this is
   `zk/src/snapshot/binder.ts`.
 - **Proof layer (Poseidon).** A depth-16 Poseidon tree on BN254 over
-  `(address hi limb, address lo limb, score)` with the domain-tagged leaves described in
-  `docs/security/holder-threshold-v2.md` (`zk/src/tree.ts`, and in-circuit in
+  `(address hi limb, address lo limb, score)` as a plain `Poseidon(3)` with no domain tag
+  (`leafForEntry` in `zk/src/tree.ts`, and in-circuit in
   `zk/circuits/trust_threshold.circom`). The public signal `root` is that Poseidon root.
+  `docs/security/holder-threshold-v2.md` describes a different circuit whose leaves are
+  domain-tagged; that is a separate format, and its leaves, proofs and keys cannot be
+  substituted for this one.
 
 So `SnapshotClaimVerifier` authenticates a *snapshot* root, and
 `verifyTrustThresholdProof` verifies a proof against a *Poseidon* root. Today this guide
