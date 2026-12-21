@@ -1,4 +1,46 @@
 export { default as PactsDemoMode } from './PactsDemoMode';
+export { default as ReceiptPanel, ReceiptView, type ReceiptPanelProps } from './ReceiptPanel';
+export {
+  RECEIPT_EXPORT_VERSION,
+  RECEIPT_PRIVACY_NOTICE,
+  ReceiptExportError,
+  buildReceiptExport,
+  downloadReceipt,
+  receiptFileName,
+  serializeReceiptCsv,
+  serializeReceiptJson,
+} from './receiptExport';
+export type { ReceiptExportDocument, ReceiptExportFormat } from './receiptExport';
+export {
+  assertPrivateReceipt,
+} from './receiptValidation';
+export {
+  explorerUrl,
+  formatReceiptAmount,
+  getReceiptStatusMeta,
+  isReceiptCompleted,
+} from './receiptFormat';
+export { createHttpReceiptTransport, type ReceiptTransport } from './receiptApi';
+export {
+  createFixtureReceipt,
+  createFixtureReceiptForOutcome,
+  createFixtureReceiptTransport,
+  FIXTURE_RECEIPT_ID,
+  FIXTURE_TX_HASH,
+} from './receiptFixtures';
+export {
+  initialState as initialReceiptState,
+  receiptReducer,
+  type ReceiptAction,
+  type ReceiptExportState,
+  type ReceiptViewState,
+} from './receiptWorkflow';
+export { ReceiptApiError } from './receiptTypes';
+export type {
+  PaymentReceipt,
+  ReceiptAmounts,
+  ReceiptOutcome,
+} from './receiptTypes';
 export {
   DEMO_DISCLAIMER,
   DEMO_EMPTY_MESSAGE,
@@ -53,7 +95,111 @@ export type {
   ParticipantRole,
   ResolutionRuleSummary,
   ResolvedAllocationView,
-} from './types';
+} from './disputeTypes';
+
+// Seller profile and sample-size presentation (PACT-123 / #455).
+export { default as SellerProfilePanel, SellerProfileView } from './SellerProfilePanel';
+export type { SellerProfilePanelProps, SellerProfileViewProps } from './SellerProfilePanel';
+export * from './sellerProfileTypes';
+export {
+  createHttpSellerProfileTransport,
+  deriveSellerProfileUncertainty,
+  isValidSellerAddress,
+  normalizeSellerAddress,
+  parseLegacyCountersResponse,
+  parseSellerProfileResponse,
+} from './sellerProfileApi';
+export type { HttpSellerProfileTransportOptions, SellerProfileTransport } from './sellerProfileApi';
+export * from './sellerProfileFixtures';
+export * from './sellerProfilePresentation';
+export * from './sellerProfileWorkflow';
+
+export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
+export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
+export {
+  createBrowserPasskeyCapabilityDetector,
+  type PasskeyCapabilityDetector,
+  type PasskeyCapabilityEnvironment,
+  type PasskeyCapabilityResult,
+  type PasskeyUnavailableReason,
+} from './passkeyOnboarding';
+export { NotificationCenter, type NotificationCenterProps } from './NotificationCenter';
+export {
+  buildAuthorizedPactRoute,
+  createLocalNotificationReadStateStore,
+  dedupeNotifications,
+  deriveNotificationCenterItems,
+  selectVisibleNotifications,
+} from './notificationCenterLogic';
+export {
+  createHttpNotificationCenterDataSource,
+  type HttpNotificationCenterDataSourceOptions,
+} from './notificationCenterApi';
+export type {
+  NotificationCenterDataSource,
+  NotificationCenterFetchRequest,
+  NotificationCenterItem,
+  NotificationCenterKind,
+  NotificationPreferences,
+  NotificationPreferencesInput,
+  NotificationReadStateStore,
+} from './notificationCenterTypes';
+export {
+  DEFAULT_INBOX_PAGE_SIZE,
+  MAX_INBOX_PAGE_SIZE,
+  createDeterministicInboxDataSource,
+  createHttpInboxDataSource,
+  decodeInboxCursor,
+  deriveFreshnessMeta,
+  deriveNextAction,
+  encodeInboxCursor,
+  formatInboxAmount,
+  formatInboxStatusLabel,
+  getRoleEmptyMessage,
+  normalizeInboxPageSize,
+  sanitizeInboxItem,
+  truncateAddress,
+  type FreshnessMeta,
+} from './inboxLogic';
+export {
+  InboxApiError,
+  type InboxActionUrgency,
+  type InboxAgreementItem,
+  type InboxDataSource,
+  type InboxErrorCode,
+  type InboxFreshnessState,
+  type InboxNextAction,
+  type InboxPactStatus,
+  type InboxPageRequest,
+  type InboxPageResponse,
+  type InboxRole,
+  type InboxStatusFilter,
+} from './inboxTypes';
+export {
+  MONEY_ACTION_LABELS,
+  TransactionPreviewBlockedError,
+  buildTransactionPreview,
+  formatPreviewAmount,
+  networkLabelForPassphrase,
+  requireTransactionPreviewApproval,
+  stakeIntentFromExplanation,
+} from '../../lib/transactionPreview';
+export type {
+  MoneyAction,
+  MoneyActionIntent,
+  PreviewAmount,
+  PreviewBlocker,
+  PreviewBlockerCode,
+  PreviewToken,
+  TransactionPreview,
+  TransactionPreviewStatus,
+} from '../../lib/transactionPreview';
+export {
+  TransactionPreviewDialog,
+  TransactionPreviewSummary,
+  useTransactionPreviewGate,
+} from './components/TransactionPreviewDialog';
+
 export {
   default as PrivateClaimPresentationPanel,
   PrivateClaimPresentationView,

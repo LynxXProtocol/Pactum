@@ -242,8 +242,25 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
         .sort()
     : [];
   check('workflows present', workflowFiles.length > 0, 'no workflow files under .github/workflows');
-  for (const file of workflowFiles) {
-    const rel = `.github/workflows/${file}`;
+  // Composite actions execute the same commands as workflows and must obey
+  // the same pinning rules. Walk only the repository-owned actions tree.
+  const actionFiles = [];
+  function collectActions(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectActions(full);
+      else if (entry.isFile() && /^action\.ya?ml$/.test(entry.name)) {
+        actionFiles.push(path.relative(root, full).split(path.sep).join('/'));
+      }
+    }
+  }
+  collectActions(path.join(root, '.github', 'actions'));
+  const checkedFiles = [
+    ...workflowFiles.map((file) => `.github/workflows/${file}`),
+    ...actionFiles.sort(),
+  ];
+  for (const rel of checkedFiles) {
     const text = readText(root, rel) ?? '';
     // Comment lines may legitimately mention the forbidden patterns when
     // explaining why they were removed; only executable lines count.

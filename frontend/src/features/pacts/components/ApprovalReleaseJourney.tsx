@@ -6,7 +6,7 @@ import type {
   PactApprovalDataSource,
   PayoutReleaseGateway,
   PayoutWarningSeverity,
-} from '../types';
+} from '../approvalTypes';
 
 export interface ApprovalReleaseJourneyProps {
   readonly pactId: string;

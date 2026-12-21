@@ -19,7 +19,7 @@ import {
   type PublicProfile,
   type SignedActionProof,
   type WalletSignatureVerifier,
-} from './types.ts';
+} from './types';
 
 export const DEFAULT_CHALLENGE_TTL_SECONDS = 300;
 

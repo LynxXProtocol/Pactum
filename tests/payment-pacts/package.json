@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "generate": "node cli.js generate --out fixtures",
-    "check": "node cli.js check --out fixtures"
+    "check": "node cli.js check --out fixtures",
+    "verify:e2e": "node --test verify-e2e-journeys.mjs"
   }
 }
