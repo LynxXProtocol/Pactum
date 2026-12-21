@@ -77,57 +77,59 @@ export function zodToOpenApiSchema(schema: any): Record<string, unknown> {
   }
 
   const def = schema._def;
-  const typeName = def.typeName;
+  const typeName = def.type;
 
   switch (typeName) {
-    case 'ZodString': {
+    case 'string': {
       const res: Record<string, unknown> = { type: 'string' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minLength = check.value;
-          if (check.kind === 'max') res.maxLength = check.value;
-          if (check.kind === 'datetime') res.format = 'date-time';
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'min_length' || c.check === 'min') res.minLength = c.minimum ?? c.value;
+          if (c.check === 'max_length' || c.check === 'max') res.maxLength = c.maximum ?? c.value;
+          if (c.check === 'string_format' && c.format === 'datetime') res.format = 'date-time';
         }
       }
       return res;
     }
-    case 'ZodNumber': {
+    case 'number': {
       const res: Record<string, unknown> = { type: 'number' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minimum = check.value;
-          if (check.kind === 'max') res.maximum = check.value;
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'greater_than' || c.check === 'min') res.minimum = c.value ?? c.minimum;
+          if (c.check === 'less_than' || c.check === 'max') res.maximum = c.value ?? c.maximum;
         }
       }
       return res;
     }
-    case 'ZodBoolean':
+    case 'boolean':
       return { type: 'boolean' };
-    case 'ZodEnum':
+    case 'enum':
       return {
         type: 'string',
-        enum: def.values,
+        enum: schema.options ?? Object.values(def.entries ?? {}),
       };
-    case 'ZodOptional':
+    case 'optional':
       return zodToOpenApiSchema(def.innerType);
-    case 'ZodNullable':
+    case 'nullable':
       return {
         ...zodToOpenApiSchema(def.innerType),
         nullable: true,
       };
-    case 'ZodArray':
+    case 'array':
       return {
         type: 'array',
-        items: zodToOpenApiSchema(def.type),
+        items: zodToOpenApiSchema(def.element ?? def.type),
       };
-    case 'ZodObject': {
+    case 'object': {
       const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
       const properties: Record<string, unknown> = {};
       const required: string[] = [];
 
       for (const [key, propSchema] of Object.entries(shape as Record<string, any>)) {
         properties[key] = zodToOpenApiSchema(propSchema);
-        if (propSchema._def?.typeName !== 'ZodOptional') {
+        if (propSchema?._def?.type !== 'optional') {
           required.push(key);
         }
       }
