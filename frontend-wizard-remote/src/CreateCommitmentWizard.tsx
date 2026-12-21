@@ -439,13 +439,14 @@ export default function CreateCommitmentWizard({
       // Preflight simulation before prompting Freighter
       setStatusMessage('Running preflight simulation...');
       const { Networks: SnapshotNetworks } = await import('@stellar/stellar-sdk');
-      setPreviewSnapshot({
+      const snapshot = {
         signerAddress: connectedAddress,
         provider: provider ?? null,
         counterparty: data.counterparty,
         networkPassphrase:
           import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || SnapshotNetworks.TESTNET,
-      });
+      };
+      setPreviewSnapshot(snapshot);
       setShowSimModal(true);
       setSimulationPreview(null);
 
@@ -558,18 +559,17 @@ export default function CreateCommitmentWizard({
       // Submit Soroban transaction to Stellar Testnet via the connected wallet.
       // Errors propagate to the outer catch so users always see on-chain failures.
       if (
-        !previewSnapshot ||
-        connectedAddress !== previewSnapshot.signerAddress ||
-        (provider ?? null) !== previewSnapshot.provider
+        connectedAddress !== snapshot.signerAddress ||
+        (provider ?? null) !== snapshot.provider
       ) {
         throw new Error('Wallet changed while reviewing the preview. Review the new wallet and retry.');
       }
       const result = await submitCreateCommitment({
-        issuerAddress: previewSnapshot.signerAddress,
-        counterpartyAddress: previewSnapshot.counterparty,
+        issuerAddress: snapshot.signerAddress,
+        counterpartyAddress: snapshot.counterparty,
         termsHashHex,
         dueAtSeconds,
-        walletProvider: (previewSnapshot.provider as typeof provider) ?? 'freighter',
+        walletProvider: (snapshot.provider as typeof provider) ?? 'freighter',
         onStatusUpdate: (msg: string) => setStatusMessage(msg),
       });
 
