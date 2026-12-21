@@ -17,6 +17,10 @@
  *
  * The queue is storage-agnostic (in-memory here; the same interface backs
  * a persisted store) and clock-injected so escalation timing is testable.
+ * LIMITATION: this in-memory implementation is not durable — a restart
+ * loses assignments, audit history and acknowledged alerts. It must not be
+ * the sole owner of operator follow-up until backed by a persisted store;
+ * re-enqueue from the indexer rebuilds open disputes after a restart.
  */
 
 export type DisputeSeverity = 'critical' | 'high' | 'normal' | 'low';
@@ -33,6 +37,15 @@ export interface DisputeQueueItem {
   escalatedAt?: number;
   lastAlertAt?: number;
   resolvedAt?: number;
+  resolvedBy?: string;
+  /** Append-only transition history (assign/reassign/resolve/escalate). */
+  history: DisputeAuditEntry[];
+}
+
+export interface DisputeAuditEntry {
+  action: 'enqueued' | 'assigned' | 'reassigned' | 'resolved' | 'escalated';
+  actor?: string;
+  at: number;
 }
 
 export interface EscalationAlert {
@@ -53,8 +66,13 @@ export interface DisputeQueueOptions {
   escalationThresholdMs?: Partial<Record<DisputeSeverity, number>>;
   /** Minimum gap between repeat alerts for the same escalated dispute. */
   realertIntervalMs?: number;
-  /** Alert sink (pager, chat webhook, ...). Errors are swallowed per alert. */
-  onAlert?: (alert: EscalationAlert) => void;
+  /** Alert sink (pager, chat webhook, ...). Sync and async errors are swallowed per alert. */
+  onAlert?: (alert: EscalationAlert) => void | Promise<void>;
+  /**
+   * How long an assignment may sit unresolved before sweep escalates it as
+   * stalled (assignee unavailable/conflicted). Default: severity threshold.
+   */
+  assignmentStallMs?: Partial<Record<DisputeSeverity, number>>;
   now?: () => number;
 }
 
@@ -86,7 +104,8 @@ export class DisputeQueue {
   readonly #operators: Set<string>;
   readonly #thresholds: Record<DisputeSeverity, number>;
   readonly #realertIntervalMs: number;
-  readonly #onAlert?: (alert: EscalationAlert) => void;
+  readonly #onAlert?: (alert: EscalationAlert) => void | Promise<void>;
+  readonly #assignmentStallMs: Partial<Record<DisputeSeverity, number>>;
   readonly #now: () => number;
   readonly #items = new Map<string, DisputeQueueItem>();
 
@@ -95,6 +114,7 @@ export class DisputeQueue {
     this.#thresholds = { ...DEFAULT_THRESHOLDS, ...options.escalationThresholdMs };
     this.#realertIntervalMs = options.realertIntervalMs ?? 30 * 60_000;
     this.#onAlert = options.onAlert;
+    this.#assignmentStallMs = options.assignmentStallMs ?? {};
     this.#now = options.now ?? Date.now;
   }
 
@@ -115,16 +135,17 @@ export class DisputeQueue {
       throw new DisputeQueueError('VALIDATION', `Unknown severity: ${input.severity}`);
     }
     const existing = this.#items.get(input.disputeId);
-    if (existing) return { ...existing };
+    if (existing) return { ...existing, history: [...existing.history] };
     const item: DisputeQueueItem = {
       disputeId: input.disputeId,
       pactId: input.pactId,
       severity: input.severity,
       openedAt: input.openedAt ?? this.#now(),
       status: 'queued',
+      history: [{ action: 'enqueued', at: this.#now() }],
     };
     this.#items.set(item.disputeId, item);
-    return { ...item };
+    return { ...item, history: [...item.history] };
   }
 
   /** Open disputes in operator priority order: severity, then oldest first. */
@@ -135,7 +156,7 @@ export class DisputeQueue {
         (a, b) =>
           SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.openedAt - b.openedAt,
       )
-      .map((i) => ({ ...i }));
+      .map((i) => ({ ...i, history: [...i.history] }));
   }
 
   get(disputeId: string): DisputeQueueItem | undefined {
@@ -154,19 +175,25 @@ export class DisputeQueue {
       throw new DisputeQueueError('INVALID_STATE', `Dispute ${disputeId} is already resolved`);
     }
     if (item.assignee === operatorId && item.status === 'assigned') {
-      return { ...item };
+      return { ...item, history: [...item.history] };
     }
+    const reassignment = item.assignee !== undefined && item.assignee !== operatorId;
     item.assignee = operatorId;
     item.assignedAt = this.#now();
     item.status = 'assigned';
-    return { ...item };
+    item.history.push({
+      action: reassignment ? 'reassigned' : 'assigned',
+      actor: operatorId,
+      at: item.assignedAt,
+    });
+    return { ...item, history: [...item.history] };
   }
 
   /** Mark a dispute resolved. Only the assignee (or any operator if unassigned). */
   resolve(disputeId: string, operatorId: string): DisputeQueueItem {
     this.#assertOperator(operatorId);
     const item = this.#mustFind(disputeId);
-    if (item.status === 'resolved') return { ...item }; // idempotent
+    if (item.status === 'resolved') return { ...item, history: [...item.history] }; // idempotent
     if (item.assignee && item.assignee !== operatorId) {
       throw new DisputeQueueError(
         'FORBIDDEN',
@@ -175,27 +202,38 @@ export class DisputeQueue {
     }
     item.status = 'resolved';
     item.resolvedAt = this.#now();
-    return { ...item };
+    item.resolvedBy = operatorId;
+    item.history.push({ action: 'resolved', actor: operatorId, at: item.resolvedAt });
+    return { ...item, history: [...item.history] };
   }
 
   /**
    * Escalate every unattended dispute past its severity threshold and emit
    * alerts (first escalation, then re-alerts on the configured interval).
-   * Assigned and resolved disputes never escalate. Returns the alerts sent.
+   * Resolved disputes never escalate. Assigned disputes escalate when the
+   * assignment stalls past its deadline. Returns the alerts sent.
    */
   sweep(now: number = this.#now()): EscalationAlert[] {
     const alerts: EscalationAlert[] = [];
     for (const item of this.#items.values()) {
-      if (item.status !== 'queued' && item.status !== 'escalated') continue;
+      if (item.status === 'resolved') continue;
       const thresholdMs = this.#thresholds[item.severity];
       const ageMs = now - item.openedAt;
-      if (ageMs < thresholdMs) continue;
-      const firstEscalation = item.status === 'queued';
+      if (item.status === 'assigned') {
+        const stallMs = this.#assignmentStallMs[item.severity] ?? thresholdMs;
+        const assignedForMs = now - (item.assignedAt ?? item.openedAt);
+        if (assignedForMs < stallMs) continue;
+        // Stalled assignment: fall through to escalation below.
+      } else if (ageMs < thresholdMs) {
+        continue;
+      }
+      const firstEscalation = item.status !== 'escalated';
       const realertDue =
         item.lastAlertAt !== undefined && now - item.lastAlertAt >= this.#realertIntervalMs;
       if (!firstEscalation && !realertDue) continue;
       item.status = 'escalated';
       item.escalatedAt ??= now;
+      if (firstEscalation) item.history.push({ action: 'escalated', at: now });
       item.lastAlertAt = now;
       const alert: EscalationAlert = {
         disputeId: item.disputeId,
@@ -207,7 +245,12 @@ export class DisputeQueue {
       };
       alerts.push(alert);
       try {
-        this.#onAlert?.(alert);
+        const maybePromise = this.#onAlert?.(alert);
+        if (maybePromise && typeof maybePromise.catch === 'function') {
+          maybePromise.catch(() => {
+            // Async alert-sink failure must not crash the worker.
+          });
+        }
       } catch {
         // A broken alert sink must not stop the sweep or lose the escalation.
       }

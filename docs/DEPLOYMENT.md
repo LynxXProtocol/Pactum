@@ -23,10 +23,19 @@ safe in CI logs and release notes.
 
 1. A build/test run uploads its outputs as the `release-artifacts`
    artifact bundle. Note the workflow **run id** and the **git SHA**.
+   Known gap: no workflow in this repo uploads `release-artifacts` yet
+   (the contract build uploads `soroban-contract-wasm`); until a producer
+   is wired, the bundle must come from a run that uploads that name, and
+   the manifest binds the bundle to the operator-supplied SHA — it does
+   not prove build provenance. Treat the run id + SHA pair as the
+   provenance record and verify it in the Actions UI before promoting.
 2. Promote to staging: run **Promote release artifacts** with
    `target_environment=staging`, the run id, and the git SHA. The workflow
    downloads the bundle, creates the manifest (`build -> staging`),
-   verifies every checksum, and deploys only the verified files. The run
+   verifies every checksum, and retains the verified bundle as
+   `promotion-bundle-staging`. NOTE: the workflow verifies and retains;
+   it does not yet run an environment deploy command — deployment of the
+   verified files is still operator-run until that step is wired. The run
    summary prints the **manifest digest** — keep it for step 3.
 3. Test in staging. Before bring-up, the staging guard must pass against
    the environment's own (never committed) env file:
@@ -123,15 +132,16 @@ or act on it until it is restored.
 
 - `extend_commitment_ttl(id) -> bool` — permissionless, idempotent. Anyone
   (indexer, operator, a party) may pay the fee. Returns `true` when a live
-  entry was bumped, `false` for a missing id or an archived entry restored
-  without a `RestoreFootprint` operation in the same transaction. Never
-  panics on a missing id. Emits `cmtrstr` (id + outcome, no claim data).
+  entry was bumped, `false` only for a non-existent id. Never panics on a
+  missing id. Emits `cmtrstr` (id + outcome, no claim data). Each call also
+  bumps the registry instance TTL.
 - `extend_commitments_ttl(ids) -> u32` — batch archival sweep; skips
-  missing ids, returns how many entries were bumped.
-- To unarchive an aged pact: submit one transaction containing a
-  `RestoreFootprint` operation for the commitment key **and** an
-  `extend_commitment_ttl(id)` invocation, then the pact is readable and
-  actionable again (rehearsed in `contracts/registry/src/test_archival.rs`).
+  missing ids, returns how many input occurrences found a live entry
+  (duplicates count per occurrence; verify final lifetimes on-ledger).
+- To unarchive an aged pact: submit a `RestoreFootprint` operation for the
+  commitment key in its **own** transaction (a transaction carries at most
+  one Soroban operation), confirm it, then re-simulate and invoke
+  `extend_commitment_ttl(id)` in a second transaction.
 - Reputation/trust-history entries have the equivalent
   `restore_reputation(address)` / `restore_trust_history(address)`.
 

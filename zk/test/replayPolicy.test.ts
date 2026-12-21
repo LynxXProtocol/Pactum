@@ -111,7 +111,7 @@ test('strict signal validation fails closed on malformed signals', () => {
   assert.match(strictSignalError(['2', '2', '800', '42']) ?? '', /boolean/);
   assert.match(strictSignalError(['1', '2', '1001', '42']) ?? '', /score range/);
   // Wrong arity.
-  assert.match(strictSignalError(['1', '2']) ?? '', /public signals/);
+  assert.match(strictSignalError(['1', '2']) ?? '', /malformed/);
 });
 
 test('malformed signals are rejected before verification', async () => {
@@ -138,10 +138,11 @@ test('replay guard expires entries after the TTL and caps its size', () => {
   assert.equal(guard.has('a'), false);
   assert.equal(guard.checkAndRecord('a', 'dao'), true);
 
-  guard.checkAndRecord('b', 'dao');
-  guard.checkAndRecord('c', 'dao');
+  assert.equal(guard.checkAndRecord('b', 'dao'), true);
+  // At capacity the guard fails closed instead of evicting a live entry.
+  assert.equal(guard.checkAndRecord('c', 'dao'), false);
   assert.equal(guard.size, 2);
-  assert.equal(guard.has('a'), false); // oldest evicted
+  assert.equal(guard.has('a'), true);
 });
 
 test('fingerprints are stable and proof-specific', async () => {
@@ -150,5 +151,9 @@ test('fingerprints are stable and proof-specific', async () => {
   const c = await proofFingerprint({ pi_a: ['2'] }, ['1', '2']);
   assert.equal(a, b);
   assert.notEqual(a, c);
+  // Key order in the proof object does not change the fingerprint.
+  const reordered = await proofFingerprint({ pi_b: ['3'], pi_a: ['1'] }, ['1', '2']);
+  const ordered = await proofFingerprint({ pi_a: ['1'], pi_b: ['3'] }, ['1', '2']);
+  assert.equal(reordered, ordered);
   assert.match(a, /^[0-9a-f]{64}$/);
 });

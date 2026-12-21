@@ -640,15 +640,16 @@ impl RegistryContract {
 
     /// Permissionless TTL extension / archival recovery for a commitment
     /// (PACT-141). Returns `true` when a live entry was found and its TTL
-    /// extended, `false` for a missing/archived-without-restore id. Pair
-    /// with a `RestoreFootprint` operation in the same transaction to
-    /// unarchive an aged pact so its parties can read and act on it again.
+    /// extended, `false` only for a non-existent id. To unarchive an aged
+    /// pact, submit `RestoreFootprint` in its own transaction first, then
+    /// re-simulate and invoke this in a second transaction.
     pub fn extend_commitment_ttl(env: Env, id: u64) -> bool {
         commitments::extend_commitment_ttl(&env, id)
     }
 
     /// Batch archival sweep: extend TTL for each live commitment in `ids`,
-    /// skip missing ones, return how many entries were bumped.
+    /// skip missing ones, return how many input occurrences found a live
+    /// entry (duplicates count per occurrence).
     pub fn extend_commitments_ttl(env: Env, ids: Vec<u64>) -> u32 {
         commitments::extend_commitments_ttl(&env, &ids)
     }

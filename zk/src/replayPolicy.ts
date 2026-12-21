@@ -25,6 +25,16 @@ import {
   type VerifyRequest,
 } from './verify.ts';
 
+/** Deterministic JSON: object keys sorted recursively, arrays in order. */
+function canonicalJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(',')}}`;
+}
+
 /** BN254 (alt_bn128) scalar field modulus; public signals must be below it. */
 export const BN254_FIELD_MODULUS =
   21888242871839275222246405745257275088548364400416034343698204186575808495617n;
@@ -42,7 +52,7 @@ export interface AcceptedRoot {
 export interface ReplayGuardOptions {
   /** How long a consumed proof fingerprint is remembered. */
   ttlMs: number;
-  /** Hard cap on remembered fingerprints; oldest are evicted first. */
+  /** Hard cap on remembered fingerprints; at capacity, recording fails closed. */
   maxEntries?: number;
   /** Clock injection for tests. */
   now?: () => number;
@@ -92,19 +102,20 @@ export class ReplayGuard {
   checkAndRecord(fingerprint: string, audience: string): boolean {
     this.#prune();
     if (this.#seen.has(fingerprint)) return false;
+    // Fail closed at capacity: evicting a live fingerprint would silently
+    // reopen its replay window inside the TTL.
+    if (this.#seen.size >= this.#maxEntries) return false;
     this.#seen.set(fingerprint, { audience, recordedAt: this.#now() });
-    while (this.#seen.size > this.#maxEntries) {
-      const oldest = this.#seen.keys().next().value;
-      if (oldest === undefined) break;
-      this.#seen.delete(oldest);
-    }
     return true;
   }
 
   #prune(): void {
     const cutoff = this.#now() - this.#ttlMs;
+    // Entries are inserted in recordedAt order (monotonic clock assumed);
+    // stop at the first live entry instead of scanning the whole map.
     for (const [fingerprint, entry] of this.#seen) {
-      if (entry.recordedAt <= cutoff) this.#seen.delete(fingerprint);
+      if (entry.recordedAt > cutoff) break;
+      this.#seen.delete(fingerprint);
     }
   }
 }
@@ -118,7 +129,7 @@ export async function proofFingerprint(
   proof: unknown,
   publicSignals: string[],
 ): Promise<string> {
-  const canonical = JSON.stringify({ proof, publicSignals });
+  const canonical = canonicalJson({ proof, publicSignals });
   const digest = await globalThis.crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(canonical),
@@ -134,16 +145,18 @@ export async function proofFingerprint(
  * threshold inside the provable score range. Returns a reason or null.
  */
 export function strictSignalError(publicSignals: string[]): string | null {
+  // Validate the raw encodings first so no parser error (which may echo the
+  // submitted material) ever reaches the caller.
+  for (const raw of publicSignals) {
+    if (typeof raw !== 'string' || !/^(0|[1-9][0-9]*)$/.test(raw)) {
+      return 'Public signals must be canonical decimal field elements';
+    }
+  }
   let signals: PublicSignals;
   try {
     signals = parsePublicSignals(publicSignals);
-  } catch (error) {
-    return (error as Error).message;
-  }
-  for (const raw of publicSignals) {
-    if (!/^(0|[1-9][0-9]*)$/.test(raw)) {
-      return 'Public signals must be canonical decimal field elements';
-    }
+  } catch {
+    return 'Public signals are malformed';
   }
   for (const value of [
     signals.aboveThreshold,
@@ -173,6 +186,13 @@ export interface StrictVerifyRequest extends Omit<VerifyRequest, 'expectedRoot'>
   acceptedRoots: AcceptedRoot[];
   /** Audience this proof is being presented to (recorded with the replay entry). */
   audience: string;
+  /**
+   * Optional audience -> contextId binding. When provided, the proof's
+   * contextId must equal the context registered for `audience`, so two
+   * audiences cannot share one context acceptance. Callers that omit it
+   * must guarantee distinct expectedContextId per audience themselves.
+   */
+  audienceContexts?: Record<string, bigint>;
   /** Single-use registry; a successfully verified proof is consumed. */
   replayGuard: ReplayGuard;
   /** Clock injection for tests (epoch milliseconds). */
@@ -206,11 +226,17 @@ export async function verifyTrustThresholdProofStrict(
   if (!accepted) {
     return { valid: false, reason: 'Proof is against an unknown snapshot root' };
   }
-  if (accepted.expiresAt <= now) {
+  if (!Number.isFinite(now) || !Number.isFinite(accepted.expiresAt) || accepted.expiresAt <= now) {
     return { valid: false, reason: 'Proof is against an obsolete snapshot root' };
   }
   if (!request.audience) {
     return { valid: false, reason: 'An audience is required to verify a proof' };
+  }
+  if (request.audienceContexts) {
+    const bound = request.audienceContexts[request.audience];
+    if (bound === undefined || bound !== signals.contextId) {
+      return { valid: false, reason: 'Proof context is not bound to this audience' };
+    }
   }
 
   const fingerprint = await proofFingerprint(request.proof, request.publicSignals);

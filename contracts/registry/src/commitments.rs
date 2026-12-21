@@ -354,11 +354,18 @@ pub fn require_admin(env: &Env, caller: &Address) {
 ///
 /// Permissionless and idempotent: anyone may pay the fee, and repeating the
 /// call is harmless. Returns `true` when a live entry was found and bumped,
-/// `false` when no live entry exists (never created, or archived without a
-/// `RestoreFootprint` operation in the same transaction) — it never panics
-/// on a missing id, so archival sweeps fail soft per item. Emits a
-/// `cmtrstr` event carrying only the id and the outcome.
+/// `false` only when the key does not exist. An archived entry is NOT a
+/// `false` case: touching it requires host-level restoration first
+/// (`RestoreFootprint` in its own transaction, then re-simulate and invoke
+/// this in a second transaction — a transaction carries at most one
+/// Soroban operation). It never panics on a missing id, so archival sweeps
+/// fail soft per item. Emits a `cmtrstr` event carrying only the id and
+/// the outcome. Also bumps the contract instance TTL so sweeps keep the
+/// registry itself live.
 pub fn extend_commitment_ttl(env: &Env, id: u64) -> bool {
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_LEDGERS);
     let key = DataKey::Commitment(id);
     let restored = env.storage().persistent().has(&key);
     if restored {
@@ -372,7 +379,10 @@ pub fn extend_commitment_ttl(env: &Env, id: u64) -> bool {
 
 /// Batch form of [`extend_commitment_ttl`] for archival sweeps: extends
 /// every live commitment in `ids`, skips missing ones, and returns how many
-/// entries were bumped. Bounded by the caller's footprint, like any batch.
+/// input occurrences found a live entry (an entry already above the TTL
+/// threshold still counts, and duplicate ids count per occurrence — verify
+/// final lifetimes from the ledger, not from this count). Bounded by the
+/// caller's footprint, like any batch.
 pub fn extend_commitments_ttl(env: &Env, ids: &Vec<u64>) -> u32 {
     let mut bumped = 0u32;
     for id in ids.iter() {

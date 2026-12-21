@@ -64,15 +64,27 @@ describe('operational dispute queue (PACT-139)', () => {
     assert.equal(alerts.length, 2);
   });
 
-  test('assigned and resolved disputes never escalate', () => {
+  test('resolved never escalates; assigned escalates only when stalled', () => {
     const alerts: EscalationAlert[] = [];
     const q = queue(alerts);
     q.enqueue({ disputeId: 'd1', pactId: 'p1', severity: 'critical', openedAt: T0 });
     q.enqueue({ disputeId: 'd2', pactId: 'p2', severity: 'critical', openedAt: T0 });
     q.assign('d1', 'op-alice');
     q.resolve('d2', 'op-bob');
-    assert.equal(q.sweep(T0 + 24 * 60 * 60_000).length, 0);
-    assert.equal(alerts.length, 0);
+    // Within the assignment stall window (critical threshold): no escalation.
+    assert.equal(q.sweep(T0 + 10 * 60_000).length, 0);
+    // Stalled assignment escalates; resolved stays quiet.
+    const sent = q.sweep(T0 + 24 * 60 * 60_000);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0]?.disputeId, 'd1');
+    assert.equal(alerts.length, 1);
+    // Audit history records every transition with its actor.
+    const item = q.get('d1');
+    assert.deepEqual(
+      item?.history.map((h) => h.action),
+      ['enqueued', 'assigned', 'escalated'],
+    );
+    assert.equal(q.get('d2')?.resolvedBy, 'op-bob');
   });
 
   test('alert payloads carry no claim data and a broken sink does not stop the sweep', () => {

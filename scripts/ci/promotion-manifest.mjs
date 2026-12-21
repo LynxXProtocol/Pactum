@@ -94,9 +94,11 @@ export function createManifest({ gitSha, from, to, root, files, approvedBy } = {
   if (!Array.isArray(files) || files.length === 0) {
     throw new PromotionError('At least one artifact file is required');
   }
-  const artifacts = [...files].sort().map((rel) => {
-    if (path.isAbsolute(rel) || rel.split(/[\\/]/).includes('..')) {
-      throw new PromotionError(`Artifact path must stay inside the artifact root: ${rel}`);
+  const artifacts = [...files].sort().map((input) => {
+    // Normalize so './app.tar.gz' and 'app.tar.gz' are the same entry.
+    const rel = path.posix.normalize(input.replace(/\\/g, '/'));
+    if (path.isAbsolute(rel) || rel.split('/').includes('..') || rel === '.') {
+      throw new PromotionError(`Artifact path must stay inside the artifact root: ${input}`);
     }
     const abs = path.join(root, rel);
     let data;
@@ -118,9 +120,11 @@ export function createManifest({ gitSha, from, to, root, files, approvedBy } = {
   return { ...manifest, digest: manifestDigest(manifest) };
 }
 
-/** Digest over the canonical manifest body (everything except the digest). */
+/** Digest over the artifact identity: everything except the digest itself
+ * and the approval record, so staging (no approval) and production
+ * (approved) manifests over the same artifacts share the staged digest. */
 export function manifestDigest(manifest) {
-  const { digest: _ignored, ...body } = manifest;
+  const { digest: _ignored, approvedBy: _approval, ...body } = manifest;
   return sha256Hex(JSON.stringify(body));
 }
 
@@ -193,7 +197,7 @@ export function verifyManifest({ manifest, root, to, approvedBy, stagedManifestD
     if (path.isAbsolute(artifact.path) || artifact.path.split(/[\\/]/).includes('..')) {
       throw new PromotionError(`Artifact path escapes the artifact root: ${artifact.path}`);
     }
-    listed.add(artifact.path);
+    listed.add(path.posix.normalize(artifact.path.replace(/\\/g, '/')));
     const abs = path.join(root, artifact.path);
     let data;
     try {

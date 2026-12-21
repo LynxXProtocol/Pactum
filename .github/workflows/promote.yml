@@ -94,12 +94,18 @@ jobs:
           fi
           # Manifest lists every file in the bundle; verify then re-hashes
           # them and rejects extras, so the deployed set is exactly this set.
-          (cd promotion/artifacts && find . -type f | sed 's|^\./||' | sort) > promotion/files.txt
+          (cd promotion/artifacts && find . -type f -print0 | sort -z) > promotion/files.bin
+          mapfile -d '' -t FILES < promotion/files.bin
+          FILES=("${FILES[@]#./}")
+          APPROVAL_ARGS=()
+          if [ "$TARGET" = "production" ]; then
+            APPROVAL_ARGS=(--approved-by "$APPROVED_BY")
+          fi
           node scripts/ci/promotion-manifest.mjs create \
             --git-sha "$GIT_SHA" --from "$FROM" --to "$TARGET" \
-            --root promotion/artifacts --approved-by "$APPROVED_BY" \
+            --root promotion/artifacts "${APPROVAL_ARGS[@]}" \
             --out promotion/manifest.json \
-            $(cat promotion/files.txt)
+            "${FILES[@]}" 
           if [ "$TARGET" = "production" ]; then
             node scripts/ci/promotion-manifest.mjs verify \
               --manifest promotion/manifest.json --root promotion/artifacts \
