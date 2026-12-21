@@ -161,9 +161,8 @@ export function createRateLimitStore(redis?: unknown): RateLimitStore {
 }
 
 export function clientIp(req: Request): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(',')[0]?.trim();
-  return first || req.socket.remoteAddress || 'unknown';
+  // Express resolves forwarding headers only when the deployment configures trusted proxies.
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 export function normalizeActor(value: unknown): string | null {

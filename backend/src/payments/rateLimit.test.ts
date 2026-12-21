@@ -131,6 +131,26 @@ describe('rateLimit primitives', () => {
     }
   });
 
+  it('does not trust arbitrary forwarded IP headers', async () => {
+    const app = express();
+    app.use(express.json());
+    app.post('/x', createActionRateLimiter({
+      policy: { ...ACTION_RATE_LIMIT_POLICIES.sponsorship, sourceMax: 1 },
+      store: new MemoryRateLimitStore(),
+    }), (_req, res) => res.status(200).json({ ok: true }));
+    const server = app.listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => server.once('listening', resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    try {
+      const first = await request(base, '/x', { method: 'POST', headers: { 'x-forwarded-for': '192.0.2.1' }, body: { actor: ACTOR_A } });
+      const second = await request(base, '/x', { method: 'POST', headers: { 'x-forwarded-for': '192.0.2.2' }, body: { actor: ACTOR_B } });
+      assert.equal(first.status, 200);
+      assert.equal(second.status, 429);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it('fails closed on missing or malformed actor identity', async () => {
     const store = new MemoryRateLimitStore();
     const app = express();
