@@ -1,6 +1,6 @@
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { walletSession, type WalletProvider } from './wallet';
-import type { WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
+import { WalletSessionError, type WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
 import { signTransactionWithWallet } from './wallet-adapters/capability-adapter';
 import {
   assertExplanationMatchesIntent,
@@ -498,12 +498,27 @@ export async function submitInitRegistry(
  * Soroban simulation when it reaches the head of the queue.
  */
 const accountSubmissionTails = new Map<string, Promise<void>>();
+const queuedSessionOperations = new WeakMap<WalletSessionCoordinator, Set<string>>();
 
 export async function submitGenericSorobanTx(
   params: Parameters<typeof submitGenericSorobanTxUnlocked>[0],
 ) {
   const key = params.signerAddress.trim();
   if (!key) throw new Error('A source account is required to submit a Soroban transaction.');
+
+  // Reject duplicate requests while they are still waiting for the account queue.
+  const session = params.session ?? walletSession;
+  const epoch = session.getSnapshot().epoch;
+  const operation = params.operationKey ?? `${params.contractId ?? (import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID)}:${params.methodName}:${params.signerAddress}`;
+  const scopedOperation = `${epoch}:${operation}`;
+  const operations = queuedSessionOperations.get(session) ?? new Set<string>();
+  if (epoch > 0 || params.requireActiveSession) {
+    if (operations.has(scopedOperation)) {
+      throw new WalletSessionError('DUPLICATE_SUBMISSION', 'This operation is already in progress for the current wallet session.', { details: { epoch } });
+    }
+    operations.add(scopedOperation);
+    queuedSessionOperations.set(session, operations);
+  }
 
   const previous = accountSubmissionTails.get(key) ?? Promise.resolve();
   let release!: () => void;
@@ -541,6 +556,7 @@ export async function submitGenericSorobanTx(
       }
     }
   } finally {
+    operations.delete(scopedOperation);
     release();
     if (accountSubmissionTails.get(key) === tail) {
       accountSubmissionTails.delete(key);
