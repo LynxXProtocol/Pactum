@@ -6,6 +6,8 @@ import { type AuthService, requireAuth } from '../../auth';
 import type { PaidHistoryCorrectionService } from '../../reputation/paid-history';
 
 export const RECEIPT_CONSENT_VERSION = 'pact-public-receipt.v1' as const;
+export const PUBLIC_CHAIN_VISIBILITY_NOTICE =
+  'Unpublishing revokes this app-hosted receipt link, but cannot remove settlement details already recorded on a public Stellar/Soroban ledger.';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const inputSchema = z.object({
   pactId: z.string().min(1).max(128),
@@ -103,7 +105,12 @@ export function createPublicReceiptsRouter(auth: AuthService, store: ReceiptLink
       if (!evidence) { res.status(404).json({ error: 'RECEIPT_UNAVAILABLE' }); return; }
       const link = await store.create({ token: randomBytes(32).toString('base64url'), owner,
         pactId: parsed.data.pactId, fingerprint: fingerprint(evidence), revoked: false });
-      res.status(201).json({ token: link.token, sharePath: '/receipt/' + link.token, consentVersion: RECEIPT_CONSENT_VERSION });
+      res.status(201).json({
+        token: link.token,
+        sharePath: '/receipt/' + link.token,
+        consentVersion: RECEIPT_CONSENT_VERSION,
+        publicChainVisibilityNotice: PUBLIC_CHAIN_VISIBILITY_NOTICE,
+      });
     } catch { res.status(503).json({ error: 'RECEIPT_UNAVAILABLE' }); }
   });
   router.get('/:token', async (req, res) => {
@@ -127,6 +134,7 @@ export function createPublicReceiptsRouter(auth: AuthService, store: ReceiptLink
       if (!await store.revoke(token, req.auth!.primaryAddress)) {
         res.status(404).json({ error: 'NOT_FOUND' }); return;
       }
+      res.setHeader('X-Pactum-Public-Chain-Notice', PUBLIC_CHAIN_VISIBILITY_NOTICE);
       res.status(204).end();
     } catch { res.status(503).json({ error: 'RECEIPT_UNAVAILABLE' }); }
   });

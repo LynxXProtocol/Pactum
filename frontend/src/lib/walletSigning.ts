@@ -196,12 +196,25 @@ function createWeb3AuthSigner(): TransactionSigner {
   };
 }
 
+function createPasskeySigner(): TransactionSigner {
+  return {
+    async signTransaction() {
+      throw new WalletSigningError(
+        'UNSUPPORTED_PROVIDER',
+        'Passkey transaction signing requires a verified Soroban authorization implementation.',
+        { provider: 'passkey', method: 'transaction', actions: ['Use a supported signing wallet.'] },
+      );
+    },
+  };
+}
+
 export function createProviderSigners(): Record<WalletProviderId, TransactionSigner> {
   return {
     freighter: createFreighterSigner(),
     albedo: createAlbedoSigner(),
     ledger: createLedgerSigner(),
     web3auth: createWeb3AuthSigner(),
+    passkey: createPasskeySigner(),
   };
 }
 
@@ -257,6 +270,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   albedo: 'Awaiting signature in Albedo wallet...',
   ledger: 'Awaiting signature on Ledger device (confirm on-screen)...',
   web3auth: 'Signing with your social-login Stellar key...',
+  passkey: 'Awaiting biometric passkey confirmation...',
 };
 
 /**

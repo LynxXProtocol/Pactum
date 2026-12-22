@@ -71,6 +71,35 @@ const appendRationaleSchema = z.object({
   idempotencyKey: z.string().min(1).max(128).optional(),
 });
 
+const consentCancelSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  reasonDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/, 'reasonDigest must be a 64-char lowercase hex sha256'),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+const executeCancelSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  reasonDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/, 'reasonDigest must be a 64-char lowercase hex sha256'),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
+const approveReleaseSchema = z.object({
+  expectedVersion: z.number().int().positive(),
+  revision: z.number().int().positive(),
+  contentDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/i, 'contentDigest must be a 64-char hex sha256'),
+  evidenceDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/i, 'evidenceDigest must be a 64-char hex sha256')
+    .optional(),
+  idempotencyKey: z.string().min(1).max(128).optional(),
+});
+
 const resolverAllocationSchema = z.object({
   sellerRecipient: z.string().regex(STELLAR_ADDRESS_REGEX),
   buyerRecipient: z.string().regex(STELLAR_ADDRESS_REGEX),
@@ -681,6 +710,104 @@ export function createPactsRouter(
       } catch (error) {
         if (handlePactError(res, error)) return;
         res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to fetch allocation' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/commands/cancel/consent - Record buyer/seller cancellation consent (signing intent)
+  router.post(
+    '/:id/commands/cancel/consent',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = consentCancelSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+      try {
+        const pact = await store.getPact(String(req.params.id ?? ''));
+        if (!pact) {
+          res.status(404).json({ error: 'PACT_NOT_FOUND', message: 'Pact not found' });
+          return;
+        }
+        const result = await store.recordCancelConsent({
+          pactId: pact.id,
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          expectedVersion: parsed.data.expectedVersion,
+          reasonDigest: parsed.data.reasonDigest,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json(result);
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to record cancellation consent' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/commands/cancel/execute - Execute mutual cancellation (signing intent)
+  router.post(
+    '/:id/commands/cancel/execute',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = executeCancelSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+      try {
+        const pact = await store.getPact(String(req.params.id ?? ''));
+        if (!pact) {
+          res.status(404).json({ error: 'PACT_NOT_FOUND', message: 'Pact not found' });
+          return;
+        }
+        const result = await store.executeMutualCancellation({
+          pactId: pact.id,
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          expectedVersion: parsed.data.expectedVersion,
+          reasonDigest: parsed.data.reasonDigest,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json(result);
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to execute mutual cancellation' });
+      }
+    },
+  );
+
+  // POST /pacts/:id/commands/approve-release - Buyer approval command returns client-signing intent
+  router.post(
+    '/:id/commands/approve-release',
+    authenticate,
+    async (req: Request, res: Response): Promise<void> => {
+      const parsed = approveReleaseSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'BAD_REQUEST', details: parsed.error.issues });
+        return;
+      }
+      try {
+        const pact = await store.getPact(String(req.params.id ?? ''));
+        if (!pact) {
+          res.status(404).json({ error: 'PACT_NOT_FOUND', message: 'Pact not found' });
+          return;
+        }
+        const result = await store.buildApproveReleaseIntent({
+          pactId: pact.id,
+          actorAddress: req.auth!.primaryAddress,
+          actorAddresses: getSubjectAddresses(req.auth!),
+          expectedVersion: parsed.data.expectedVersion,
+          revision: parsed.data.revision,
+          contentDigest: parsed.data.contentDigest,
+          evidenceDigest: parsed.data.evidenceDigest ?? null,
+          idempotencyKey: readIdempotencyKey(req, parsed.data.idempotencyKey),
+        });
+        res.status(result.duplicate ? 200 : 201).json(result);
+      } catch (error) {
+        if (handlePactError(res, error)) return;
+        res.status(500).json({ error: 'INTERNAL_ERROR', message: 'Failed to build approval command intent' });
       }
     },
   );

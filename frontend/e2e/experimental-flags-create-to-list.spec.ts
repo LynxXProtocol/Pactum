@@ -224,7 +224,7 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   // poll is meant to provide the same ordering).
   indexed = true;
   await page.locator('#sim-modal-confirm').click();
-  await page.waitForURL(/\/reputation\//, { timeout: 30_000 });
+  await page.waitForURL(/\/profile\//, { timeout: 30_000 });
 
   // ── Create-to-list ──────────────────────────────────────────────────────
   await page.locator('#nav-commitments').click();

@@ -16,15 +16,15 @@ The model is driven by a benchmark evidence JSON file. A representative, non-sec
 
 The evidence file is the place to record measurements taken from a real pilot/staging run:
 
-| Field | How to measure |
-| --- | --- |
-| `pilotVolume.*` | Count of commitments/attestations/disputes/reminders/TTL bumps over the measurement window (TimescaleDB `commitment_outcomes`/event logs + reminder worker logs). |
-| `measured.soroban.avgFeeStroopsPerTx` / `p95FeeStroopsPerTx` | Mean/p95 `fee_charged` (stroops) for sponsored Soroban transactions in the window (Horizon/Soroban RPC tx records). |
-| `measured.storage.postgresRowBytes.*` | `pg_column_size` / table sampling for the listed tables at the measured volume. |
-| `measured.storage.redisBytesPer*` | `MEMORY USAGE` sampling for reputation/active-pact keys. |
-| `measured.reminders.*` | Reminder delivery attempts and per-notification provider cost (in-app channel = 0). |
-| `pricing.*` | Operator-supplied XLM/USD and infra allocation for the pilot deployment profile. |
-| `caps.*` | Operator-configured spending/capacity limits (see below). |
+| Field                                                        | How to measure                                                                                                                                                    |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pilotVolume.*`                                              | Count of commitments/attestations/disputes/reminders/TTL bumps over the measurement window (TimescaleDB `commitment_outcomes`/event logs + reminder worker logs). |
+| `measured.soroban.avgFeeStroopsPerTx` / `p95FeeStroopsPerTx` | Mean/p95 `fee_charged` (stroops) for sponsored Soroban transactions in the window (Horizon/Soroban RPC tx records).                                               |
+| `measured.storage.postgresRowBytes.*`                        | `pg_column_size` / table sampling for the listed tables at the measured volume.                                                                                   |
+| `measured.storage.redisBytesPer*`                            | `MEMORY USAGE` sampling for reputation/active-pact keys.                                                                                                          |
+| `measured.reminders.*`                                       | Reminder delivery attempts and per-notification provider cost (in-app channel = 0).                                                                               |
+| `pricing.*`                                                  | Operator-supplied XLM/USD and infra allocation for the pilot deployment profile.                                                                                  |
+| `caps.*`                                                     | Operator-configured spending/capacity limits (see below).                                                                                                         |
 
 > Do not paste secret keys, private agreement terms, or sensitive production data into the evidence file, logs, screenshots, or PRs. Use aggregate counts and sampled measurements only.
 
@@ -55,9 +55,11 @@ The sample evidence produces a report that is within the configured caps (exit c
 The model fails closed on bad input so an operator cannot make a cap decision from a partial report.
 
 1. **Missing/malformed evidence (misconfigured path):**
+
    ```bash
    node deploy/payment-pacts/cost-model.mjs --config deploy/payment-pacts/does-not-exist.json
    ```
+
    Expected: exit code `2` with `Configuration error: Config file not found ...` and a pointer to this README. No report is written.
 
 2. **Cap exceeded:** run with a tightened cap (e.g. set `caps.maxSponsoredTxPerMonth` below the observed volume) and `--check-caps`.
@@ -74,14 +76,14 @@ The model fails closed on bad input so an operator cannot make a cap decision fr
 
 Caps are operator-enforced limits. The values in `benchmark-evidence.sample.json` are the pilot defaults; operators must size them to their own budget and evidence.
 
-| Cap | Purpose | Pilot default (sample) |
-| --- | --- | --- |
-| `maxSponsoredTxPerDay` | bounds burst spend / abuse | 50 tx/day |
-| `maxSponsoredTxPerMonth` | bounds monthly sponsored volume | 1200 tx/month |
-| `maxSponsoredStroopsPerMonth` | hard monthly fee budget (stroops) | 300,000,000 stroops (30 XLM) |
-| `maxReminderNotificationsPerMonth` | bounds reminder fan-out | 10,000 / month |
-| `maxActivePacts` | bounds working-set / support load | 1,000 active pacts |
-| `maxStorageGb` | bounds Postgres allocation growth | 30 GB |
+| Cap                                | Purpose                           | Pilot default (sample)       |
+| ---------------------------------- | --------------------------------- | ---------------------------- |
+| `maxSponsoredTxPerDay`             | bounds burst spend / abuse        | 50 tx/day                    |
+| `maxSponsoredTxPerMonth`           | bounds monthly sponsored volume   | 1200 tx/month                |
+| `maxSponsoredStroopsPerMonth`      | hard monthly fee budget (stroops) | 300,000,000 stroops (30 XLM) |
+| `maxReminderNotificationsPerMonth` | bounds reminder fan-out           | 10,000 / month               |
+| `maxActivePacts`                   | bounds working-set / support load | 1,000 active pacts           |
+| `maxStorageGb`                     | bounds Postgres allocation growth | 30 GB                        |
 
 **Enforcement rule:** when any sponsorship cap is reached (or the sponsorship budget is exhausted), the system **stops sponsoring fees**; it does **not** create/attest on the user's behalf and does not retry indefinitely. Pact state already recorded on-chain remains valid.
 
@@ -114,6 +116,7 @@ Example response body (contract):
 ```
 
 Recovery behavior:
+
 - **Operator:** top up / raise the cap only with evidence (re-run the cost model), or wait for the next budget window; confirm with `--check-caps`.
 - **User:** retry with self-pay wallet funding, or retry after reset. No data loss; no pending sponsored action is silently dropped without this error.
 
@@ -129,3 +132,5 @@ Recovery behavior:
 - `deploy/payment-pacts/benchmark-evidence.sample.json` — measured benchmark evidence (sample, no secrets).
 - `deploy/payment-pacts/cost-model.mjs` — deterministic cost/capacity calculator + cap check.
 - `deploy/payment-pacts/README.md` — this document (caps, exhaustion behavior, verification/rollback).
+- `deploy/payment-pacts/INCIDENT_AND_ROLLBACK.md` — deployment rollback, intake pause, contract-upgrade separation, and tabletop recovery runbook (`PACT-142` / `#466`).
+- `deploy/payment-pacts/incident-rollback.mjs` — enforceable incident/rollback gate & tabletop CLI.

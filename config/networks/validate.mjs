@@ -30,8 +30,10 @@ export const DEFAULT_CONTRACTS_DIR = path.join(REPO_ROOT, 'contracts');
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const ABI_SCHEMA_VERSION = 1;
+export const ASSET_SCHEMA_VERSION = 1;
 
 export const SUPPORTED_ENVIRONMENTS = Object.freeze(['local', 'futurenet', 'testnet', 'mainnet']);
+export const ASSET_ENVIRONMENTS = Object.freeze(['testnet', 'mainnet']);
 
 export const NETWORK_PASSPHRASES = Object.freeze({
   local: 'Standalone Network ; February 2017',
@@ -53,7 +55,15 @@ export const DEPLOYABLE_CONTRACTS = Object.freeze([
 ]);
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const ACCOUNT_VERSION_BYTE = 6 << 3; // 48 ('G' StrKey prefix)
 const CONTRACT_VERSION_BYTE = 2 << 3; // 16 ('C' StrKey prefix)
+const ASSET_CODE_REGEX = /^[A-Z0-9]{1,12}$/;
+const ASSET_KINDS = new Set(['native', 'classic', 'contract']);
+const CANONICAL_SOURCE_KIND_BY_ASSET_KIND = Object.freeze({
+  native: 'native-protocol',
+  classic: 'classic-issuer',
+  contract: 'sac-contract',
+});
 const SECRET_KEY_REGEX = /\bS[A-Z2-7]{55}\b/;
 const SHA256_DIGEST_REGEX = /^sha256:[0-9a-f]{64}$/;
 const HEX64_REGEX = /^[0-9a-f]{64}$/;
@@ -199,6 +209,26 @@ export function isValidContractId(value) {
     return false;
   }
   if (decoded[0] !== CONTRACT_VERSION_BYTE) {
+    return false;
+  }
+  const payload = decoded.subarray(0, 33);
+  const expected = crc16Xmodem(payload);
+  const actual = decoded[33] | (decoded[34] << 8);
+  return expected === actual;
+}
+
+/**
+ * Validates a Stellar account public address (56-character G... StrKey with CRC16 checksum).
+ */
+export function isValidAccountId(value) {
+  if (typeof value !== 'string' || value.length !== 56 || value[0] !== 'G') {
+    return false;
+  }
+  const decoded = decodeBase32(value);
+  if (!decoded || decoded.length !== 35) {
+    return false;
+  }
+  if (decoded[0] !== ACCOUNT_VERSION_BYTE) {
     return false;
   }
   const payload = decoded.subarray(0, 33);
@@ -1512,6 +1542,433 @@ export function validateManifests({
   };
 }
 
+function validateAssetReview(envName, assetId, entry, issues, fileLabel) {
+  const review = entry.review;
+  if (!isPlainObject(review)) {
+    issues.push(
+      makeIssue(
+        envName === 'mainnet' ? 'MAINNET_ASSET_UNREVIEWED' : 'ASSET_REVIEW_INVALID',
+        `${fileLabel}: assets["${assetId}"] is missing a review record.`,
+        { environment: envName, file: fileLabel, assetId },
+      ),
+    );
+    return;
+  }
+  if (!ALLOWED_REVIEW_STATUSES.has(review.status)) {
+    issues.push(
+      makeIssue('ASSET_REVIEW_INVALID', `${fileLabel}: assets["${assetId}"].review.status is invalid.`, {
+        environment: envName,
+        file: fileLabel,
+        assetId,
+      }),
+    );
+    return;
+  }
+  const complete =
+    review.status === 'approved' &&
+    typeof review.verifiedBy === 'string' &&
+    review.verifiedBy.trim().length > 0 &&
+    isValidIsoDateOrTimestamp(review.verifiedAt) &&
+    typeof review.evidence === 'string' &&
+    review.evidence.trim().length > 0;
+  if (!complete) {
+    const isMainnet = envName === 'mainnet';
+    issues.push(
+      makeIssue(
+        isMainnet ? 'MAINNET_ASSET_UNREVIEWED' : 'ASSET_REVIEW_INCOMPLETE',
+        isMainnet
+          ? `${fileLabel}: assets["${assetId}"] on mainnet requires an approved review with verifiedBy, verifiedAt (ISO date/timestamp), and evidence; unreviewed assets fail closed.`
+          : `${fileLabel}: assets["${assetId}"] must carry an approved review with verifiedBy, verifiedAt (ISO date/timestamp), and evidence.`,
+        { environment: envName, file: fileLabel, assetId },
+      ),
+    );
+  }
+}
+
+/**
+ * Validates per-environment asset manifests (PACT-011).
+ *
+ * Enforces canonical asset identifiers (native / CODE:ISSUER / C...), StrKey
+ * checksum validation for issuers and SAC contracts, one canonical issuer or
+ * contract per asset code per network, review sign-off, and cross-network
+ * contamination rules (no testnet value may appear in the mainnet manifest).
+ */
+export function validateAssetManifests({ manifestsDir = DEFAULT_MANIFESTS_DIR } = {}) {
+  const issues = [];
+  const checkedAssets = [];
+  const checkedEnvironments = [];
+  const mainnetIdentifiers = new Map();
+  const nonMainnetIdentifiers = new Map();
+
+  for (const envName of ASSET_ENVIRONMENTS) {
+    const manifestPath = path.join(manifestsDir, 'assets', `${envName}.json`);
+    const fileLabel = toPosixRel(manifestPath);
+
+    if (!fs.existsSync(manifestPath)) {
+      issues.push(
+        makeIssue('ASSET_MANIFEST_NOT_FOUND', `Missing asset manifest ${fileLabel}.`, {
+          environment: envName,
+          file: fileLabel,
+        }),
+      );
+      continue;
+    }
+
+    let manifest;
+    try {
+      manifest = readJsonFile(manifestPath);
+    } catch (err) {
+      issues.push(makeIssue(err.code, err.message, { environment: envName, file: fileLabel }));
+      continue;
+    }
+
+    const secretIssues = scanForSecrets(manifest, fileLabel);
+    if (secretIssues.length > 0) {
+      issues.push(...secretIssues);
+      continue;
+    }
+
+    if (!isPlainObject(manifest) || manifest.schemaVersion !== ASSET_SCHEMA_VERSION) {
+      issues.push(
+        makeIssue(
+          'ASSET_MANIFEST_INVALID',
+          `${fileLabel}: schemaVersion must equal ${ASSET_SCHEMA_VERSION}.`,
+          { environment: envName, file: fileLabel },
+        ),
+      );
+      continue;
+    }
+
+    const expectedFingerprint = networkFingerprint(NETWORK_PASSPHRASES[envName]);
+    if (
+      manifest.environment !== envName ||
+      manifest.network !== envName ||
+      manifest.networkPassphrase !== NETWORK_PASSPHRASES[envName] ||
+      manifest.networkFingerprint !== expectedFingerprint
+    ) {
+      issues.push(
+        makeIssue(
+          'ASSET_NETWORK_MISMATCH',
+          `${fileLabel}: network identity does not match environment "${envName}" (passphrase/fingerprint mismatch).`,
+          { environment: envName, file: fileLabel },
+        ),
+      );
+      continue;
+    }
+
+    const rootManifestPath = path.join(manifestsDir, `${envName}.json`);
+    if (fs.existsSync(rootManifestPath)) {
+      try {
+        const rootManifest = readJsonFile(rootManifestPath);
+        if (
+          isPlainObject(rootManifest) &&
+          (rootManifest.networkPassphrase !== manifest.networkPassphrase ||
+            rootManifest.networkFingerprint !== manifest.networkFingerprint)
+        ) {
+          issues.push(
+            makeIssue(
+              'ASSET_NETWORK_MISMATCH',
+              `${fileLabel}: network identity disagrees with ${toPosixRel(rootManifestPath)}.`,
+              { environment: envName, file: fileLabel },
+            ),
+          );
+        }
+      } catch {
+        // Root manifest syntax errors are reported by validateManifests().
+      }
+    }
+
+    if (!isPlainObject(manifest.assets) || Object.keys(manifest.assets).length === 0) {
+      issues.push(
+        makeIssue('ASSET_MANIFEST_INVALID', `${fileLabel}: missing non-empty assets object.`, {
+          environment: envName,
+          file: fileLabel,
+          field: 'assets',
+        }),
+      );
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(manifest.assets, 'native')) {
+      issues.push(
+        makeIssue('ASSET_NATIVE_MISSING', `${fileLabel}: assets must include the canonical "native" entry.`, {
+          environment: envName,
+          file: fileLabel,
+        }),
+      );
+    }
+
+    const seenCodes = new Map();
+    for (const [assetId, entry] of Object.entries(manifest.assets)) {
+      if (!isPlainObject(entry)) {
+        issues.push(
+          makeIssue('ASSET_MANIFEST_INVALID', `${fileLabel}: assets["${assetId}"] must be an object.`, {
+            environment: envName,
+            file: fileLabel,
+            assetId,
+          }),
+        );
+        continue;
+      }
+      if (entry.assetId !== assetId) {
+        issues.push(
+          makeIssue('ASSET_ID_MISMATCH', `${fileLabel}: assets["${assetId}"].assetId must equal its key.`, {
+            environment: envName,
+            file: fileLabel,
+            assetId,
+          }),
+        );
+      }
+      const kind = entry.kind;
+      if (!ASSET_KINDS.has(kind)) {
+        issues.push(
+          makeIssue('ASSET_MANIFEST_INVALID', `${fileLabel}: assets["${assetId}"].kind is invalid.`, {
+            environment: envName,
+            file: fileLabel,
+            assetId,
+          }),
+        );
+        continue;
+      }
+      if (typeof entry.code !== 'string' || !ASSET_CODE_REGEX.test(entry.code)) {
+        issues.push(
+          makeIssue(
+            'ASSET_MANIFEST_INVALID',
+            `${fileLabel}: assets["${assetId}"].code must be 1-12 uppercase alphanumeric characters.`,
+            { environment: envName, file: fileLabel, assetId },
+          ),
+        );
+      }
+      if (!Number.isInteger(entry.decimals) || entry.decimals < 0 || entry.decimals > 18) {
+        issues.push(
+          makeIssue(
+            'ASSET_MANIFEST_INVALID',
+            `${fileLabel}: assets["${assetId}"].decimals must be an integer between 0 and 18.`,
+            { environment: envName, file: fileLabel, assetId },
+          ),
+        );
+      }
+
+      if (kind === 'native') {
+        if (
+          assetId !== 'native' ||
+          entry.code !== 'XLM' ||
+          entry.issuer !== null ||
+          entry.contractId !== null
+        ) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_ENTRY',
+              `${fileLabel}: assets["${assetId}"] native entry must use key "native", code "XLM", and null issuer/contractId.`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        }
+      } else if (kind === 'classic') {
+        if (typeof entry.issuer !== 'string' || !isValidAccountId(entry.issuer)) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_ISSUER',
+              `${fileLabel}: assets["${assetId}"].issuer must be a checksummed 56-character Stellar account ID (G...).`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        } else if (assetId !== `${entry.code}:${entry.issuer}`) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_ID',
+              `${fileLabel}: classic asset key "${assetId}" must equal "CODE:ISSUER".`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        }
+        if (entry.contractId !== null && !isValidContractId(entry.contractId)) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_CONTRACT_ID',
+              `${fileLabel}: assets["${assetId}"].contractId must be null or a checksummed 56-character Soroban contract ID (C...).`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        }
+      } else {
+        if (!isValidContractId(assetId)) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_CONTRACT_ID',
+              `${fileLabel}: contract asset key "${assetId}" must be a checksummed 56-character Soroban contract ID (C...).`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        }
+        if (entry.contractId !== assetId || entry.issuer !== null) {
+          issues.push(
+            makeIssue(
+              'INVALID_ASSET_ENTRY',
+              `${fileLabel}: contract asset "${assetId}" must set contractId to its key and issuer to null.`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        }
+      }
+
+      const expectedSourceKind = CANONICAL_SOURCE_KIND_BY_ASSET_KIND[kind];
+      const source = entry.canonicalSource;
+      if (
+        !isPlainObject(source) ||
+        source.kind !== expectedSourceKind ||
+        typeof source.reference !== 'string' ||
+        source.reference.trim().length === 0
+      ) {
+        issues.push(
+          makeIssue(
+            'ASSET_SOURCE_INVALID',
+            `${fileLabel}: assets["${assetId}"].canonicalSource must declare kind "${expectedSourceKind}" with a non-empty reference.`,
+            { environment: envName, file: fileLabel, assetId },
+          ),
+        );
+      }
+
+      validateAssetReview(envName, assetId, entry, issues, fileLabel);
+
+      if (kind !== 'native') {
+        const codeKey = `${kind}:${entry.code}`;
+        if (seenCodes.has(codeKey)) {
+          issues.push(
+            makeIssue(
+              'DUPLICATE_ASSET_CODE',
+              `${fileLabel}: assets "${seenCodes.get(codeKey)}" and "${assetId}" share code "${entry.code}" (${kind}); only one canonical issuer or contract per asset code is allowed per network.`,
+              { environment: envName, file: fileLabel, assetId },
+            ),
+          );
+        } else {
+          seenCodes.set(codeKey, assetId);
+        }
+      }
+
+      const identifiers = new Set();
+      if (typeof entry.issuer === 'string') identifiers.add(entry.issuer);
+      if (typeof entry.contractId === 'string') identifiers.add(entry.contractId);
+      if (kind === 'classic') identifiers.add(assetId);
+      const targetMap = envName === 'mainnet' ? mainnetIdentifiers : nonMainnetIdentifiers;
+      for (const identifier of identifiers) {
+        if (!targetMap.has(identifier)) {
+          targetMap.set(identifier, { environment: envName, assetId });
+        }
+      }
+
+      checkedAssets.push({
+        environment: envName,
+        assetId,
+        code: typeof entry.code === 'string' ? entry.code : null,
+        kind,
+        reviewStatus: isPlainObject(entry.review) ? (entry.review.status ?? null) : null,
+      });
+    }
+
+    checkedEnvironments.push({
+      environment: envName,
+      networkFingerprint: manifest.networkFingerprint,
+      assetCount: Object.keys(manifest.assets).length,
+    });
+  }
+
+  // Cross-network contamination: testnet/non-mainnet identifiers must never appear on mainnet.
+  for (const [identifier, mainnetEntry] of mainnetIdentifiers) {
+    const nonMainnetEntry = nonMainnetIdentifiers.get(identifier);
+    if (!nonMainnetEntry) continue;
+    issues.push(
+      makeIssue(
+        'MAINNET_TESTNET_CONTAMINATION',
+        `Mainnet asset "${mainnetEntry.assetId}" reuses identifier "${identifier}" pinned on ${nonMainnetEntry.environment}. Testnet values must never be accepted as production assets.`,
+        {
+          environment: 'mainnet',
+          assetId: mainnetEntry.assetId,
+          identifier,
+          conflictingEnvironment: nonMainnetEntry.environment,
+        },
+      ),
+    );
+  }
+
+  // A mainnet asset contract must not equal a contract pinned on a non-mainnet environment.
+  for (const envName of SUPPORTED_ENVIRONMENTS) {
+    if (envName === 'mainnet') continue;
+    const rootPath = path.join(manifestsDir, `${envName}.json`);
+    if (!fs.existsSync(rootPath)) continue;
+    try {
+      const rootManifest = readJsonFile(rootPath);
+      if (!isPlainObject(rootManifest) || !isPlainObject(rootManifest.contracts)) continue;
+      for (const entry of Object.values(rootManifest.contracts)) {
+        if (!isPlainObject(entry) || typeof entry.contractId !== 'string') continue;
+        const mainnetEntry = mainnetIdentifiers.get(entry.contractId);
+        if (!mainnetEntry) continue;
+        issues.push(
+          makeIssue(
+            'MAINNET_TESTNET_CONTAMINATION',
+            `Mainnet asset "${mainnetEntry.assetId}" reuses contract ID "${entry.contractId}" pinned on ${envName}. Testnet contract values must never be accepted as production assets.`,
+            {
+              environment: 'mainnet',
+              assetId: mainnetEntry.assetId,
+              identifier: entry.contractId,
+              conflictingEnvironment: envName,
+            },
+          ),
+        );
+      }
+    } catch {
+      // Root manifest syntax errors are reported by validateManifests().
+    }
+  }
+
+  return { valid: issues.length === 0, issues, checkedAssets, checkedEnvironments };
+}
+
+/**
+ * Resolves a canonical asset from the environment-specific asset manifest.
+ * Fails closed on unsupported environments, unknown/malformed identifiers,
+ * invalid manifests, and unreviewed entries; never falls back to another network.
+ */
+export function resolveAsset(environment, assetId = 'native', { manifestsDir = DEFAULT_MANIFESTS_DIR } = {}) {
+  if (!ASSET_ENVIRONMENTS.includes(environment)) {
+    throw new ManifestError(
+      'UNSUPPORTED_ASSET_ENVIRONMENT',
+      `Unsupported asset environment "${environment}". Expected one of: ${ASSET_ENVIRONMENTS.join(', ')}. Resolution never falls back to testnet.`,
+      { environment },
+    );
+  }
+  if (typeof assetId !== 'string' || assetId.trim().length === 0) {
+    throw new ManifestError(
+      'INVALID_ASSET_ID',
+      'Asset identifier must be a non-empty canonical id ("native", "CODE:ISSUER", or "C...").',
+    );
+  }
+  const manifestPath = path.join(manifestsDir, 'assets', `${environment}.json`);
+  if (!fs.existsSync(manifestPath)) {
+    throw new ManifestError('ASSET_MANIFEST_NOT_FOUND', `Missing asset manifest for "${environment}".`, {
+      environment,
+    });
+  }
+  const validation = validateAssetManifests({ manifestsDir });
+  const envIssues = validation.issues.filter((issue) => issue.environment === environment);
+  if (envIssues.length > 0) {
+    throw new ManifestError(
+      'ASSET_MANIFEST_INVALID',
+      `Asset manifest for "${environment}" failed validation.`,
+      { environment, issueCodes: envIssues.map((issue) => issue.code) },
+    );
+  }
+  const manifest = readJsonFile(manifestPath);
+  if (!Object.prototype.hasOwnProperty.call(manifest.assets, assetId)) {
+    throw new ManifestError(
+      'ASSET_NOT_FOUND',
+      `Asset "${assetId}" is not pinned in the ${environment} asset manifest.`,
+      { environment, assetId },
+    );
+  }
+  const entry = manifest.assets[assetId];
+  return { environment, assetId, ...entry };
+}
+
 /**
  * Strips surrounding single/double YAML quotes from a scalar value.
  */
@@ -2076,20 +2533,30 @@ export function runCli(argv = process.argv.slice(2)) {
       abiOnly: Boolean(flags['abi-only']),
       skipClientDrift: Boolean(flags['skip-client-drift']),
     });
+    const assetResult = flags['abi-only']
+      ? { valid: true, issues: [], checkedAssets: [], checkedEnvironments: [] }
+      : validateAssetManifests({ manifestsDir });
+    const combined = {
+      ...result,
+      valid: result.valid && assetResult.valid,
+      issues: [...result.issues, ...assetResult.issues],
+      checkedAssets: assetResult.checkedAssets,
+      checkedAssetEnvironments: assetResult.checkedEnvironments,
+    };
 
     if (flags.json) {
-      console.log(JSON.stringify(result, null, 2));
-    } else if (result.valid) {
+      console.log(JSON.stringify(combined, null, 2));
+    } else if (combined.valid) {
       console.log(
-        `OK: ${result.checkedAbis.length} ABI manifest(s), ${result.checkedEnvironments.length} environment manifest(s), ${result.checkedClients.length} client config check(s) passed.`,
+        `OK: ${combined.checkedAbis.length} ABI manifest(s), ${combined.checkedEnvironments.length} environment manifest(s), ${combined.checkedAssets.length} asset entry(ies) across ${combined.checkedAssetEnvironments.length} asset manifest(s), ${combined.checkedClients.length} client config check(s) passed.`,
       );
     } else {
-      console.error(`FAILED: ${result.issues.length} manifest/ABI issue(s) detected:`);
-      for (const issue of result.issues) {
+      console.error(`FAILED: ${combined.issues.length} manifest/ABI/asset issue(s) detected:`);
+      for (const issue of combined.issues) {
         console.error(`  [${issue.code}] ${issue.message}`);
       }
     }
-    return result.valid ? 0 : 1;
+    return combined.valid ? 0 : 1;
   } catch (err) {
     const code = err instanceof ManifestError ? err.code : 'INTERNAL_ERROR';
     const message = err instanceof Error ? err.message : String(err);

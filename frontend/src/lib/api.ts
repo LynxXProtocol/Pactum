@@ -105,6 +105,10 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
   };
 }
 
+/** Discriminated union of event kinds emitted by a pact. */
+export type PactEventKind =
+  'created' | 'attested' | 'disputed' | 'resolved' | 'payment' | 'notification';
+
 export interface Reputation {
   address: string;
   fulfilled: number;
@@ -127,6 +131,29 @@ export interface Commitment {
   encrypted?: boolean;
   /** Optional payment snapshot; older API responses do not include it. */
   payment_lifecycle?: PactPaymentLifecycleV1;
+}
+
+/**
+ * A single event in a pact's lifecycle timeline.
+ *
+ * - `work`         – issuer / counterparty state changes (created, attested, disputed, resolved)
+ * - `money`        – on-chain payment or fund-movement (payment)
+ * - `notification` – off-chain informational signal (notification)
+ */
+export interface PactEvent {
+  id: string;
+  pact_id: number;
+  kind: PactEventKind;
+  /** ISO-8601 timestamp */
+  timestamp: string;
+  /** Human-readable description; must not contain private terms */
+  label: string;
+  /** Optional ledger sequence or transaction hash */
+  ledger_ref?: string | null;
+  /** Whether this event has been finalised on-chain */
+  is_on_chain: boolean;
+  /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
+  actor?: string | null;
 }
 
 export interface CommitmentFilters {
@@ -205,8 +232,30 @@ export class ApiRequestError extends Error {
   }
 }
 
+function getStoredAuthToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem('pactum_auth_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: unknown };
+    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : null;
+  } catch {
+    return null;
+  }
+}
+
+function withAuthHeaders(init?: RequestInit): RequestInit {
+  const token = getStoredAuthToken();
+  if (!token) return init ?? {};
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return { ...init, headers };
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const res = await fetch(`${API_BASE_URL}${path}`, withAuthHeaders(options));
   const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
 
   if (!res.ok) {
@@ -306,7 +355,10 @@ export async function fetchCommitmentById(
   id: OnChainId | bigint | number,
 ): Promise<Commitment | null> {
   const canonicalId = formatOnChainId(id);
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
+  const res = await fetch(
+    `${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`,
+    withAuthHeaders(),
+  );
   if (res.status === 404) {
     return null;
   }
@@ -354,6 +406,17 @@ export interface EncryptedTermsResponse {
   createdAt: string;
 }
 
+export function fetchCommitment(id: string | number, signal?: AbortSignal): Promise<Commitment> {
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal });
+}
+
+export function fetchPactEvents(
+  pactId: string | number,
+  signal?: AbortSignal,
+): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal });
+}
+
 /**
  * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
  * The backend never receives plaintext — only an opaque encrypted blob.
@@ -379,4 +442,24 @@ export function fetchEncryptedTerms(
     `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
     { signal },
   );
+}
+
+export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed';
+
+export interface FeeSponsorshipResult {
+  innerHash: string;
+  transactionHash: string | null;
+  status: FeeSponsorshipStatus;
+}
+
+export function submitSponsoredTransaction(transactionXdr: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>('/api/sponsorship', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transactionXdr }),
+  });
+}
+
+export function fetchSponsorshipStatus(innerHash: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>(`/api/sponsorship/${encodeURIComponent(innerHash)}`);
 }

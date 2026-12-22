@@ -2,6 +2,8 @@ import Redis, { Cluster, ClusterNode, Redis as RedisClient } from 'ioredis';
 import { Reputation, ReputationRepository } from '../reputation/types';
 
 export const TRUST_SCORE_KEY_PREFIX = 'trust_score:';
+/** Cache-shape version; bump to orphan every previously written entry. */
+export const REPUTATION_CACHE_KEY_VERSION = 'v1';
 
 export interface KeyValueCache {
   get(key: string): Promise<string | null>;
@@ -26,7 +28,7 @@ export class ReputationCache {
   }
 
   static key(address: string): string {
-    return `${TRUST_SCORE_KEY_PREFIX}${address}`;
+    return `${TRUST_SCORE_KEY_PREFIX}${REPUTATION_CACHE_KEY_VERSION}:${address}`;
   }
 
   async get(address: string): Promise<{ value: Reputation | null; hit: boolean }> {

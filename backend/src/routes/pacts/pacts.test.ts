@@ -507,3 +507,185 @@ describe('Immutable terms hashing and version comparison (#429)', () => {
     );
   });
 });
+
+describe('Approval and cancellation command APIs (#431)', () => {
+  test('builds buyer approval intent bound to accepted terms and revision', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+    const accepted = await store.acceptInvitation({ rawToken: token, buyerAddress: buyer, actorAddresses: [buyer] });
+
+    const result = await store.buildApproveReleaseIntent({
+      pactId: accepted.id,
+      actorAddress: buyer,
+      actorAddresses: [buyer],
+      expectedVersion: accepted.acceptedVersion!,
+      revision: 1,
+      contentDigest: 'a'.repeat(64),
+      evidenceDigest: null,
+      idempotencyKey: 'approve-1',
+    });
+
+    assert.equal(result.duplicate, false);
+    assert.equal(result.intent.action, 'approve_release');
+    assert.equal(result.intent.role, 'buyer');
+    assert.equal(result.intent.actor, buyer);
+    assert.equal(result.intent.acceptedVersion, accepted.acceptedVersion);
+    assert.equal(result.intent.termsHash, accepted.termsHash);
+    assert.deepEqual(result.intent.requiresSignaturesFrom, ['buyer']);
+    assert.equal(result.intent.payload.domain, 'pactum.pact.command.v1');
+
+    const replay = await store.buildApproveReleaseIntent({
+      pactId: accepted.id,
+      actorAddress: buyer,
+      actorAddresses: [buyer],
+      expectedVersion: accepted.acceptedVersion!,
+      revision: 1,
+      contentDigest: 'a'.repeat(64),
+      evidenceDigest: null,
+      idempotencyKey: 'approve-1',
+    });
+    assert.equal(replay.duplicate, true);
+
+    await assert.rejects(
+      () =>
+        store.buildApproveReleaseIntent({
+          pactId: accepted.id,
+          actorAddress: seller,
+          actorAddresses: [seller],
+          expectedVersion: accepted.acceptedVersion!,
+          revision: 1,
+          contentDigest: 'a'.repeat(64),
+          idempotencyKey: 'approve-2',
+        }),
+      (error: unknown) => error instanceof PactForbiddenError,
+    );
+  });
+
+  test('records cancellation consent and returns execute intent only after both parties consent to same state', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+    const accepted = await store.acceptInvitation({ rawToken: token, buyerAddress: buyer, actorAddresses: [buyer] });
+    const reasonDigest = 'b'.repeat(64);
+
+    const buyerConsent = await store.recordCancelConsent({
+      pactId: accepted.id,
+      actorAddress: buyer,
+      actorAddresses: [buyer],
+      expectedVersion: accepted.acceptedVersion!,
+      reasonDigest,
+      idempotencyKey: 'consent-buyer-1',
+    });
+    assert.equal(buyerConsent.intent.action, 'consent_cancel');
+    assert.equal(buyerConsent.intent.role, 'buyer');
+    assert.equal(buyerConsent.mutualReady, false);
+    assert.equal(buyerConsent.intent.status, 'ready_for_signature');
+
+    await assert.rejects(
+      () =>
+        store.executeMutualCancellation({
+          pactId: accepted.id,
+          actorAddress: buyer,
+          actorAddresses: [buyer],
+          expectedVersion: accepted.acceptedVersion!,
+          reasonDigest,
+          idempotencyKey: 'exec-1',
+        }),
+      (error: unknown) => error instanceof PactConflictError && (error as PactConflictError).code === 'MUTUAL_CONSENT_REQUIRED',
+    );
+
+    const sellerConsent = await store.recordCancelConsent({
+      pactId: accepted.id,
+      actorAddress: seller,
+      actorAddresses: [seller],
+      expectedVersion: accepted.acceptedVersion!,
+      reasonDigest,
+      idempotencyKey: 'consent-seller-1',
+    });
+    assert.equal(sellerConsent.mutualReady, true);
+
+    const exec = await store.executeMutualCancellation({
+      pactId: accepted.id,
+      actorAddress: seller,
+      actorAddresses: [seller],
+      expectedVersion: accepted.acceptedVersion!,
+      reasonDigest,
+      idempotencyKey: 'exec-1',
+    });
+    assert.equal(exec.intent.action, 'execute_cancel');
+    assert.equal(exec.mutualReady, true);
+    assert.equal(exec.intent.termsHash, accepted.termsHash);
+    assert.deepEqual(exec.intent.requiresSignaturesFrom, ['buyer', 'seller']);
+    assert.equal(exec.intent.payload.reasonDigest, reasonDigest);
+  });
+
+  test('rejects stale or tampered cancellation commands', async () => {
+    const store = new InMemoryPactStore();
+    const seller = Keypair.random().publicKey();
+    const buyer = Keypair.random().publicKey();
+    const outsider = Keypair.random().publicKey();
+    const draft = await store.createDraft({ seller, terms: BASE_TERMS });
+    const { token } = await store.createInvitation({
+      pactId: draft.id,
+      actorAddresses: [seller],
+      createdBy: seller,
+      expiresInSeconds: 3600,
+    });
+    const accepted = await store.acceptInvitation({ rawToken: token, buyerAddress: buyer, actorAddresses: [buyer] });
+    const reasonDigest = 'c'.repeat(64);
+
+    await assert.rejects(
+      () =>
+        store.recordCancelConsent({
+          pactId: accepted.id,
+          actorAddress: outsider,
+          actorAddresses: [outsider],
+          expectedVersion: accepted.acceptedVersion!,
+          reasonDigest,
+          idempotencyKey: 'x',
+        }),
+      (error: unknown) => error instanceof PactForbiddenError,
+    );
+
+    await assert.rejects(
+      () =>
+        store.recordCancelConsent({
+          pactId: accepted.id,
+          actorAddress: buyer,
+          actorAddresses: [buyer],
+          expectedVersion: 999,
+          reasonDigest,
+          idempotencyKey: 'x2',
+        }),
+      (error: unknown) => error instanceof PactConflictError && (error as PactConflictError).code === 'STALE_VERSION',
+    );
+
+    await assert.rejects(
+      () =>
+        store.recordCancelConsent({
+          pactId: accepted.id,
+          actorAddress: buyer,
+          actorAddresses: [buyer],
+          expectedVersion: accepted.acceptedVersion!,
+          reasonDigest: 'not-a-digest',
+          idempotencyKey: 'x3',
+        }),
+      (error: unknown) => error instanceof PactValidationError,
+    );
+  });
+});
