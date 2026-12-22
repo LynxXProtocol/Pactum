@@ -3,6 +3,8 @@
  */
 export {
   ABI_SCHEMA_VERSION,
+  ASSET_ENVIRONMENTS,
+  ASSET_SCHEMA_VERSION,
   DEPLOYABLE_CONTRACTS,
   MANIFEST_SCHEMA_VERSION,
   ManifestError,
@@ -15,12 +17,15 @@ export {
   extractReachableContractTypes,
   extractComposeServiceContractId,
   generateAbiManifests,
+  isValidAccountId,
   isValidContractId,
   isValidIsoDateOrTimestamp,
   networkFingerprint,
+  resolveAsset,
   resolveContractDeployment,
   scanForSecrets,
   sha256Hex,
+  validateAssetManifests,
   validateClientDrift,
   validateManifests,
 } from './validate.mjs';

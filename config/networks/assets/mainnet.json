@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "environment": "mainnet",
+  "network": "mainnet",
+  "networkPassphrase": "Public Global Stellar Network ; September 2015",
+  "networkFingerprint": "7ac33997544e3175d266bd022439b22cdb16508c01163f26e5cb2a3e1045a979",
+  "assets": {
+    "native": {
+      "assetId": "native",
+      "code": "XLM",
+      "kind": "native",
+      "decimals": 7,
+      "issuer": null,
+      "contractId": null,
+      "canonicalSource": {
+        "kind": "native-protocol",
+        "reference": "docs/environment-manifests.md#modes-and-variables"
+      },
+      "review": {
+        "status": "approved",
+        "verifiedBy": "pactum-release-reviewers",
+        "verifiedAt": "2026-12-21",
+        "evidence": "docs/environment-manifests.md",
+        "notes": "Stellar native lumen asset. Canonical identifier is always \"native\" on every network."
+      }
+    },
+    "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN": {
+      "assetId": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "code": "USDC",
+      "kind": "classic",
+      "decimals": 7,
+      "issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "contractId": null,
+      "canonicalSource": {
+        "kind": "classic-issuer",
+        "reference": "backend/src/config/networks/manifests.ts#MAINNET_USDC_ISSUER"
+      },
+      "review": {
+        "status": "approved",
+        "verifiedBy": "pactum-release-reviewers",
+        "verifiedAt": "2026-12-21",
+        "evidence": "docs/environment-manifests.md#modes-and-variables",
+        "notes": "Stellar mainnet USDC classic asset issuer (Circle). Mainnet-only value."
+      }
+    }
+  }
+}
