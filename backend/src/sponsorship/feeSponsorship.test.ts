@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type * as StellarSdk from '@stellar/stellar-sdk' with { "resolution-mode": "import" };
+import type * as StellarSdk from '@stellar/stellar-sdk' with { 'resolution-mode': 'import' };
 import {
   FeeSponsorshipError,
   FeeSponsorshipPolicy,
@@ -20,7 +20,7 @@ const {
   rpc: StellarRpc,
   Transaction,
   TransactionBuilder,
-} = require('@stellar/stellar-sdk') as typeof StellarSdk;
+} = require('@stellar/stellar-sdk') as typeof StellarSdk; // eslint-disable-line @typescript-eslint/no-require-imports -- CommonJS backend
 type Transaction = StellarSdk.Transaction;
 type FeeBumpTransaction = StellarSdk.FeeBumpTransaction;
 type Keypair = StellarSdk.Keypair;
@@ -38,11 +38,7 @@ class TestStore implements SponsorshipStore {
     return this.records.get(hash) ?? null;
   }
 
-  async reserve(
-    account: string,
-    innerHash: string,
-    quota: number,
-  ): Promise<SponsorshipRecord> {
+  async reserve(account: string, innerHash: string, quota: number): Promise<SponsorshipRecord> {
     const existing = this.records.get(innerHash);
     if (existing) return existing;
     const dailyCount = [...this.records.values()].filter((row) => row.account === account).length;
@@ -59,11 +55,7 @@ class TestStore implements SponsorshipStore {
     return record;
   }
 
-  async saveFeeBump(
-    innerHash: string,
-    hash: string,
-    envelope: string,
-  ): Promise<SponsorshipRecord> {
+  async saveFeeBump(innerHash: string, hash: string, envelope: string): Promise<SponsorshipRecord> {
     const record = this.records.get(innerHash);
     if (!record) throw new Error('Missing reservation.');
     record.feeBumpHash = hash;
@@ -71,10 +63,7 @@ class TestStore implements SponsorshipStore {
     return record;
   }
 
-  async setStatus(
-    innerHash: string,
-    status: 'pending' | 'success' | 'failed',
-  ): Promise<void> {
+  async setStatus(innerHash: string, status: 'pending' | 'success' | 'failed'): Promise<void> {
     const record = this.records.get(innerHash);
     if (!record) throw new Error('Missing reservation.');
     record.status = status;
@@ -123,23 +112,30 @@ function makePolicy(overrides: Partial<FeeSponsorshipPolicy> = {}): FeeSponsorsh
   };
 }
 
-function makeIntent(options: {
-  functionName?: string;
-  caller?: string;
-  maxTime?: number;
-  fee?: string;
-  sequence?: string;
-  signer?: Keypair;
-} = {}): string {
-  const transaction = new TransactionBuilder(new Account(user.publicKey(), options.sequence ?? '1'), {
-    fee: options.fee ?? '1000',
-    networkPassphrase: Networks.TESTNET,
-  })
-    .addOperation(Operation.invokeContractFunction({
-      contract: contractId,
-      function: options.functionName ?? 'create_commitment',
-      args: [new Address(options.caller ?? user.publicKey()).toScVal()],
-    }))
+function makeIntent(
+  options: {
+    functionName?: string;
+    caller?: string;
+    maxTime?: number;
+    fee?: string;
+    sequence?: string;
+    signer?: Keypair;
+  } = {},
+): string {
+  const transaction = new TransactionBuilder(
+    new Account(user.publicKey(), options.sequence ?? '1'),
+    {
+      fee: options.fee ?? '1000',
+      networkPassphrase: Networks.TESTNET,
+    },
+  )
+    .addOperation(
+      Operation.invokeContractFunction({
+        contract: contractId,
+        function: options.functionName ?? 'create_commitment',
+        args: [new Address(options.caller ?? user.publicKey()).toScVal()],
+      }),
+    )
     .setTimebounds(0, options.maxTime ?? Math.floor(now.getTime() / 1000) + 240)
     .build();
   transaction.sign(options.signer ?? user);
@@ -151,11 +147,13 @@ function makeAssetIntent(): string {
     fee: '1000',
     networkPassphrase: Networks.TESTNET,
   })
-    .addOperation(Operation.payment({
-      destination: sponsor.publicKey(),
-      asset: Asset.native(),
-      amount: '1',
-    }))
+    .addOperation(
+      Operation.payment({
+        destination: sponsor.publicKey(),
+        asset: Asset.native(),
+        amount: '1',
+      }),
+    )
     .setTimebounds(0, Math.floor(now.getTime() / 1000) + 240)
     .build();
   transaction.sign(user);
@@ -196,11 +194,13 @@ test('rejects altered signatures, expired intent, unauthorized caller, and unsup
   );
   await assert.rejects(
     makeService().submit(makeIntent({ functionName: 'resolve_dispute' })),
-    (error: unknown) => error instanceof FeeSponsorshipError && error.code === 'unsupported_operation',
+    (error: unknown) =>
+      error instanceof FeeSponsorshipError && error.code === 'unsupported_operation',
   );
   await assert.rejects(
     makeService().submit(makeAssetIntent()),
-    (error: unknown) => error instanceof FeeSponsorshipError && error.code === 'unsupported_operation',
+    (error: unknown) =>
+      error instanceof FeeSponsorshipError && error.code === 'unsupported_operation',
   );
 });
 
@@ -238,9 +238,14 @@ test('fails closed for stale sequence, excessive user fee, and unsupported netwo
     (error: unknown) => error instanceof FeeSponsorshipError && error.code === 'fee_limit_exceeded',
   );
   assert.throws(
-    () => makeService(new TestRpc(), new TestStore(), makePolicy({
-      networkPassphrase: Networks.PUBLIC,
-    })),
+    () =>
+      makeService(
+        new TestRpc(),
+        new TestStore(),
+        makePolicy({
+          networkPassphrase: Networks.PUBLIC,
+        }),
+      ),
     /restricted to Stellar testnet/,
   );
 });
@@ -252,10 +257,12 @@ test('enforces a per-account quota for distinct signed transactions', async () =
   await service.submit(makeIntent());
   rpc.sequence = '2';
   await assert.rejects(
-    service.submit(makeIntent({
-      maxTime: Math.floor(now.getTime() / 1000) + 180,
-      sequence: '2',
-    })),
+    service.submit(
+      makeIntent({
+        maxTime: Math.floor(now.getTime() / 1000) + 180,
+        sequence: '2',
+      }),
+    ),
     /Daily sponsorship quota exceeded/,
   );
 });
@@ -272,4 +279,21 @@ test('returns a terminal rejection when the Stellar RPC rejects a fee bump', asy
   assert.equal(store.records.get(result.innerHash)?.feeBumpXdr, null);
   assert.equal((await service.submit(makeIntent())).status, 'failed');
   assert.equal(rpc.sends.length, 1);
+});
+
+test('restricts submission and status to the authenticated account', async () => {
+  const rpc = new TestRpc();
+  const store = new TestStore();
+  const service = makeService(rpc, store);
+  await assert.rejects(
+    service.submit(makeIntent(), () => false),
+    {
+      code: 'account_forbidden',
+    },
+  );
+  assert.equal(store.reserves, 0);
+  assert.equal(rpc.sends.length, 0);
+  const result = await service.submit(makeIntent(), (account) => account === user.publicKey());
+  assert.equal(await service.getStatus(result.innerHash, () => false), null);
+  assert.ok(await service.getStatus(result.innerHash, (account) => account === user.publicKey()));
 });

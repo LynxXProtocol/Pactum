@@ -107,12 +107,7 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
 
 /** Discriminated union of event kinds emitted by a pact. */
 export type PactEventKind =
-  | 'created'
-  | 'attested'
-  | 'disputed'
-  | 'resolved'
-  | 'payment'
-  | 'notification'
+  'created' | 'attested' | 'disputed' | 'resolved' | 'payment' | 'notification';
 
 export interface Reputation {
   address: string;
@@ -146,19 +141,19 @@ export interface Commitment {
  * - `notification` – off-chain informational signal (notification)
  */
 export interface PactEvent {
-  id: string
-  pact_id: number
-  kind: PactEventKind
+  id: string;
+  pact_id: number;
+  kind: PactEventKind;
   /** ISO-8601 timestamp */
-  timestamp: string
+  timestamp: string;
   /** Human-readable description; must not contain private terms */
-  label: string
+  label: string;
   /** Optional ledger sequence or transaction hash */
-  ledger_ref?: string | null
+  ledger_ref?: string | null;
   /** Whether this event has been finalised on-chain */
-  is_on_chain: boolean
+  is_on_chain: boolean;
   /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
-  actor?: string | null
+  actor?: string | null;
 }
 
 export interface CommitmentFilters {
@@ -203,18 +198,39 @@ export interface PactumStateProof {
   };
 }
 
-export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed'
-
-export interface FeeSponsorshipResult {
-  innerHash: string
-  transactionHash: string | null
-  status: FeeSponsorshipStatus
+interface StateProofResponse {
+  success: true;
+  proof: PactumStateProof;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000'
+// Matches the backend's actual default port (docker-compose.yml PORT: 3000,
+// host-mapped ${BACKEND_PORT:-3000}:3000) -- 4000 was stale and pointed at
+// nothing, which silently dropped every commitments-list fetch.
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, init)
+export interface ApiErrorDetail {
+  code: string;
+  message: string;
+  status: number;
+  correlationId?: string;
+  details?: Record<string, unknown>;
+}
+
+export class ApiRequestError extends Error {
+  readonly code: string;
+  readonly status: number;
+  readonly correlationId?: string;
+  readonly details?: Record<string, unknown>;
+
+  constructor(detail: ApiErrorDetail) {
+    super(detail.message);
+    this.name = 'ApiRequestError';
+    this.code = detail.code;
+    this.status = detail.status;
+    this.correlationId = detail.correlationId;
+    this.details = detail.details;
+  }
+}
 
 function getStoredAuthToken(): string | null {
   if (typeof sessionStorage === 'undefined') return null;
@@ -347,11 +363,7 @@ export async function fetchCommitmentById(
     return null;
   }
   if (!res.ok) {
-    const body = await res.json().catch(() => null) as { error?: unknown; code?: unknown } | null
-    const message = typeof body?.error === 'string'
-      ? `${body.error}${typeof body.code === 'string' ? ` (${body.code})` : ''}`
-      : `Request failed: ${res.status} ${res.statusText}`
-    throw new Error(message)
+    throw new Error(`Request failed: ${res.status} ${res.statusText}`);
   }
   return res.json() as Promise<Commitment>;
 }
@@ -395,11 +407,14 @@ export interface EncryptedTermsResponse {
 }
 
 export function fetchCommitment(id: string | number, signal?: AbortSignal): Promise<Commitment> {
-  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal })
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal });
 }
 
-export function fetchPactEvents(pactId: string | number, signal?: AbortSignal): Promise<PactEvent[]> {
-  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal })
+export function fetchPactEvents(
+  pactId: string | number,
+  signal?: AbortSignal,
+): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal });
 }
 
 /**
@@ -414,8 +429,27 @@ export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ me
   });
 }
 
-  const query = params.toString()
-  return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`)
+/**
+ * Fetches the ciphertext blob for a commitment. Decryption happens in the browser.
+ *
+ * @param commitmentId - The on-chain commitment ID (number as string).
+ */
+export function fetchEncryptedTerms(
+  commitmentId: string,
+  signal?: AbortSignal,
+): Promise<EncryptedTermsResponse> {
+  return request<EncryptedTermsResponse>(
+    `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
+    { signal },
+  );
+}
+
+export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed';
+
+export interface FeeSponsorshipResult {
+  innerHash: string;
+  transactionHash: string | null;
+  status: FeeSponsorshipStatus;
 }
 
 export function submitSponsoredTransaction(transactionXdr: string): Promise<FeeSponsorshipResult> {
@@ -423,9 +457,9 @@ export function submitSponsoredTransaction(transactionXdr: string): Promise<FeeS
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ transactionXdr }),
-  })
+  });
 }
 
 export function fetchSponsorshipStatus(innerHash: string): Promise<FeeSponsorshipResult> {
-  return request<FeeSponsorshipResult>(`/api/sponsorship/${encodeURIComponent(innerHash)}`)
+  return request<FeeSponsorshipResult>(`/api/sponsorship/${encodeURIComponent(innerHash)}`);
 }

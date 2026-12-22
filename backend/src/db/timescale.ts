@@ -66,16 +66,16 @@ export const runMigrations = async (
   const skipped: string[] = [];
 
   try {
-    await client.query('BEGIN');
-    
-    const migrationDirectories = [
-      path.join(__dirname, 'migrations'),
-      path.join(__dirname, '..', '..', 'src', 'db', 'migrations'),
-    ];
-    const migrationsDir = migrationDirectories.find(fs.existsSync);
-    if (!migrationsDir) throw new Error('Database migrations directory was not found');
-    const migrationFiles = fs.readdirSync(migrationsDir)
-      .filter(f => f.endsWith('.sql'))
+    await ensureMigrationTable(client);
+
+    const migrationsDir = customMigrationsDir || path.join(__dirname, 'migrations');
+    if (!fs.existsSync(migrationsDir)) {
+      return { applied, skipped };
+    }
+
+    const migrationFiles = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
       .sort();
 
     // Fetch existing applied migrations

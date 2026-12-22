@@ -1,7 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- The backend compiles to CommonJS.
 const { rpc } = require('@stellar/stellar-sdk') as typeof import('@stellar/stellar-sdk');
 import pool from '../db/timescale';
+import { subjectControlsAddress } from '../auth/middleware';
 import {
   FeeSponsorshipError,
   FeeSponsorshipService,
@@ -13,9 +15,11 @@ import {
 } from '../sponsorship/postgresSponsorshipStore';
 
 const router = Router();
-const requestSchema = z.object({
-  transactionXdr: z.string().min(1).max(200_000),
-}).strict();
+const requestSchema = z
+  .object({
+    transactionXdr: z.string().min(1).max(200_000),
+  })
+  .strict();
 const hashSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 function createService(): FeeSponsorshipService | null {
@@ -72,7 +76,9 @@ router.post('/', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await service.submit(parsed.data.transactionXdr);
+    const result = await service.submit(parsed.data.transactionXdr, (account) =>
+      subjectControlsAddress(req.auth, account),
+    );
     if (result.status === 'failed') {
       res.status(422).json({
         ...result,
@@ -104,7 +110,9 @@ router.get('/:innerHash', async (req: Request, res: Response) => {
   }
 
   try {
-    const result = await service.getStatus(parsedHash.data);
+    const result = await service.getStatus(parsedHash.data, (account) =>
+      subjectControlsAddress(req.auth, account),
+    );
     if (!result) {
       res.status(404).json({ error: 'Sponsorship request not found.', code: 'not_found' });
       return;

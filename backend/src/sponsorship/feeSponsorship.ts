@@ -1,14 +1,7 @@
-import type * as StellarSdk from '@stellar/stellar-sdk' with { "resolution-mode": "import" };
+import type * as StellarSdk from '@stellar/stellar-sdk' with { 'resolution-mode': 'import' };
 
-const {
-  Address,
-  Keypair,
-  Networks,
-  Transaction,
-  TransactionBuilder,
-  rpc,
-  xdr,
-} = require('@stellar/stellar-sdk') as typeof StellarSdk;
+const { Address, Keypair, Networks, Transaction, TransactionBuilder, rpc, xdr } =
+  require('@stellar/stellar-sdk') as typeof StellarSdk; // eslint-disable-line @typescript-eslint/no-require-imports -- CommonJS backend
 
 type Keypair = StellarSdk.Keypair;
 type Transaction = StellarSdk.Transaction;
@@ -118,22 +111,27 @@ function verifySignedIntent(transaction: Transaction): void {
   }
 }
 
-function inspectAllowedOperation(
-  transaction: Transaction,
-  policy: FeeSponsorshipPolicy,
-): string {
+function inspectAllowedOperation(transaction: Transaction, policy: FeeSponsorshipPolicy): string {
   if (transaction.operations.length !== 1) {
     return reject('unsupported_operation', 400, 'Exactly one sponsored operation is allowed.');
   }
 
   const operation = transaction.operations[0];
   if (!operation || operation.type !== 'invokeHostFunction' || operation.source) {
-    return reject('unsupported_operation', 400, 'Only a source-account Soroban contract call is supported.');
+    return reject(
+      'unsupported_operation',
+      400,
+      'Only a source-account Soroban contract call is supported.',
+    );
   }
 
   const hostFunction = operation.func;
   if (hostFunction.switch().value !== INVOKE_CONTRACT) {
-    return reject('unsupported_operation', 400, 'Only direct Soroban contract calls are supported.');
+    return reject(
+      'unsupported_operation',
+      400,
+      'Only direct Soroban contract calls are supported.',
+    );
   }
 
   const invocation = hostFunction.invokeContract();
@@ -143,7 +141,11 @@ function inspectAllowedOperation(
     ? rawFunctionName.toString()
     : rawFunctionName;
   if (contractAddress !== policy.contractId || !policy.allowedFunctions.has(functionName)) {
-    return reject('unsupported_operation', 400, 'This contract operation is not eligible for sponsorship.');
+    return reject(
+      'unsupported_operation',
+      400,
+      'This contract operation is not eligible for sponsorship.',
+    );
   }
 
   const callerArgument = invocation.args()[0];
@@ -153,21 +155,25 @@ function inspectAllowedOperation(
 
   try {
     if (Address.fromScVal(callerArgument).toString() !== transaction.source) {
-      return reject('invalid_intent', 400, 'The contract caller must match the signed transaction source.');
+      return reject(
+        'invalid_intent',
+        400,
+        'The contract caller must match the signed transaction source.',
+      );
     }
   } catch (error) {
     if (error instanceof FeeSponsorshipError) throw error;
-    return reject('invalid_intent', 400, 'The contract caller argument is not a valid account address.');
+    return reject(
+      'invalid_intent',
+      400,
+      'The contract caller argument is not a valid account address.',
+    );
   }
 
   return functionName;
 }
 
-function validateExpiry(
-  transaction: Transaction,
-  policy: FeeSponsorshipPolicy,
-  now: Date,
-): void {
+function validateExpiry(transaction: Transaction, policy: FeeSponsorshipPolicy, now: Date): void {
   const bounds = transaction.timeBounds;
   if (!bounds) {
     reject('invalid_expiry', 400, 'A time-bounded transaction is required.');
@@ -196,10 +202,7 @@ function validateFee(transaction: Transaction, policy: FeeSponsorshipPolicy): vo
   }
 }
 
-function validateLedgerBounds(
-  transaction: Transaction,
-  latestLedger: number,
-): void {
+function validateLedgerBounds(transaction: Transaction, latestLedger: number): void {
   const bounds = transaction.ledgerBounds;
   if (!bounds) return;
 
@@ -238,13 +241,23 @@ export class FeeSponsorshipService {
     }
   }
 
-  async submit(envelope: string): Promise<SponsorshipResult> {
+  async submit(
+    envelope: string,
+    canAccessAccount?: (account: string) => boolean,
+  ): Promise<SponsorshipResult> {
     if (envelope.length > 200_000) {
       reject('invalid_transaction', 413, 'Transaction envelope is too large.');
     }
 
     const transaction = parseInnerTransaction(envelope, this.policy.networkPassphrase);
     verifySignedIntent(transaction);
+    if (canAccessAccount && !canAccessAccount(transaction.source)) {
+      reject(
+        'account_forbidden',
+        403,
+        'The authenticated account cannot sponsor this transaction.',
+      );
+    }
     inspectAllowedOperation(transaction, this.policy);
     validateFee(transaction, this.policy);
 
@@ -268,12 +281,7 @@ export class FeeSponsorshipService {
 
       const latestLedger = await this.rpc.getLatestLedger();
       validateLedgerBounds(transaction, latestLedger.sequence);
-      record = await this.store.reserve(
-        transaction.source,
-        innerHash,
-        this.policy.dailyQuota,
-        now,
-      );
+      record = await this.store.reserve(transaction.source, innerHash, this.policy.dailyQuota, now);
       if (isTerminalStatus(record.status)) {
         return {
           innerHash,
@@ -312,7 +320,11 @@ export class FeeSponsorshipService {
           this.policy.networkPassphrase,
         );
         if (BigInt(feeBump.fee) > this.policy.maxFeeStroops) {
-          reject('fee_limit_exceeded', 400, 'The fee-bump transaction exceeds the sponsorship fee ceiling.');
+          reject(
+            'fee_limit_exceeded',
+            400,
+            'The fee-bump transaction exceeds the sponsorship fee ceiling.',
+          );
         }
         feeBump.sign(this.policy.sponsor);
       } catch (error) {
@@ -331,12 +343,13 @@ export class FeeSponsorshipService {
 
     let sendResult: { hash: string; status: string };
     try {
-      const prepared = TransactionBuilder.fromXDR(
-        feeBumpEnvelope,
-        this.policy.networkPassphrase,
-      );
+      const prepared = TransactionBuilder.fromXDR(feeBumpEnvelope, this.policy.networkPassphrase);
       if (prepared instanceof Transaction) {
-        reject('sponsorship_unavailable', 503, 'Persisted sponsorship envelope has an invalid type.');
+        reject(
+          'sponsorship_unavailable',
+          503,
+          'Persisted sponsorship envelope has an invalid type.',
+        );
       }
       sendResult = await this.rpc.sendTransaction(prepared);
     } catch (error) {
@@ -350,16 +363,23 @@ export class FeeSponsorshipService {
     }
 
     if (sendResult.status !== 'PENDING' && sendResult.status !== 'DUPLICATE') {
-      reject('provider_error', 503, 'The Stellar provider returned an unsupported submission status.');
+      reject(
+        'provider_error',
+        503,
+        'The Stellar provider returned an unsupported submission status.',
+      );
     }
 
     await this.store.setStatus(innerHash, 'pending');
     return { innerHash, transactionHash: feeBumpHash, status: 'pending' };
   }
 
-  async getStatus(innerHash: string): Promise<SponsorshipResult | null> {
+  async getStatus(
+    innerHash: string,
+    canAccessAccount?: (account: string) => boolean,
+  ): Promise<SponsorshipResult | null> {
     let record = await this.store.getByHash(innerHash);
-    if (!record) return null;
+    if (!record || (canAccessAccount && !canAccessAccount(record.account))) return null;
 
     if (record.status === 'pending' && record.feeBumpHash) {
       const result = await this.rpc.getTransaction(record.feeBumpHash);
