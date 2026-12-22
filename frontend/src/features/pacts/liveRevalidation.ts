@@ -1,3 +1,4 @@
+import { formatOnChainId } from '@pactum/domain';
 import {
   clearCachedPact,
   toSafePactRecord,
@@ -123,7 +124,7 @@ export function evaluateLiveAction(context: LiveActionContext): LiveActionDecisi
 export interface RevalidatePactOptions {
   action: PactLiveAction;
   pactId: string;
-  fetcher: (id: number) => Promise<PactRecord | null>;
+  fetcher: (id: string) => Promise<PactRecord | null>;
   isOnline?: () => boolean;
   now?: () => number;
   storage?: CacheStorage | null;
@@ -148,30 +149,32 @@ export async function revalidatePactBeforeAction({
 }: RevalidatePactOptions): Promise<LiveActionDecision> {
   if (!isOnline()) return deny(action, 'offline');
 
-  const numericId = Number(pactId);
-  if (!Number.isInteger(numericId) || numericId <= 0) {
+  let canonicalPactId: string;
+  try {
+    canonicalPactId = formatOnChainId(pactId, { allowZero: false });
+  } catch {
     return deny(action, 'pact-mismatch');
   }
 
   try {
-    const live = await fetcher(numericId);
+    const live = await fetcher(canonicalPactId);
     if (!live) {
-      clearCachedPact(pactId, storage);
+      clearCachedPact(canonicalPactId, storage);
       return deny(action, 'pact-not-found');
     }
-    if (live.id !== numericId) {
+    if (live.id !== canonicalPactId) {
       return deny(action, 'pact-mismatch');
     }
     const revalidatedAt = now();
-    writeCachedPact(pactId, toSafePactRecord(live), revalidatedAt, storage);
+    writeCachedPact(canonicalPactId, toSafePactRecord(live), revalidatedAt, storage);
     return evaluateLiveAction({
       action,
       online: true,
       origin: 'live',
       revalidatedAt,
       nowMs: revalidatedAt,
-      pactId,
-      revalidatedPactId: String(live.id),
+      pactId: canonicalPactId,
+      revalidatedPactId: live.id,
     });
   } catch {
     return deny(action, 'revalidation-failed');

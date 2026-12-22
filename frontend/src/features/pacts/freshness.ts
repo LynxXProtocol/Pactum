@@ -1,3 +1,4 @@
+import { isOnChainId } from '@pactum/domain';
 import type { Commitment, CommitmentStatus } from '@/lib/api';
 
 /**
@@ -61,8 +62,7 @@ function isPactRecord(value: unknown): value is PactRecord {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.id === 'number' &&
-    Number.isFinite(candidate.id) &&
+    isOnChainId(candidate.id) &&
     typeof candidate.issuer === 'string' &&
     typeof candidate.counterparty === 'string' &&
     typeof candidate.due_at === 'number' &&

@@ -81,11 +81,10 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
 
   useEffect(() => {
     const seq = ++requestSeq.current;
-    const controller = new AbortController();
 
     if (!enabled) {
       setState(EMPTY_STATE);
-      return () => controller.abort();
+      return;
     }
 
     const cached = readCachedPact(pactId);
@@ -98,7 +97,7 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
         commitment: null,
         origin: null,
       });
-      return () => controller.abort();
+      return;
     }
 
     setState({
@@ -112,10 +111,10 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
     });
 
     if (!onlineNow) {
-      return () => controller.abort();
+      return;
     }
 
-    fetchCommitmentById(Number(pactId), controller.signal)
+    fetchCommitmentById(pactId)
       .then((commitment) => {
         if (seq !== requestSeq.current) return;
         if (!commitment) {
@@ -138,7 +137,6 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
       })
       .catch((err: unknown) => {
         if (seq !== requestSeq.current) return;
-        if (controller.signal.aborted) return;
         setState((prev) => ({
           ...prev,
           loading: false,
@@ -148,8 +146,6 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
           revalidatedAt: null,
         }));
       });
-
-    return () => controller.abort();
   }, [pactId, enabled, online]);
 
   const revalidate = useCallback(async (): Promise<boolean> => {
@@ -172,7 +168,7 @@ export function usePactCommitment(pactId: string, enabled: boolean): PactCommitm
     setState((prev) => ({ ...prev, revalidating: true, error: null }));
 
     try {
-      const commitment = await fetchCommitmentById(Number(pactId));
+      const commitment = await fetchCommitmentById(pactId);
       if (seq !== requestSeq.current) return false;
       if (!commitment) {
         clearCachedPact(pactId);
