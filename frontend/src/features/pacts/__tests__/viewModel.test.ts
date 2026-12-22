@@ -8,7 +8,7 @@ const OUTSIDER = 'GD4UFB7Q2X3Y4Z5A6B7C8D9E2F3G4H5J6K7L8M9N2P3Q4R5S6T7U8V9W2X';
 const NOW = 2_000_000_000_000;
 
 const baseCommitment: Commitment = {
-  id: 42,
+  id: '42',
   issuer: ISSUER,
   counterparty: COUNTERPARTY,
   terms_hash: 'hash-fixture',
@@ -81,9 +81,10 @@ describe('pact view model', () => {
   });
 
   it('keeps loading, empty and error states explicit', () => {
-    expect(buildPactViewModel(input({ loading: true })).state).toBe('loading');
-    expect(buildPactViewModel(input({ commitment: null })).state).toBe('empty');
-    expect(buildPactViewModel(input({ error: 'Network unavailable' })).state).toBe('error');
+    const authorized = { walletAddress: ISSUER };
+    expect(buildPactViewModel(input({ ...authorized, loading: true })).state).toBe('loading');
+    expect(buildPactViewModel(input({ ...authorized, commitment: null })).state).toBe('empty');
+    expect(buildPactViewModel(input({ ...authorized, error: 'Network unavailable' })).state).toBe('error');
     expect(
       buildPactViewModel(input({ kind: 'invite', loading: true, error: 'ignored while loading' }))
         .state,

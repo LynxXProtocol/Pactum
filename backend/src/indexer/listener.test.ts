@@ -337,12 +337,24 @@ test('scopes getEvents to the deployed contract when configured', async () => {
 
 test('reads previous hash from a direct XDR ledger header', async () => {
   const source = new SorobanLedgerSource({
-    async getLatestLedger() { return { sequence: 2 }; },
-    async getLedgers() {
-      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
-        headerXdr: { previousLedgerHash: () => Buffer.from('ledger-1') } }] };
+    async getLatestLedger() {
+      return { sequence: 2 };
     },
-    async getEvents() { return { events: [] }; },
+    async getLedgers() {
+      return {
+        ledgers: [
+          {
+            sequence: 2,
+            hash: 'ledger-2',
+            ledgerCloseTime: '1786838402',
+            headerXdr: { previousLedgerHash: () => Buffer.from('ledger-1') },
+          },
+        ],
+      };
+    },
+    async getEvents() {
+      return { events: [] };
+    },
   });
   const ledger = await source.getLedger(2);
   assert.equal(ledger?.previousHash, Buffer.from('ledger-1').toString('hex'));
@@ -351,12 +363,24 @@ test('reads previous hash from a direct XDR ledger header', async () => {
 test('reads the parent hash from SDK 17 ledger header objects', async () => {
   const hash = Buffer.alloc(32, 0x2a);
   const source = new SorobanLedgerSource({
-    async getLatestLedger() { return { sequence: 2 }; },
-    async getLedgers() {
-      return { ledgers: [{ sequence: 2, hash: 'ledger-2', ledgerCloseTime: '1786838402',
-        headerXdr: { header: { previousLedgerHash: { toBytes: () => hash } } } }] };
+    async getLatestLedger() {
+      return { sequence: 2 };
     },
-    async getEvents() { return { events: [] }; },
+    async getLedgers() {
+      return {
+        ledgers: [
+          {
+            sequence: 2,
+            hash: 'ledger-2',
+            ledgerCloseTime: '1786838402',
+            headerXdr: { header: { previousLedgerHash: { toBytes: () => hash } } },
+          },
+        ],
+      };
+    },
+    async getEvents() {
+      return { events: [] };
+    },
   });
   assert.equal((await source.getLedger(2))?.previousHash, hash.toString('hex'));
 });
@@ -485,4 +509,77 @@ test('keeps indexing when the commit hook throws', async () => {
 
   assert.equal(result.committed, 3);
   assert.deepEqual(await store.getCheckpoint(), { sequence: 3, hash: 'main-3' });
+});
+
+test('bounds Soroban RPC ledger calls per sync cycle under backlog quota (PACT-140)', async () => {
+  const chain = makeChain('pilot', 120);
+  let getLedgerCalls = 0;
+  let getLatestCalls = 0;
+
+  const quotaTrackedSource: LedgerSource = {
+    async getLatestLedger() {
+      getLatestCalls += 1;
+      return { sequence: 120 };
+    },
+    async getLedger(sequence) {
+      getLedgerCalls += 1;
+      return chain.find((ledger) => ledger.sequence === sequence) ?? null;
+    },
+  };
+
+  const store = new InMemoryIndexerStore();
+  const maxBatchSize = 25;
+  const indexer = new FinalityIndexer({
+    source: quotaTrackedSource,
+    store,
+    finalityDepth: 2,
+    maxBatchSize,
+  });
+
+  const first = await indexer.sync();
+  assert.equal(first.committed, maxBatchSize);
+  assert.equal(getLatestCalls, 1);
+  assert.equal(getLedgerCalls, maxBatchSize, 'RPC ledger calls must not exceed maxBatchSize');
+  assert.deepEqual(await store.getCheckpoint(), { sequence: 25, hash: 'pilot-25' });
+
+  // Second sync verifies the checkpoint ledger (1 call) then advances by one bounded batch.
+  const second = await indexer.sync();
+  assert.equal(second.committed, maxBatchSize);
+  assert.equal(getLedgerCalls, maxBatchSize * 2 + 1);
+  assert.deepEqual(await store.getCheckpoint(), { sequence: 50, hash: 'pilot-50' });
+});
+
+test('degrades gracefully on transient RPC quota failure without corrupting checkpoint (PACT-140)', async () => {
+  const chain = makeChain('pilot', 10);
+  let failOnSequence = 4;
+
+  const flakySource: LedgerSource = {
+    async getLatestLedger() {
+      return { sequence: 10 };
+    },
+    async getLedger(sequence) {
+      if (sequence === failOnSequence) {
+        throw new Error('HTTP 429 Too Many Requests: RPC quota exceeded');
+      }
+      return chain.find((ledger) => ledger.sequence === sequence) ?? null;
+    },
+  };
+
+  const store = new InMemoryIndexerStore();
+  const indexer = new FinalityIndexer({
+    source: flakySource,
+    store,
+    finalityDepth: 1,
+    maxBatchSize: 10,
+  });
+
+  await assert.rejects(() => indexer.sync(), /429 Too Many Requests/);
+  // Ledgers 1..3 were committed atomically before sequence 4 failed; checkpoint remains consistent.
+  assert.deepEqual(await store.getCheckpoint(), { sequence: 3, hash: 'pilot-3' });
+
+  // Once RPC quota recovers, sync resumes from sequence 4 without duplicate or skipped ledgers.
+  failOnSequence = -1;
+  const recovered = await indexer.sync();
+  assert.equal(recovered.committed, 6);
+  assert.deepEqual(await store.getCheckpoint(), { sequence: 9, hash: 'pilot-9' });
 });

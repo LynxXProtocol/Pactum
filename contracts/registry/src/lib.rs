@@ -56,7 +56,7 @@ pub const PACT_EVENT_ENVELOPE_VERSION: u32 = 1;
 pub use commitments::{Commitment, CommitmentStatus, DataKey, DISPUTE_WINDOW_SECONDS};
 use errors::Error;
 pub use rollup::{BatchRootRecord, ForcedInclusionRecord, MerkleNode};
-use soroban_sdk::{contract, contractimpl, panic_with_error, symbol_short, Address, BytesN, Env, Vec};
+use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, Vec};
 pub use staking::AttestorStake;
 pub use upgrade::{SCHEMA_VERSION_V1, SCHEMA_VERSION_V2};
 pub use voting::VoteTally;
@@ -185,18 +185,7 @@ impl RegistryContract {
             vote_threshold,
         );
 
-        events::emit_settlement_lifecycle(
-            &env,
-            &events::SettlementLifecycleEvent {
-                version: events::SETTLEMENT_EVENT_VERSION,
-                pact_id: id,
-                operation_id: 0,
-                kind: events::SettlementLifecycleKind::Created,
-                amount: 0,
-                asset: None,
-                network: None,
-            },
-        );
+        events::emit_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
 
         id
     }
@@ -251,18 +240,7 @@ impl RegistryContract {
     pub fn attest(env: Env, caller: Address, id: u64, outcome: CommitmentStatus) {
         pausable::require_not_paused(&env);
         attestation::attest(&env, caller, id, outcome);
-        events::emit_settlement_lifecycle(
-            &env,
-            &events::SettlementLifecycleEvent {
-                version: events::SETTLEMENT_EVENT_VERSION,
-                pact_id: id,
-                operation_id: 0,
-                kind: events::SettlementLifecycleKind::Attested,
-                amount: 0,
-                asset: None,
-                network: None,
-            },
-        );
+        events::emit_lifecycle(&env, id, events::LifecycleKind::Attested, 0, 0);
     }
 
     pub fn attest_milestone(
@@ -274,17 +252,12 @@ impl RegistryContract {
     ) {
         pausable::require_not_paused(&env);
         attestation::attest_milestone(&env, caller, id, milestone_index, outcome);
-        events::emit_settlement_lifecycle(
+        events::emit_lifecycle(
             &env,
-            &events::SettlementLifecycleEvent {
-                version: events::SETTLEMENT_EVENT_VERSION,
-                pact_id: id,
-                operation_id: milestone_index as u64,
-                kind: events::SettlementLifecycleKind::Attested,
-                amount: 0,
-                asset: None,
-                network: None,
-            },
+            id,
+            events::LifecycleKind::MilestoneAttested,
+            milestone_index,
+            0,
         );
     }
 
@@ -299,35 +272,13 @@ impl RegistryContract {
     pub fn dispute(env: Env, caller: Address, id: u64) {
         pausable::require_not_paused(&env);
         disputes::dispute(&env, caller, id);
-        events::emit_settlement_lifecycle(
-            &env,
-            &events::SettlementLifecycleEvent {
-                version: events::SETTLEMENT_EVENT_VERSION,
-                pact_id: id,
-                operation_id: 0,
-                kind: events::SettlementLifecycleKind::Disputed,
-                amount: 0,
-                asset: None,
-                network: None,
-            },
-        );
+        events::emit_lifecycle(&env, id, events::LifecycleKind::Disputed, 0, 0);
     }
 
     pub fn resolve_dispute(env: Env, caller: Address, id: u64, final_outcome: CommitmentStatus) {
         pausable::require_exit_not_paused(&env);
         disputes::resolve_dispute(&env, caller, id, final_outcome);
-        events::emit_settlement_lifecycle(
-            &env,
-            &events::SettlementLifecycleEvent {
-                version: events::SETTLEMENT_EVENT_VERSION,
-                pact_id: id,
-                operation_id: 0,
-                kind: events::SettlementLifecycleKind::Resolved,
-                amount: 0,
-                asset: None,
-                network: None,
-            },
-        );
+        events::emit_lifecycle(&env, id, events::LifecycleKind::Resolved, 0, 0);
     }
 
     pub fn cast_dispute_vote(env: Env, attestor: Address, id: u64, outcome: CommitmentStatus) {
@@ -543,16 +494,29 @@ impl RegistryContract {
     /// # Panics
     /// * Panics with `Error::UpgradeAdminNotSet` if no upgrade admin is installed.
     /// * Panics with `Error::ProviderAlreadyPinned` if an identity is already pinned.
-    pub fn pin_provider_implementation(env: Env, implementation_hash: BytesN<32>) {
-        upgrade::pin_provider_implementation_global(&env, implementation_hash);
+    /// Pins a provider identity under timelocked upgrade authority.
+    pub fn pin_provider_implementation_v2(env: Env, provider: Address, hash: BytesN<32>) {
+        upgrade::pin_provider_implementation(&env, provider, hash);
     }
 
-    /// Verifies a candidate implementation hash against the pinned identity.
-    /// Fails closed: returns `false` (never panics) when nothing is pinned or
-    /// when the candidate does not match.
-    pub fn verify_provider_implementation(env: Env, candidate_hash: BytesN<32>) -> bool {
-        upgrade::verify_provider_implementation_global(&env, candidate_hash);
-        true
+    /// Returns the pinned hash for the specified provider.
+    pub fn get_provider_pin_v2(env: Env, provider: Address) -> Option<BytesN<32>> {
+        upgrade::provider_implementation(&env, &provider)
+    }
+
+    /// Rejects missing or mismatched provider identities.
+    pub fn verify_provider_hash_v2(env: Env, provider: Address, hash: BytesN<32>) {
+        upgrade::verify_provider_implementation(&env, provider, hash);
+    }
+
+    /// Validates a proposed provider upgrade without modifying its state.
+    pub fn verify_provider_upgrade_v2(env: Env, provider: Address, hash: BytesN<32>, schema: u32) {
+        upgrade::verify_provider_upgrade(&env, provider, hash, schema);
+    }
+
+    /// Quarantines a provider through the timelocked authority.
+    pub fn quarantine_provider_v2(env: Env, provider: Address) {
+        upgrade::quarantine_provider(&env, provider);
     }
 
     /// Decodes a versioned settlement lifecycle event payload emitted by
@@ -560,15 +524,15 @@ impl RegistryContract {
     /// unsupported versions or malformed payloads.
     pub fn decode_settlement_lifecycle(
         env: Env,
-        payload: soroban_sdk::Vec<soroban_sdk::Val>,
+        payload: Vec<soroban_sdk::Val>,
     ) -> Result<events::SettlementLifecycleEvent, Error> {
-        match events::decode_settlement_lifecycle(&env, &payload) {
-            Ok(event) => Ok(event),
-            Err(code) if code == symbol_short!("badver") => {
-                Err(Error::UnsupportedEventVersion)
+        events::decode_settlement_lifecycle(&env, &payload).map_err(|code| {
+            if code == soroban_sdk::symbol_short!("badver") {
+                Error::UnsupportedEventVersion
+            } else {
+                Error::InvalidEventPayload
             }
-            Err(_) => Err(Error::InvalidEventPayload),
-        }
+        })
     }
 
     pub fn get_reputation_v2(env: Env, address: Address) -> reputation::ReputationV2 {
@@ -794,18 +758,7 @@ impl RegistryContract {
         pausable::require_intake_not_paused(&env);
         let ids = commitments::create_batch(&env, params);
         for id in ids.iter() {
-            events::emit_settlement_lifecycle(
-                &env,
-                &events::SettlementLifecycleEvent {
-                    version: events::SETTLEMENT_EVENT_VERSION,
-                    pact_id: id,
-                    operation_id: 0,
-                    kind: events::SettlementLifecycleKind::Created,
-                    amount: 0,
-                    asset: None,
-                    network: None,
-                },
-            );
+            events::emit_lifecycle(&env, id, events::LifecycleKind::Created, 0, 0);
         }
         ids
     }
@@ -826,33 +779,20 @@ impl RegistryContract {
 
     /// Finalizes a payment-backed outcome in the registry from verified bound
     /// escrow settlement evidence. Only callable by the authorized `pact_bridge`.
-    #[allow(clippy::too_many_arguments)]
-    pub fn finalize_paid_outcome(
-        env: Env,
-        caller: Address,
-        commitment_id: u64,
-        pact_id_hash: BytesN<32>,
-        settlement_digest: BytesN<32>,
-        escrow_address: Address,
-        buyer: Address,
-        seller: Address,
-        paid_amount: i128,
-        refund_amount: i128,
-        kind: reputation::PaidOutcomeKind,
-    ) {
+    pub fn finalize_paid_v2(env: Env, caller: Address, evidence: reputation::PaidOutcomeRecord) {
         reputation::finalize_paid_outcome(
             &env,
             caller,
-            commitment_id,
-            pact_id_hash,
-            settlement_digest,
-            escrow_address,
-            buyer,
-            seller,
-            paid_amount,
-            refund_amount,
-            kind,
-            env.ledger().timestamp(),
+            evidence.commitment_id,
+            evidence.pact_id_hash,
+            evidence.settlement_digest,
+            evidence.escrow_address,
+            evidence.buyer,
+            evidence.seller,
+            evidence.paid_amount,
+            evidence.refund_amount,
+            evidence.kind,
+            evidence.finalized_at,
         );
     }
 
@@ -860,10 +800,7 @@ impl RegistryContract {
         reputation::get_paid_reputation(&env, address)
     }
 
-    pub fn get_paid_outcome(
-        env: Env,
-        commitment_id: u64,
-    ) -> Option<reputation::PaidOutcomeRecord> {
+    pub fn get_paid_outcome(env: Env, commitment_id: u64) -> Option<reputation::PaidOutcomeRecord> {
         reputation::get_paid_outcome(&env, commitment_id)
     }
 }

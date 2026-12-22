@@ -8,13 +8,15 @@
 //! See `docs/api-event-compatibility.md` for the full mapping.
 
 use crate::commitments::CommitmentStatus;
-use crate::reputation::{PaidOutcomeKind, ReputationV2};
-use soroban_sdk::{contracttype, symbol_short, Address, BytesN, Env, IntoVal, Symbol, TryIntoVal, Vec};
+use crate::reputation::ReputationV2;
+use soroban_sdk::{
+    contracttype, symbol_short, Address, BytesN, Env, IntoVal, Symbol, TryFromVal, Vec,
+};
 
 /// Version tag for settlement lifecycle events. Bump only when the payload
 /// shape changes in a backward-incompatible way; decoders must reject any
 /// version they do not understand.
-pub const SETTLEMENT_EVENT_VERSION: u32 = 1;
+pub const SETTLEMENT_LIFECYCLE_VERSION: u32 = 1;
 
 /// Lifecycle stages of a settlement that the backend projects.
 ///
@@ -29,6 +31,7 @@ pub enum SettlementLifecycleKind {
     Resolved = 3,
     Confirmed = 4,
     Failed = 5,
+    MilestoneAttested = 6,
 }
 
 /// Versioned settlement lifecycle event payload.
@@ -39,7 +42,7 @@ pub enum SettlementLifecycleKind {
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SettlementLifecycleEvent {
-    /// Event schema version (`SETTLEMENT_EVENT_VERSION`).
+    /// Event schema version (`SETTLEMENT_LIFECYCLE_VERSION`).
     pub version: u32,
     /// Binding id of the pact/commitment this settlement belongs to.
     pub pact_id: u64,
@@ -68,40 +71,63 @@ pub fn emit_settlement_lifecycle(env: &Env, event: &SettlementLifecycleEvent) {
     );
 }
 
+/// Construct the canonical event for a registry lifecycle transition.
+pub fn emit_lifecycle(
+    env: &Env,
+    pact_id: u64,
+    kind: SettlementLifecycleKind,
+    operation_id: u32,
+    amount: i128,
+) {
+    emit_settlement_lifecycle(
+        env,
+        &SettlementLifecycleEvent {
+            version: SETTLEMENT_LIFECYCLE_VERSION,
+            pact_id,
+            operation_id: operation_id.into(),
+            kind,
+            amount,
+            asset: None,
+            network: None,
+        },
+    );
+}
+pub type LifecycleKind = SettlementLifecycleKind;
+
 /// Encodes a settlement lifecycle event into its canonical on-chain payload.
 ///
-/// Fails closed: an event whose `version` is not `SETTLEMENT_EVENT_VERSION`
+/// Fails closed: an event whose `version` is not `SETTLEMENT_LIFECYCLE_VERSION`
 /// is rejected rather than emitted, so a malformed event can never be
 /// published under a versioned topic.
 pub fn encode_settlement_lifecycle(
     env: &Env,
     event: &SettlementLifecycleEvent,
 ) -> Vec<soroban_sdk::Val> {
-    if event.version != SETTLEMENT_EVENT_VERSION {
+    if event.version != SETTLEMENT_LIFECYCLE_VERSION {
         panic!("unsupported settlement event version");
     }
     let mut out: Vec<soroban_sdk::Val> = Vec::new(env);
-    out.push_back(event.version.into_val(env));
+    out.push_back(event.version.into());
     out.push_back(event.pact_id.into_val(env));
     out.push_back(event.operation_id.into_val(env));
-    out.push_back((event.kind as u32).into_val(env));
+    out.push_back((event.kind as u32).into());
     out.push_back(event.amount.into_val(env));
     match &event.asset {
         Some(asset) => {
-            out.push_back(1u32.into_val(env));
-            out.push_back(asset.clone().into_val(env));
+            out.push_back(1u32.into());
+            out.push_back(asset.into_val(env));
         }
         None => {
-            out.push_back(0u32.into_val(env));
+            out.push_back(0u32.into());
         }
     }
     match &event.network {
         Some(network) => {
-            out.push_back(1u32.into_val(env));
-            out.push_back(network.clone().into_val(env));
+            out.push_back(1u32.into());
+            out.push_back(network.into_val(env));
         }
         None => {
-            out.push_back(0u32.into_val(env));
+            out.push_back(0u32.into());
         }
     }
     out
@@ -123,25 +149,20 @@ pub fn decode_settlement_lifecycle(
     let version: u32 = payload
         .get(0)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into_val(env)
+        .try_into()
         .map_err(|_| symbol_short!("badpayld"))?;
-    if version != SETTLEMENT_EVENT_VERSION {
+    if version != SETTLEMENT_LIFECYCLE_VERSION {
         return Err(symbol_short!("badver"));
     }
-    let pact_id: u64 = payload
-        .get(1)
-        .ok_or(symbol_short!("badpayld"))?
-        .try_into_val(env)
+    let pact_id: u64 = u64::try_from_val(env, &payload.get(1).ok_or(symbol_short!("badpayld"))?)
         .map_err(|_| symbol_short!("badpayld"))?;
-    let operation_id: u64 = payload
-        .get(2)
-        .ok_or(symbol_short!("badpayld"))?
-        .try_into_val(env)
-        .map_err(|_| symbol_short!("badpayld"))?;
+    let operation_id: u64 =
+        u64::try_from_val(env, &payload.get(2).ok_or(symbol_short!("badpayld"))?)
+            .map_err(|_| symbol_short!("badpayld"))?;
     let kind_raw: u32 = payload
         .get(3)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into_val(env)
+        .try_into()
         .map_err(|_| symbol_short!("badpayld"))?;
     let kind = match kind_raw {
         0 => SettlementLifecycleKind::Created,
@@ -150,12 +171,10 @@ pub fn decode_settlement_lifecycle(
         3 => SettlementLifecycleKind::Resolved,
         4 => SettlementLifecycleKind::Confirmed,
         5 => SettlementLifecycleKind::Failed,
+        6 => SettlementLifecycleKind::MilestoneAttested,
         _ => return Err(symbol_short!("badkind")),
     };
-    let amount: i128 = payload
-        .get(4)
-        .ok_or(symbol_short!("badpayld"))?
-        .try_into_val(env)
+    let amount: i128 = i128::try_from_val(env, &payload.get(4).ok_or(symbol_short!("badpayld"))?)
         .map_err(|_| symbol_short!("badpayld"))?;
 
     let mut idx: u32 = 5;
@@ -163,13 +182,13 @@ pub fn decode_settlement_lifecycle(
         let flag: u32 = payload
             .get(idx)
             .ok_or(symbol_short!("badpayld"))?
-            .try_into_val(env)
+            .try_into()
             .map_err(|_| symbol_short!("badpayld"))?;
         idx += 1;
         if flag == 1 {
             let val = payload.get(idx).ok_or(symbol_short!("badpayld"))?;
             idx += 1;
-            Some(val.try_into_val(env).map_err(|_| symbol_short!("badpayld"))?)
+            Some(Address::try_from_val(env, &val).map_err(|_| symbol_short!("badpayld"))?)
         } else if flag == 0 {
             None
         } else {
@@ -183,12 +202,13 @@ pub fn decode_settlement_lifecycle(
         let flag: u32 = payload
             .get(idx)
             .ok_or(symbol_short!("badpayld"))?
-            .try_into_val(env)
+            .try_into()
             .map_err(|_| symbol_short!("badpayld"))?;
         idx += 1;
         if flag == 1 {
             let val = payload.get(idx).ok_or(symbol_short!("badpayld"))?;
-            Some(val.try_into_val(env).map_err(|_| symbol_short!("badpayld"))?)
+            idx += 1;
+            Some(BytesN::<32>::try_from_val(env, &val).map_err(|_| symbol_short!("badpayld"))?)
         } else if flag == 0 {
             None
         } else {
@@ -198,6 +218,9 @@ pub fn decode_settlement_lifecycle(
         None
     };
 
+    if idx != len {
+        return Err(symbol_short!("badpayld"));
+    }
     Ok(SettlementLifecycleEvent {
         version,
         pact_id,
@@ -243,11 +266,7 @@ pub fn provider_upgrade_rejected(
 /// implementation no longer matches the pinned identity.
 ///
 /// Existing exit procedures remain available; only new bindings are blocked.
-pub fn provider_quarantined(
-    env: &Env,
-    provider: &Address,
-    implementation_hash: &BytesN<32>,
-) {
+pub fn provider_quarantined(env: &Env, provider: &Address, implementation_hash: &BytesN<32>) {
     env.events().publish(
         (symbol_short!("provquar"), provider.clone()),
         implementation_hash.clone(),
@@ -451,72 +470,153 @@ pub fn escrow_binding_verified(env: &Env, pact_id: u64, escrow: &Address, terms_
     );
 }
 
-/// Publishes an event when the authorized pact bridge address changes.
-pub fn pact_bridge_changed(env: &Env, old: Option<&Address>, bridge: &Address) {
-    env.events().publish(
-        (symbol_short!("pactbrdg"),),
-        (old.cloned(), bridge.clone()),
-    );
+/// Records a change to the authorized payment bridge.
+pub fn pact_bridge_changed(env: &Env, old: Option<&Address>, new: &Address) {
+    env.events()
+        .publish((symbol_short!("bridgechg"), new.clone()), old.cloned());
 }
 
-/// Publishes an event when a payment-backed outcome is finalized.
+/// Records a finalized payment-backed outcome.
 pub fn paid_outcome_finalized(
     env: &Env,
-    commitment_id: u64,
+    id: u64,
     seller: &Address,
-    kind: PaidOutcomeKind,
-    paid_amount: i128,
-    refund_amount: i128,
-    settlement_digest: &BytesN<32>,
+    kind: crate::reputation::PaidOutcomeKind,
+    paid: i128,
+    refund: i128,
+    digest: &BytesN<32>,
 ) {
     env.events().publish(
-        (symbol_short!("paidout"), commitment_id, seller.clone()),
-        (kind as u32, paid_amount, refund_amount, settlement_digest.clone()),
+        (symbol_short!("paidfinal"), id, seller.clone()),
+        (kind as u32, paid, refund, digest.clone()),
     );
 }
 
-/// Publishes an event when a provider upgrade attempt is rejected due to
-/// implementation identity drift.
-pub fn provider_implementation_rejected(
-    env: &Env,
-    provider: &Address,
-    observed_hash: &BytesN<32>,
-    pinned: &BytesN<32>,
-) {
-    env.events().publish(
-        (symbol_short!("provrej"), provider.clone()),
-        (observed_hash.clone(), pinned.clone()),
-    );
-}
-
-/// Publishes an event when the pause guardian changes.
+/// Publishes changes to the intake pause guardian.
 pub fn pause_guardian_changed(env: &Env, old: Option<&Address>, new: Option<&Address>) {
-    env.events().publish(
-        (symbol_short!("pausgrd"),),
-        (old.cloned(), new.cloned()),
-    );
+    env.events()
+        .publish((symbol_short!("guardchg"),), (old.cloned(), new.cloned()));
 }
 
-/// Publishes an event when new risk intake is paused.
 pub fn intake_paused(env: &Env, caller: &Address) {
     env.events()
-        .publish((symbol_short!("intkpaus"), caller.clone()), ());
+        .publish((symbol_short!("inpause"), caller.clone()), ());
 }
 
-/// Publishes an event when new risk intake is resumed.
 pub fn intake_unpaused(env: &Env, caller: &Address) {
     env.events()
-        .publish((symbol_short!("intkres"), caller.clone()), ());
+        .publish((symbol_short!("inresume"), caller.clone()), ());
 }
 
-/// Publishes an event when money-exit paths are paused.
-pub fn exit_paused(env: &Env, admin: &Address) {
+pub fn exit_paused(env: &Env, caller: &Address) {
     env.events()
-        .publish((symbol_short!("exitpaus"), admin.clone()), ());
+        .publish((symbol_short!("outpause"), caller.clone()), ());
 }
 
-/// Publishes an event when money-exit paths are resumed.
-pub fn exit_unpaused(env: &Env, admin: &Address) {
+pub fn exit_unpaused(env: &Env, caller: &Address) {
     env.events()
-        .publish((symbol_short!("exitres"), admin.clone()), ());
+        .publish((symbol_short!("outresume"), caller.clone()), ());
+}
+
+/// Version 2 settlement receipt uses fixed-size public identifiers and a fixed tuple.
+pub const SETTLEMENT_EVENT_VERSION: u32 = 2;
+
+#[contracttype]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SettlementEventKind {
+    Submitted,
+    Confirmed,
+    Failed,
+    Refunded,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SettlementEvent {
+    pub version: u32,
+    pub pact_id: BytesN<32>,
+    pub operation_id: BytesN<32>,
+    pub kind: SettlementEventKind,
+    pub amount: i128,
+    pub asset: BytesN<32>,
+    pub network: BytesN<32>,
+    pub ledger: u32,
+    pub timestamp: u64,
+}
+
+type SettlementTuple = (
+    u32,
+    BytesN<32>,
+    BytesN<32>,
+    SettlementEventKind,
+    i128,
+    BytesN<32>,
+    BytesN<32>,
+    u32,
+    u64,
+);
+
+/// Encode exactly the public fields of a V2 receipt.
+pub fn encode_settlement_event(env: &Env, event: &SettlementEvent) -> soroban_sdk::Val {
+    let tuple: SettlementTuple = (
+        event.version,
+        event.pact_id.clone(),
+        event.operation_id.clone(),
+        event.kind,
+        event.amount,
+        event.asset.clone(),
+        event.network.clone(),
+        event.ledger,
+        event.timestamp,
+    );
+    tuple.into_val(env)
+}
+
+/// Decode a fixed-size receipt and reject unsupported versions or empty identities.
+pub fn decode_settlement_event(
+    env: &Env,
+    payload: &soroban_sdk::Val,
+) -> Result<SettlementEvent, crate::errors::Error> {
+    use crate::errors::Error;
+    let fields = Vec::<soroban_sdk::Val>::try_from_val(env, payload)
+        .map_err(|_| Error::InvalidEventPayload)?;
+    if fields.len() != 9 {
+        return Err(Error::InvalidEventPayload);
+    }
+    let (version, pact_id, operation_id, kind, amount, asset, network, ledger, timestamp) =
+        SettlementTuple::try_from_val(env, payload).map_err(|_| Error::InvalidEventPayload)?;
+    if version != SETTLEMENT_EVENT_VERSION {
+        return Err(Error::UnsupportedEventVersion);
+    }
+    let zero = BytesN::from_array(env, &[0; 32]);
+    if pact_id == zero || operation_id == zero || asset == zero || network == zero || amount < 0 {
+        return Err(Error::InvalidEventPayload);
+    }
+    Ok(SettlementEvent {
+        version,
+        pact_id,
+        operation_id,
+        kind,
+        amount,
+        asset,
+        network,
+        ledger,
+        timestamp,
+    })
+}
+
+/// Publish a validated V2 receipt on its own topic.
+pub fn emit_settlement_event(env: &Env, event: &SettlementEvent) {
+    let payload = encode_settlement_event(env, event);
+    if let Err(error) = decode_settlement_event(env, &payload) {
+        soroban_sdk::panic_with_error!(env, error);
+    }
+    env.events().publish(
+        (
+            symbol_short!("settle"),
+            SETTLEMENT_EVENT_VERSION,
+            event.pact_id.clone(),
+            event.operation_id.clone(),
+        ),
+        payload,
+    );
 }

@@ -6,6 +6,13 @@
   "scripts": {
     "generate": "node cli.js generate --out fixtures",
     "check": "node cli.js check --out fixtures",
-    "verify:e2e": "node --test verify-e2e-journeys.mjs"
+    "budget:measure": "node workload-budget-runner.mjs --check",
+    "budget:report": "node workload-budget-runner.mjs --check --format json --out fixtures/pilot-load-report.json",
+    "test:budget": "node --test ts/workload_budget.test.ts",
+    "verify:e2e": "node --test verify-e2e-journeys.mjs",
+    "verify:artifacts": "node verify-artifacts.mjs run --json",
+    "generate:artifacts": "node verify-artifacts.mjs generate --out artifacts/authorization-conservation-evidence.json",
+    "check:artifacts": "node verify-artifacts.mjs check --file artifacts/authorization-conservation-evidence.json",
+    "test:artifacts": "node --test verify-artifacts.test.mjs"
   }
 }

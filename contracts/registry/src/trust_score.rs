@@ -72,6 +72,9 @@
 use crate::commitments::{CommitmentStatus, TTL_EXTEND_LEDGERS, TTL_THRESHOLD_LEDGERS};
 use soroban_sdk::{contracttype, Address, Env};
 
+/// Identifier for the legacy on-chain time-decay score model (0..=100, baseline 50).
+pub const LEGACY_TRUST_SCORE_MODEL: &str = "legacy-contract-time-decay-v0";
+
 /// Ledgers per outcome bucket (~13.9 hours at ~5s/ledger).
 pub const BUCKET_SIZE_LEDGERS: u32 = 10_000;
 
