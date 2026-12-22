@@ -424,8 +424,8 @@ test('critical user journey: connect wallet -> create commitment -> view dashboa
 
   // Submitting runs the full mocked chain round-trip (simulate -> sign ->
   // send -> confirm); on confirmation App.onSuccess auto-navigates to
-  // Reputation (/reputation/<address>).
-  await page.waitForURL(/\/reputation\//, { timeout: 30_000 });
+  // The canonical profile route replaces the legacy reputation URL.
+  await page.waitForURL(/\/profile\//, { timeout: 30_000 });
 
   // Re-open Create -- the wizard retains the confirmed result view.
   await page.locator('#nav-create').click();
@@ -491,6 +491,7 @@ test('loading spinners display during network requests', async ({ page }) => {
     indexedDB.deleteDatabase('pactum-cache-v1');
   });
   await page.reload();
+  await page.goto('/');
   // `isVisible()` doesn't auto-wait (see beforeEach's comment on the same trap), so it can
   // read the DOM before the landing page has hydrated and race to false, silently skipping
   // the click and leaving the test stuck on the landing page. `click()`'s own actionability

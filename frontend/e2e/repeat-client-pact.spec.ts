@@ -20,10 +20,10 @@ async function openDashboard(
 ) {
   await page.addInitScript(
     ({ address, token }) => {
-      localStorage.setItem('pactum_wallet_state', JSON.stringify({ provider: 'albedo', address }));
+      localStorage.setItem('pactum_wallet_state', JSON.stringify({ provider: 'albedo', address, networkPassphrase: 'Test SDF Network ; September 2015' }));
       sessionStorage.setItem(
         'pactum_auth_session',
-        JSON.stringify({ address, token, linkedAddresses: [] }),
+        JSON.stringify({ address, token, networkPassphrase: 'Test SDF Network ; September 2015', linkedAddresses: [] }),
       );
     },
     { address, token },

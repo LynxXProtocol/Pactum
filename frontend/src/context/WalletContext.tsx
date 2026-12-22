@@ -1,3 +1,4 @@
+import { clearPrivateDataOnLogout } from '../features/pacts/sessionRecovery';
 import React, {
   createContext,
   useContext,
@@ -744,7 +745,16 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const wasSocial = providerRef.current === 'web3auth';
     setWatchingFreighter(false);
     clearPersistedState();
+    clearAuthSession();
     clearPersistedAuthSession();
+    try {
+      clearPrivateDataOnLogout(
+        typeof localStorage !== 'undefined' ? localStorage : undefined,
+        typeof sessionStorage !== 'undefined' ? sessionStorage : undefined,
+      );
+    } catch {
+      // Logout must still complete if storage is unavailable.
+    }
     const event = walletSession.disconnect('disconnect');
     if (!event) {
       void invalidatePrivateQueries();

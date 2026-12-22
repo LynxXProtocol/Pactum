@@ -130,6 +130,18 @@ export interface ObservedWalletState {
   error?: string;
 }
 
+export {
+  PASSKEY_SMART_ACCOUNT_SPEC,
+  checkPasskeyOnboardingSupport,
+  clearStoredPasskeySession,
+  isPasskeyContractAddress,
+  loadStoredPasskeySession,
+  onboardPasskeySmartAccount,
+  verifyPasskeySmartAccountCompatibility,
+  type PasskeyOnboardingSupport,
+  type PasskeySmartAccountSession,
+  type SmartAccountCompatibilityReport,
+} from './passkeySmartAccount';
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
 export {
   MAX_OPERATIONS_PER_TX,
@@ -451,6 +463,20 @@ export async function connectWithLedger(): Promise<WalletConnectionResult> {
   }
 }
 
+export async function connectWithPasskey(): Promise<WalletConnectionResult> {
+  try {
+    const { onboardPasskeySmartAccount } = await import('./passkeySmartAccount');
+    const session = await onboardPasskeySmartAccount();
+    return { address: session.address, provider: 'passkey' };
+  } catch (err) {
+    if (err instanceof WalletConnectionError) throw err;
+    throw new WalletConnectionError(
+      'CONNECTION_REJECTED',
+      err instanceof Error ? err.message : 'Passkey smart-account onboarding is unsupported or was cancelled.',
+    );
+  }
+}
+
 export async function connectWallet(provider: WalletProvider): Promise<WalletConnectionResult> {
   if (provider === 'albedo') return connectWithAlbedo();
   if (provider === 'ledger') return connectWithLedger();
@@ -458,6 +484,7 @@ export async function connectWallet(provider: WalletProvider): Promise<WalletCon
     const { connectWithWeb3Auth } = await import('./web3auth');
     return connectWithWeb3Auth();
   }
+  if (provider === 'passkey') return connectWithPasskey();
   return connectWithFreighter();
 }
 

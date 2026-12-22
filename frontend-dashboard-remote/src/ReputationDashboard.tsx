@@ -6,6 +6,7 @@ import { fetchCommitments, exportCommitments } from './lib/api';
 import type { Commitment, Reputation, ExportFormat } from './lib/api';
 import { fetchVerifiedReputation, type ReputationIntegrity } from './lib/verifiedReputation';
 import { ShieldCheck, Clock, AlertTriangle, Layers } from 'lucide-react';
+import { computeDeterministicReputation } from '../../packages/domain/src/reputation';
 // Consumed from the host over Module Federation, not a local relative import: the host owns and
 // exposes the single WalletContext module instance so every remote reads the exact same Provider
 // state instead of bundling (and silently desyncing from) its own copy. See
@@ -255,7 +256,13 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const calculatedPending = reputation
     ? reputation.total - (reputation.fulfilled + reputation.late + reputation.breached)
     : 0;
-  const fulfillmentRate = totalCount > 0 ? Math.round((fulfilledCount / totalCount) * 100) : 0;
+  const deterministicReputation = computeDeterministicReputation({
+    fulfilled: Math.max(0, Math.trunc(fulfilledCount)),
+    late: Math.max(0, Math.trunc(lateCount)),
+    breached: Math.max(0, Math.trunc(breachedCount)),
+  });
+  const sampleSize = deterministicReputation.sampleSize;
+  const fulfillmentRate = deterministicReputation.ratesPercent.onTimePercent;
   const strokeDashoffset = 226 - (226 * fulfillmentRate) / 100;
 
   const handleExport = async (format: ExportFormat) => {
@@ -548,7 +555,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 letterSpacing: '0.06em',
               }}
             >
-              Reliability Score
+              On-Time Rate (Legacy Counters, n={sampleSize})
             </div>
             <div
               style={{
@@ -558,7 +565,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   fulfillmentRate >= 70 ? '#16a34a' : fulfillmentRate >= 40 ? '#d97706' : '#dc2626',
               }}
             >
-              {totalCount > 0 ? `${fulfillmentRate}%` : 'N/A'}
+              {sampleSize > 0 ? `${fulfillmentRate}%` : 'N/A'}
             </div>
           </div>
           <div

@@ -161,11 +161,7 @@ the incident. Record the code, not the workaround.
 
 ### 2.2 Ownership of alerting itself
 
-At this commit the repository ships **no** alert rules, dashboards, or pager configuration: a
-search for alert, Prometheus rule, and Grafana files under `deploy/` and `.github/` returns
-nothing. What is shipped is the signal surface above. Wiring it to a pager is the operator's
-responsibility until `PACT-136` (issue #514, settlement monitoring and outage handling) lands;
-this handbook does not describe thresholds as if they were committed policy.
+The settlement monitoring evaluator, fault-injection suite, Prometheus exposition, and alert responder runbook live in [`deploy/payment-pacts/SETTLEMENT_MONITORING.md`](../../deploy/payment-pacts/SETTLEMENT_MONITORING.md), [`deploy/payment-pacts/settlement-monitoring.mjs`](../../deploy/payment-pacts/settlement-monitoring.mjs), and [`backend/src/health/settlementMonitor.ts`](../../backend/src/health/settlementMonitor.ts) (`PACT-136` / issue #514). Wiring those Prometheus metrics and CLI checks to an external pager/Alertmanager instance remains deployment-specific, while the signal surface and actionable alert thresholds below are standardized.
 
 ### 2.3 Suggested first-page thresholds
 
