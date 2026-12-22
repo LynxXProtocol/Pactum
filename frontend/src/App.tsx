@@ -46,6 +46,8 @@ import { UnsettledMoneyActions } from './features/pacts/components/UnsettledMone
 import { useMoneyAction } from './features/pacts/useMoneyAction';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
 import { PactDetailPage } from './features/pacts/PactDetailPage';
+import PactRoutePage from './features/pacts/PactRoutePage';
+import { buildPactPath, parsePactRoute, pageToPactRoute, routeToPage, type PactRoute } from './features/pacts/routing';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -310,10 +312,35 @@ export default function App() {
     </ErrorBoundary>
   ) : null;
 
-  const [activePage, setActivePage] = useState('landing');
+  const [route, setRoute] = useState<PactRoute>(() =>
+    typeof window !== 'undefined' ? parsePactRoute(window.location.href) : { kind: 'landing' },
+  );
+  const navigate = (next: PactRoute) => {
+    const nextPath = buildPactPath(next);
+    if (typeof window !== 'undefined') {
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (current !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+      window.scrollTo({ top: 0 });
+    }
+    setRoute(next);
+    setPage(routeToPage(next) ?? 'pact-route');
+  };
+  const [activePage, setPage] = useState(() => {
+    const initial = routeToPage(route);
+    return initial ?? (route.kind === 'not-found' ? 'landing' : 'pact-route');
+  });
+  const setActivePage = (page: string) => {
+    setPage(page);
+    const next = pageToPactRoute(page);
+    if (next) navigate(next);
+  };
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
-  const [reputationAddress, setReputationAddress] = useState(
-    'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
+  const [reputationAddress, setReputationAddress] = useState(() =>
+    route.kind === 'profile'
+      ? route.address
+      : 'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [selectedPactId, setSelectedPactId] = useState<string | null>(null);
@@ -396,9 +423,8 @@ export default function App() {
 
   const handleNavigateReputation = (addr: string) => {
     setReputationAddress(addr);
-    setActivePage('reputation');
+    navigate({ kind: 'profile', address: addr });
     setIsMobileMenuOpen(false);
-    window.history.pushState({}, '', `/reputation/${addr}`);
   };
 
   const handleMyProfile = () => {
@@ -523,16 +549,38 @@ export default function App() {
         setActivePage('status-money');
       }
     };
-
-    handleUrlChange();
-    window.addEventListener('popstate', handleUrlChange);
-
-    wsClient.connect();
-
-    return () => {
-      window.removeEventListener('popstate', handleUrlChange);
-      wsClient.disconnect();
+    const isLegacyPath = () => {
+      const path = window.location.pathname;
+      return path === '/pacts/seller' || path === '/pacts/create' ||
+        path === '/receipt' || path.startsWith('/receipt/') ||
+        path === '/seller' || path.startsWith('/seller/') ||
+        path === '/design/payment-pacts' || Boolean(parseDemoRoute(path)) ||
+        Boolean(parseBuyerFundingDemoRoute(path)) ||
+        path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`);
     };
+    const handlePopState = () => {
+      const next = parsePactRoute(window.location.href);
+      if (isLegacyPath()) {
+        handleUrlChange();
+        return;
+      }
+      setRoute(next);
+      setPage(routeToPage(next) ?? 'pact-route');
+    };
+    if (isLegacyPath()) handleUrlChange();
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    if (route.kind === 'profile') {
+      setReputationAddress(route.address);
+    }
+  }, [route]);
+
+  useEffect(() => {
+    wsClient.connect();
+    return () => wsClient.disconnect();
   }, []);
 
   // Mesh disabled (production default): the flag stops new registration,
@@ -547,6 +595,7 @@ export default function App() {
     });
   }, []);
 
+  if (activePage === 'pact-route') return <PactRoutePage route={route} onNavigate={navigate} />;
   if (activePage === 'public-receipt') return <PublicReceiptPage />;
 
   if (activePage === 'landing') {
@@ -1001,6 +1050,7 @@ export default function App() {
                   stroke="currentColor"
                   strokeWidth="1.6"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
                   <circle cx="6.5" cy="6.5" r="4.5" />
                   <path d="M14 14l-3-3" />
@@ -1104,6 +1154,30 @@ export default function App() {
                 </svg>
               </span>
               Docs
+            </button>
+
+            <button
+              className={`nav-item ${route.kind === 'support' ? 'active' : ''}`}
+              id="nav-support"
+              onClick={() => {
+                navigate({ kind: 'support', caseId: null });
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M6 6a2 2 0 1 1 3 1.7c-.6.4-1 .9-1 1.6M8 11.5v.5" />
+                </svg>
+              </span>
+              Support
             </button>
 
             <button
