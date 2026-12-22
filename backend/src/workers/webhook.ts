@@ -74,7 +74,11 @@ export class WebhookWorker {
   /**
    * Enqueue a new webhook dispatch job asynchronously without blocking the main event loop.
    */
-  public enqueue(url: string, payload: Record<string, any>, correlationId?: string): string {
+  public enqueue(
+    url: string,
+    payload: Record<string, any>,
+    correlationId?: string,
+  ): string {
     const jobId = `job_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const resolvedCorrelationId =
       parseCorrelationId(correlationId) ?? getCorrelationId() ?? generateCorrelationId();

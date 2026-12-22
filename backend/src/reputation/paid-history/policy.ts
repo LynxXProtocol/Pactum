@@ -77,7 +77,8 @@ type NormalizedRecord = {
 };
 
 type ValidationResult =
-  { ok: true; record: NormalizedRecord } | { ok: false; reason: PaidHistoryRejectionReason };
+  | { ok: true; record: NormalizedRecord }
+  | { ok: false; reason: PaidHistoryRejectionReason };
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0;
@@ -237,7 +238,10 @@ function zeroCategories(): PaidHistoryCategoryCounts {
   };
 }
 
-function countCategory(categories: PaidHistoryCategoryCounts, category: PaidPactCategory): void {
+function countCategory(
+  categories: PaidHistoryCategoryCounts,
+  category: PaidPactCategory,
+): void {
   switch (category) {
     case 'paid':
       categories.paid += 1;
@@ -340,7 +344,10 @@ export function evaluatePaidHistory(
 
   const qualifyingRecords = accepted
     .filter((record) => isQualifyingCategory(record.category))
-    .sort((a, b) => a.finalizedAtMs - b.finalizedAtMs || compareStrings(a.pactId, b.pactId));
+    .sort(
+      (a, b) =>
+        a.finalizedAtMs - b.finalizedAtMs || compareStrings(a.pactId, b.pactId),
+    );
 
   const perCounterparty = new Map<string, number>();
   const counted: NormalizedRecord[] = [];
@@ -391,7 +398,9 @@ export function evaluatePaidHistory(
     policyVersion: PAID_HISTORY_POLICY_VERSION,
     subject,
     eligible: eligibilityReasons.length === 0,
-    reasonCodes: ELIGIBILITY_REASON_ORDER.filter((reason) => eligibilityReasons.includes(reason)),
+    reasonCodes: ELIGIBILITY_REASON_ORDER.filter((reason) =>
+      eligibilityReasons.includes(reason),
+    ),
     requirements: {
       minimumQualifyingCompletedPacts: MIN_QUALIFYING_COMPLETED_PACTS,
       minimumDistinctCounterparties: MIN_DISTINCT_COUNTERPARTIES,

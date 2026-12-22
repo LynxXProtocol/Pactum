@@ -102,6 +102,7 @@ export interface PublicProfileView {
   address: string;
   visibility: ProfileVisibility;
   displayName: string | null;
+  allowPublicProfile: boolean;
   allowReputationIndexing: boolean;
   version: number;
   appDataDeleted: boolean;
@@ -119,7 +120,11 @@ export interface AppDataDeletionResult {
   notice: string;
 }
 
-export type ProfileAccessErrorCode = 'UNAUTHORIZED' | 'FORBIDDEN' | 'BAD_REQUEST' | 'CONFLICT';
+export type ProfileAccessErrorCode =
+  | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'BAD_REQUEST'
+  | 'CONFLICT';
 
 export class ProfileAccessError extends Error {
   readonly code: ProfileAccessErrorCode;
@@ -179,6 +184,9 @@ const CHAIN_EVIDENCE_NOTICE =
 
 const DATA_SEPARATION_NOTICE =
   'App-hosted metadata (profile display name, visibility preferences, and private app notes) can be deleted at any time without affecting immutable Stellar/Soroban chain evidence.';
+
+export const PUBLIC_PROFILE_PUBLICATION_NOTICE =
+  'Disabling public profile visibility or reputation indexing hides the app-hosted aggregate, but cannot erase settlement records already on public Stellar/Soroban ledgers. Selected receipt links must be revoked separately.';
 
 /**
  * Format an exact base-10 integer string with `decimals` fractional digits
@@ -363,10 +371,23 @@ export class ProfileAccessService {
       address: target,
       visibility: settings.visibility,
       displayName: settings.displayName,
+      allowPublicProfile: settings.allowPublicProfile,
       allowReputationIndexing: settings.allowReputationIndexing,
       version: settings.version,
       appDataDeleted: settings.dataDeletedAt !== null,
     };
+  }
+
+  /**
+   * Public paid-history aggregates are published only while the owner enables
+   * public profile visibility and reputation indexing. Missing settings remain private.
+   */
+  async isPublicProfilePublished(targetAddress: string): Promise<boolean> {
+    const target = assertValidStellarAddress(targetAddress, 'address');
+    const settings = await this.repo.getProfileSettings(target);
+    return settings?.visibility === 'public' &&
+      settings.allowPublicProfile &&
+      settings.allowReputationIndexing;
   }
 
   /**
@@ -423,7 +444,10 @@ export class ProfileAccessService {
       );
     }
 
-    const { record, idempotentReplay } = await this.repo.deleteAppHostedDataAtomic(owner, key);
+    const { record, idempotentReplay } = await this.repo.deleteAppHostedDataAtomic(
+      owner,
+      key,
+    );
 
     return {
       address: owner,
@@ -541,7 +565,8 @@ export class PostgresProfileAccessRepository implements ProfileAccessRepository 
       patch.displayName !== undefined ? patch.displayName : current.displayName;
     const nextVisibility = patch.visibility ?? current.visibility;
     const nextAllowPublic = patch.allowPublicProfile ?? current.allowPublicProfile;
-    const nextAllowReputation = patch.allowReputationIndexing ?? current.allowReputationIndexing;
+    const nextAllowReputation =
+      patch.allowReputationIndexing ?? current.allowReputationIndexing;
 
     const updateRes = await this.db.query(
       `UPDATE user_profile_settings
@@ -631,7 +656,10 @@ export class PostgresProfileAccessRepository implements ProfileAccessRepository 
     }));
   }
 
-  async isVerifiedCounterparty(ownerAddress: string, viewerAddress: string): Promise<boolean> {
+  async isVerifiedCounterparty(
+    ownerAddress: string,
+    viewerAddress: string,
+  ): Promise<boolean> {
     const res = await this.db.query(
       `SELECT 1 FROM pact_app_metadata
        WHERE owner_address = $1 AND counterparty_address = $2

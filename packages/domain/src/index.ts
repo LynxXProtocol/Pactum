@@ -214,3 +214,18 @@ export {
   type BaseUnits,
   type DecimalPrecisionOptions,
 } from './amounts.js';
+
+export {
+  DETERMINISTIC_REPUTATION_FIXTURES,
+  LEGACY_SCORE_MODELS,
+  REPUTATION_RULES_VERSION,
+  computeDeterministicReputation,
+  labelLegacyScore,
+  type DeterministicReputationSummary,
+  type LabeledLegacyScore,
+  type LegacyScoreModel,
+  type ReputationOutcomeCounts,
+  type ReputationRatesBasisPoints,
+  type ReputationRatesPercent,
+  type ReputationRuleFixture,
+} from './reputation.js';

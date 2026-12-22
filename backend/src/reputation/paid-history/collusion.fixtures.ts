@@ -23,7 +23,11 @@ export function ringCounterparty(index: number): string {
   return `G${'Z'.repeat(50)}${String(index).padStart(4, '0')}`;
 }
 
-function paidRecord(pactId: string, counterparty: string, reference: string): PaidPactRecord {
+function paidRecord(
+  pactId: string,
+  counterparty: string,
+  reference: string,
+): PaidPactRecord {
   return {
     pactId,
     subject: COLLUSION_SUBJECT,
@@ -134,7 +138,10 @@ export const COLLUSION_FIXTURES: readonly CollusionFixture[] = [
  * pacts, for growth-invariance checks. The counted total must never exceed
  * `counterparties * MAX_COUNTED_PACTS_PER_COUNTERPARTY`.
  */
-export function buildClosedRing(counterparties: number, pactsPerMember: number): PaidPactRecord[] {
+export function buildClosedRing(
+  counterparties: number,
+  pactsPerMember: number,
+): PaidPactRecord[] {
   return Array.from({ length: counterparties }).flatMap((_, member) =>
     Array.from({ length: pactsPerMember }, (__, i) =>
       paidRecord(`grow-${member}-${i}`, ringCounterparty(member), `tx-grow-${member}-${i}`),

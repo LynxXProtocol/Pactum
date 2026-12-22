@@ -30,7 +30,11 @@ import {
   type StoredPaidHistoryProjection,
 } from './index';
 import { SUBJECT } from './fixtures';
-import { COLLUSION_FIXTURES, COLLUSION_SUBJECT, buildClosedRing } from './collusion.fixtures';
+import {
+  COLLUSION_FIXTURES,
+  COLLUSION_SUBJECT,
+  buildClosedRing,
+} from './collusion.fixtures';
 
 const DUE = '2026-01-10T00:00:00.000Z';
 const ON_TIME = '2026-01-09T00:00:00.000Z';
@@ -348,7 +352,9 @@ describe('PACT-119 concurrency and partial failure', () => {
     const store = new InMemoryPaidHistoryProjectionStore();
     const projector = new PaidHistoryProjector(repository, store);
 
-    const results = await Promise.all(Array.from({ length: 5 }, () => projector.project(SUBJECT)));
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => projector.project(SUBJECT)),
+    );
 
     assert.equal(repository.reads, 1, 'concurrent calls must dedupe to one read');
     for (const result of results) assert.equal(result.digest, results[0].digest);
@@ -447,7 +453,8 @@ describe('PACT-119 collusion fixtures cannot inflate eligible counts', () => {
       assert.equal(result.qualifying.distinctCounterparties, counterparties);
 
       const eligibleByRule =
-        bound >= MIN_QUALIFYING_COMPLETED_PACTS && counterparties >= MIN_DISTINCT_COUNTERPARTIES;
+        bound >= MIN_QUALIFYING_COMPLETED_PACTS &&
+        counterparties >= MIN_DISTINCT_COUNTERPARTIES;
       assert.equal(result.eligible, eligibleByRule);
     }
   });

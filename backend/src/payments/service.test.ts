@@ -2,13 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import {
-  FixedClock,
-  sha256Hex,
-  toBytes,
-  type PactSnapshot,
-  type SettlementPolicy,
-} from '@pactum/settlement';
+import { FixedClock, sha256Hex, toBytes, type PactSnapshot, type SettlementPolicy } from '@pactum/settlement';
 import { correlationIdMiddleware } from '../middleware/correlationId';
 import { errorHandler } from '../middleware/errorHandler';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './service';
@@ -190,30 +184,24 @@ describe('PaymentPactService HTTP Integration (PACT-021)', () => {
       const rev2Digest = ((await submit2.json()) as any).revision.contentDigest;
 
       // Buyer tries to approve stale revision 1 -> 409 STALE_REVISION
-      const staleApprove = await fetch(
-        `${ctx.baseUrl}/api/v1/pacts/pact-int-001/deliveries/1/approve`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Actor-Address': BUYER },
-          body: JSON.stringify({ contentDigest: submit1Body.revision.contentDigest }),
-        },
-      );
+      const staleApprove = await fetch(`${ctx.baseUrl}/api/v1/pacts/pact-int-001/deliveries/1/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Address': BUYER },
+        body: JSON.stringify({ contentDigest: submit1Body.revision.contentDigest }),
+      });
       assert.equal(staleApprove.status, 409);
       assert.equal(((await staleApprove.json()) as any).error.code, 'STALE_REVISION');
 
       // Buyer approves latest revision 2 -> 200 OK
-      const approve2 = await fetch(
-        `${ctx.baseUrl}/api/v1/pacts/pact-int-001/deliveries/2/approve`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Actor-Address': BUYER },
-          body: JSON.stringify({ contentDigest: rev2Digest }),
-        },
-      );
+      const approve2 = await fetch(`${ctx.baseUrl}/api/v1/pacts/pact-int-001/deliveries/2/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Actor-Address': BUYER },
+        body: JSON.stringify({ contentDigest: rev2Digest }),
+      });
       assert.equal(approve2.status, 200);
       assert.equal(((await approve2.json()) as any).approval.revision, 2);
       assert.equal(
-        ctx.service.ledger.getSettlementApprovalState('pact-int-001').status,
+        (await ctx.service.getSettlementApprovalState('pact-int-001')).status,
         'approved',
       );
     } finally {

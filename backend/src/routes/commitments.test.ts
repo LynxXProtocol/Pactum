@@ -165,17 +165,11 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
   it('validates string-valued IDs, timestamps and amounts', () => {
     assert.equal(pactDtoV1Schema.safeParse(dto).success, true);
     assert.equal(
-      pactDtoV1Schema.safeParse({
-        ...dto,
-        payment_lifecycle: { version: 'pact-015.v1', state: null },
-      }).success,
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: null } }).success,
       true,
     );
     assert.equal(
-      pactDtoV1Schema.safeParse({
-        ...dto,
-        payment_lifecycle: { version: 'pact-015.v1', state: 'fulfilled' },
-      }).success,
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: 'fulfilled' } }).success,
       false,
     );
 
@@ -211,6 +205,10 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
       pactCursorPageV1Schema.safeParse({ ...page, has_more: true, next_cursor: null }).success,
       false,
     );
-    assert.equal(pactCursorPageV1Schema.safeParse({ ...page, has_more: false }).success, false);
+    assert.equal(
+      pactCursorPageV1Schema.safeParse({ ...page, has_more: false }).success,
+      false,
+    );
   });
+
 });

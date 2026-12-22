@@ -1,6 +1,10 @@
 import crypto from 'node:crypto';
 import { Pool } from 'pg';
-import { evaluatePactAction, type PactMoneyRuleContext, type PactRuleActor } from '@pactum/domain';
+import {
+  evaluatePactAction,
+  type PactMoneyRuleContext,
+  type PactRuleActor,
+} from '@pactum/domain';
 import { PactRole, normalizeStellarAddress } from '../../auth';
 import {
   CreateInvitationResult,
@@ -182,10 +186,7 @@ export interface PactStore {
     nowMs?: number;
   }): Promise<CreateInvitationResult>;
 
-  listInvitations(
-    pactId: string,
-    actorAddresses: readonly string[],
-  ): Promise<PublicPactInvitation[]>;
+  listInvitations(pactId: string, actorAddresses: readonly string[]): Promise<PublicPactInvitation[]>;
 
   revokeInvitation(input: {
     pactId: string;
@@ -217,10 +218,7 @@ export interface PactStore {
   }): Promise<PactRecord>;
 }
 
-function hasAnyAddress(
-  target: string | null | undefined,
-  actorAddresses: readonly string[],
-): boolean {
+function hasAnyAddress(target: string | null | undefined, actorAddresses: readonly string[]): boolean {
   if (!target) return false;
   const norm = normalizeStellarAddress(target);
   return actorAddresses.some((addr) => normalizeStellarAddress(addr) === norm);
@@ -251,7 +249,7 @@ function ruleContext(
     status === 'frozen' ? 'frozen' : status === 'cancelled' ? 'closed' : 'active';
   return {
     agreementState,
-    fundingState: status === 'draft' ? ('draft' as const) : ('awaiting_funding' as const),
+    fundingState: status === 'draft' ? 'draft' as const : 'awaiting_funding' as const,
     lifecycle,
     workState: 'no_delivery' as const,
     targetRole,
@@ -286,15 +284,9 @@ export function assertRoleChangeAllowed(
   );
   if (decision.allowed) return;
   if (decision.reason === 'ACTOR_NOT_AUTHORIZED') {
-    throw new PactForbiddenError(
-      'ROLE_CHANGE_FORBIDDEN',
-      'Only an authorized pact participant may change this role',
-    );
+    throw new PactForbiddenError('ROLE_CHANGE_FORBIDDEN', 'Only an authorized pact participant may change this role');
   }
-  throw new PactConflictError(
-    'PACT_FROZEN',
-    'Accepted pact parties and resolver cannot be changed',
-  );
+  throw new PactConflictError('PACT_FROZEN', 'Accepted pact parties and resolver cannot be changed');
 }
 
 export class InMemoryPactStore implements PactStore {
@@ -444,7 +436,10 @@ export class InMemoryPactStore implements PactStore {
     }
 
     if (!evaluatePactAction('edit_terms', 'seller', ruleContext(pact.status)).allowed) {
-      throw new PactConflictError('PACT_FROZEN', 'Accepted or frozen pacts cannot be edited');
+      throw new PactConflictError(
+        'PACT_FROZEN',
+        'Accepted or frozen pacts cannot be edited',
+      );
     }
 
     if (pact.currentVersion !== input.expectedVersion) {
@@ -507,7 +502,9 @@ export class InMemoryPactStore implements PactStore {
       );
     }
 
-    const intendedBuyer = input.intendedBuyer ? normalizeStellarAddress(input.intendedBuyer) : null;
+    const intendedBuyer = input.intendedBuyer
+      ? normalizeStellarAddress(input.intendedBuyer)
+      : null;
     if (intendedBuyer && intendedBuyer === pact.seller) {
       throw new PactValidationError('SELF_INVITE', 'Seller cannot invite themselves as buyer');
     }
@@ -632,7 +629,9 @@ export class InMemoryPactStore implements PactStore {
       throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
     }
 
-    const versionRecord = this.versions.get(pact.id)?.find((v) => v.version === inv.version);
+    const versionRecord = this.versions
+      .get(pact.id)
+      ?.find((v) => v.version === inv.version);
     if (!versionRecord) {
       throw new PactNotFoundError('VERSION_NOT_FOUND', 'Pinned pact version not found');
     }
@@ -661,10 +660,7 @@ export class InMemoryPactStore implements PactStore {
     );
 
     if (invitation.acceptedAt) {
-      throw new PactConflictError(
-        'INVITATION_ALREADY_ACCEPTED',
-        'Invitation has already been accepted',
-      );
+      throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Invitation has already been accepted');
     }
 
     const currentParties = partiesOf(pact);
@@ -727,14 +723,14 @@ export class InMemoryPactStore implements PactStore {
       throw new PactValidationError('SELF_ACCEPTANCE', 'Seller cannot accept their own pact');
     }
     if (pact.resolver && buyer === pact.resolver) {
-      throw new PactValidationError(
-        'INVALID_RESOLVER',
-        'Resolver must be distinct from buyer and seller',
-      );
+      throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
     }
 
     if (!evaluatePactAction('accept_terms', 'buyer', ruleContext(pact.status)).allowed) {
-      throw new PactConflictError('PACT_FROZEN', 'Pact has already been accepted or frozen');
+      throw new PactConflictError(
+        'PACT_FROZEN',
+        'Pact has already been accepted or frozen',
+      );
     }
 
     if (
@@ -806,14 +802,8 @@ export class InMemoryPactStore implements PactStore {
     if (updated.buyer && updated.seller === updated.buyer) {
       throw new PactValidationError('SELF_DEALING', 'Seller and buyer must be distinct addresses');
     }
-    if (
-      updated.resolver &&
-      (updated.resolver === updated.seller || updated.resolver === updated.buyer)
-    ) {
-      throw new PactValidationError(
-        'INVALID_RESOLVER',
-        'Resolver must be distinct from buyer and seller',
-      );
+    if (updated.resolver && (updated.resolver === updated.seller || updated.resolver === updated.buyer)) {
+      throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
     }
 
     this.pacts.set(pact.id, updated);
@@ -959,7 +949,9 @@ export class PostgresPactStore implements PactStore {
       if (query.role === 'seller') {
         conditions.push(`seller = ANY(${addressParam})`);
       } else if (query.role === 'buyer') {
-        conditions.push(`buyer = ANY(${addressParam}) AND NOT (seller = ANY(${addressParam}))`);
+        conditions.push(
+          `buyer = ANY(${addressParam}) AND NOT (seller = ANY(${addressParam}))`,
+        );
       } else {
         conditions.push(
           `resolver = ANY(${addressParam}) AND NOT (seller = ANY(${addressParam})) AND NOT (COALESCE(buyer, '') = ANY(${addressParam}))`,
@@ -1091,7 +1083,6 @@ export class PostgresPactStore implements PactStore {
           input.expectedVersion,
           nextVersion,
           termsHash,
-          JSON.stringify(input.terms),
           PACT_TERMS_HASH_VERSION,
           JSON.stringify(terms),
           nowIso,
@@ -1105,15 +1096,6 @@ export class PostgresPactStore implements PactStore {
       }
       await client.query(
         `INSERT INTO pact_versions
-           (pact_id, version, terms, terms_hash, created_by, created_at, frozen)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, FALSE)`,
-        [
-          input.pactId,
-          nextVersion,
-          JSON.stringify(input.terms),
-          termsHash,
-          existing.seller,
-          nowIso,
            (pact_id, version, terms, terms_hash, terms_hash_version, created_by, created_at, frozen, seller, buyer, resolver)
          VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, FALSE, $8, $9, $10)`,
         [
@@ -1153,13 +1135,12 @@ export class PostgresPactStore implements PactStore {
       throw new PactForbiddenError('SELLER_ONLY', 'Only the pact seller may create invitations');
     }
     if (pact.status !== 'draft') {
-      throw new PactConflictError(
-        'PACT_FROZEN',
-        'Cannot create invitations for an accepted or frozen pact',
-      );
+      throw new PactConflictError('PACT_FROZEN', 'Cannot create invitations for an accepted or frozen pact');
     }
 
-    const intendedBuyer = input.intendedBuyer ? normalizeStellarAddress(input.intendedBuyer) : null;
+    const intendedBuyer = input.intendedBuyer
+      ? normalizeStellarAddress(input.intendedBuyer)
+      : null;
     if (intendedBuyer && intendedBuyer === pact.seller) {
       throw new PactValidationError('SELF_INVITE', 'Seller cannot invite themselves as buyer');
     }
@@ -1244,10 +1225,7 @@ export class PostgresPactStore implements PactStore {
         [input.invitationId, input.pactId],
       );
       if (check.rows[0]?.accepted_at) {
-        throw new PactConflictError(
-          'INVITATION_ALREADY_ACCEPTED',
-          'Accepted invitations cannot be revoked',
-        );
+        throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Accepted invitations cannot be revoked');
       }
       throw new PactNotFoundError('INVITATION_NOT_FOUND', 'Invitation not found');
     }
@@ -1283,22 +1261,15 @@ export class PostgresPactStore implements PactStore {
     );
     const row = res.rows[0];
     if (!row) throw new PactNotFoundError('INVITATION_NOT_FOUND', 'Invitation not found');
-    if (row.revoked_at)
-      throw new PactGoneError('INVITATION_REVOKED', 'Invitation has been revoked');
+    if (row.revoked_at) throw new PactGoneError('INVITATION_REVOKED', 'Invitation has been revoked');
     if (new Date(row.expires_at).getTime() <= nowMs) {
       throw new PactGoneError('INVITATION_EXPIRED', 'Invitation has expired');
     }
     if (row.intended_buyer && !hasAnyAddress(row.intended_buyer, input.actorAddresses)) {
-      throw new PactForbiddenError(
-        'INVITATION_RECIPIENT_MISMATCH',
-        'Invitation is restricted to a different buyer address',
-      );
+      throw new PactForbiddenError('INVITATION_RECIPIENT_MISMATCH', 'Invitation is restricted to a different buyer address');
     }
     if (row.accepted_at) {
-      throw new PactConflictError(
-        'INVITATION_ALREADY_ACCEPTED',
-        'Invitation has already been accepted',
-      );
+      throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Invitation has already been accepted');
     }
 
     const terms = typeof row.terms === 'string' ? JSON.parse(row.terms) : row.terms;
@@ -1380,21 +1351,15 @@ export class PostgresPactStore implements PactStore {
       );
       const inv = invRes.rows[0];
       if (!inv) throw new PactNotFoundError('INVITATION_NOT_FOUND', 'Invitation not found');
-      if (inv.revoked_at)
-        throw new PactGoneError('INVITATION_REVOKED', 'Invitation has been revoked');
+      if (inv.revoked_at) throw new PactGoneError('INVITATION_REVOKED', 'Invitation has been revoked');
       if (new Date(inv.expires_at).getTime() <= nowMs) {
         throw new PactGoneError('INVITATION_EXPIRED', 'Invitation has expired');
       }
       if (inv.intended_buyer && !hasAnyAddress(inv.intended_buyer, input.actorAddresses)) {
-        throw new PactForbiddenError(
-          'INVITATION_RECIPIENT_MISMATCH',
-          'Invitation is restricted to a different buyer address',
-        );
+        throw new PactForbiddenError('INVITATION_RECIPIENT_MISMATCH', 'Invitation is restricted to a different buyer address');
       }
 
-      const pactRes = await client.query(`SELECT * FROM pacts WHERE id = $1 FOR UPDATE`, [
-        inv.pact_id,
-      ]);
+      const pactRes = await client.query(`SELECT * FROM pacts WHERE id = $1 FOR UPDATE`, [inv.pact_id]);
       const pact = pactRes.rows[0];
       if (!pact) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
 
@@ -1403,10 +1368,7 @@ export class PostgresPactStore implements PactStore {
           await client.query('COMMIT');
           return this.mapPactRow(pact);
         }
-        throw new PactConflictError(
-          'INVITATION_ALREADY_ACCEPTED',
-          'Invitation has already been accepted',
-        );
+        throw new PactConflictError('INVITATION_ALREADY_ACCEPTED', 'Invitation has already been accepted');
       }
 
       if (hasAnyAddress(pact.seller, input.actorAddresses) || buyer === pact.seller) {
@@ -1416,20 +1378,13 @@ export class PostgresPactStore implements PactStore {
         throw new PactConflictError('PACT_FROZEN', 'Pact has already been accepted or frozen');
       }
       if (pact.resolver && buyer === pact.resolver) {
-        throw new PactValidationError(
-          'INVALID_RESOLVER',
-          'Resolver must be distinct from buyer and seller',
-        );
+        throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
       }
       if (
         Number(inv.version) !== Number(pact.current_version) ||
-        (input.expectedVersion !== undefined &&
-          input.expectedVersion !== Number(pact.current_version))
+        (input.expectedVersion !== undefined && input.expectedVersion !== Number(pact.current_version))
       ) {
-        throw new PactConflictError(
-          'STALE_VERSION',
-          'Pact draft was updated after this invitation was issued',
-        );
+        throw new PactConflictError('STALE_VERSION', 'Pact draft was updated after this invitation was issued');
       }
 
       const versionSelectRes = await client.query(
@@ -1491,9 +1446,6 @@ export class PostgresPactStore implements PactStore {
           buyer,
           inv.version,
           versionRow.terms_hash,
-          typeof versionRow.terms === 'string'
-            ? versionRow.terms
-            : JSON.stringify(versionRow.terms),
           versionRow.terms_hash_version ?? PACT_TERMS_HASH_VERSION,
           typeof versionRow.terms === 'string' ? versionRow.terms : JSON.stringify(versionRow.terms),
           nowIso,
@@ -1536,10 +1488,7 @@ export class PostgresPactStore implements PactStore {
       throw new PactValidationError('SELF_DEALING', 'Seller and buyer must be distinct addresses');
     }
     if (nextResolver && (nextResolver === nextSeller || nextResolver === nextBuyer)) {
-      throw new PactValidationError(
-        'INVALID_RESOLVER',
-        'Resolver must be distinct from buyer and seller',
-      );
+      throw new PactValidationError('INVALID_RESOLVER', 'Resolver must be distinct from buyer and seller');
     }
 
     const res = await this.pool.query(
@@ -1547,13 +1496,7 @@ export class PostgresPactStore implements PactStore {
        SET seller = $2, buyer = $3, resolver = $4, updated_at = $5
        WHERE id = $1 AND status = 'draft'
        RETURNING *`,
-      [
-        input.pactId,
-        nextSeller,
-        nextBuyer,
-        nextResolver,
-        new Date(input.nowMs ?? Date.now()).toISOString(),
-      ],
+      [input.pactId, nextSeller, nextBuyer, nextResolver, new Date(input.nowMs ?? Date.now()).toISOString()],
     );
     if (res.rows[0]) {
       const updated = this.mapPactRow(res.rows[0]);
@@ -1568,9 +1511,6 @@ export class PostgresPactStore implements PactStore {
 
     const latest = await this.getPact(input.pactId);
     if (!latest) throw new PactNotFoundError('PACT_NOT_FOUND', 'Pact not found');
-    throw new PactConflictError(
-      'PACT_FROZEN',
-      'Accepted pact parties and resolver cannot be changed',
-    );
+    throw new PactConflictError('PACT_FROZEN', 'Accepted pact parties and resolver cannot be changed');
   }
 }

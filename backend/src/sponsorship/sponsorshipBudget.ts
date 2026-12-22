@@ -29,7 +29,10 @@ export type SponsorshipReason =
   | 'monthly_stroops_cap_reached';
 
 export interface SponsorshipCapSnapshot {
-  metric: 'maxSponsoredTxPerDay' | 'maxSponsoredTxPerMonth' | 'maxSponsoredStroopsPerMonth';
+  metric:
+    | 'maxSponsoredTxPerDay'
+    | 'maxSponsoredTxPerMonth'
+    | 'maxSponsoredStroopsPerMonth';
   limit: number;
   used: number;
 }
@@ -101,9 +104,7 @@ export class SponsorshipExhaustedError extends Error {
 
 function parseNonNegativeInt(name: string, raw: string | undefined): number {
   if (raw === undefined || raw === '') {
-    throw new SponsorshipConfigurationError(
-      `${name} is required when SPONSORSHIP_BUDGET_ENFORCED=true`,
-    );
+    throw new SponsorshipConfigurationError(`${name} is required when SPONSORSHIP_BUDGET_ENFORCED=true`);
   }
   if (!/^\d+$/.test(raw)) {
     throw new SponsorshipConfigurationError(`${name} must be a non-negative integer`);

@@ -188,7 +188,8 @@ export function loadNetworkManifest(options: LoadNetworkManifestOptions = {}): N
         const preset = NETWORK_PRESETS[mode];
         const otherMode = (Object.keys(NETWORK_PRESETS) as NetworkMode[]).find(
           (candidate) =>
-            candidate !== mode && NETWORK_PRESETS[candidate].allowedRpcHosts.includes(host),
+            candidate !== mode &&
+            NETWORK_PRESETS[candidate].allowedRpcHosts.includes(host),
         );
         if (otherMode) {
           issue(
@@ -210,7 +211,8 @@ export function loadNetworkManifest(options: LoadNetworkManifestOptions = {}): N
   }
 
   // ── Contract identifier ───────────────────────────────────────────────────
-  const rawContract = trimmed(env.SOROBAN_CONTRACT_ID) ?? trimmed(env.REGISTRY_CONTRACT_ID);
+  const rawContract =
+    trimmed(env.SOROBAN_CONTRACT_ID) ?? trimmed(env.REGISTRY_CONTRACT_ID);
   let contractId: string | undefined;
 
   if (rawContract === undefined) {

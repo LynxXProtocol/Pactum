@@ -172,10 +172,7 @@ describe('Versioned draft and invitation APIs (#496)', () => {
         }),
       (err: unknown) => err instanceof PactConflictError && err.code === 'PACT_FROZEN',
     );
-    assert.match(
-      statements.find((sql) => sql.startsWith('UPDATE pacts')) ?? '',
-      /status = 'draft'/,
-    );
+    assert.match(statements.find((sql) => sql.startsWith('UPDATE pacts')) ?? '', /status = 'draft'/);
   });
 
   test('rejects accepting a pact when the buyer is also its designated resolver', async () => {

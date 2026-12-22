@@ -98,7 +98,10 @@ function hasConflictOfInterest(
   return resolverAddresses.some((addr) => parties.includes(addr));
 }
 
-export function createDisputeCasesRouter(authService: AuthService): Router {
+export function createDisputeCasesRouter(
+  authService: AuthService,
+  database: { query: (sql: string, params: unknown[]) => Promise<{ rows: any[] }> } = pool,
+): Router {
   const router = Router();
   const authenticate = requireAuth(authService);
 
@@ -135,7 +138,7 @@ export function createDisputeCasesRouter(authService: AuthService): Router {
       // The resolver field being non-null and status being appropriate indicates
       // a dispute case.
 
-      const countResult = await pool.query(
+      const countResult = await database.query(
         `SELECT COUNT(*) as total
          FROM pacts
          WHERE resolver = ANY($1)
@@ -159,7 +162,7 @@ export function createDisputeCasesRouter(authService: AuthService): Router {
         return;
       }
 
-      const casesResult = await pool.query(
+      const casesResult = await database.query(
         `SELECT
            id,
            seller,
@@ -248,7 +251,7 @@ export function createDisputeCasesRouter(authService: AuthService): Router {
     const resolverAddresses = getSubjectAddresses(req.auth!);
 
     try {
-      const result = await pool.query(
+      const result = await database.query(
         `SELECT
            id,
            seller,

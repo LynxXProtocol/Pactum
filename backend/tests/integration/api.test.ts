@@ -32,17 +32,10 @@ describe('Commitments API Integration', () => {
 
     app = express();
     app.use(express.json());
-    const auth = new AuthService({
-      store: new InMemoryAuthStore(),
-      sessionSecret: 'integration-session-secret-0123456789',
-    });
-    const challenge = await auth.issueChallenge({
-      address: issuer.publicKey(),
-      purpose: 'auth_session',
-    });
+    const auth = new AuthService({ store: new InMemoryAuthStore(), sessionSecret: 'integration-session-secret-0123456789' });
+    const challenge = await auth.issueChallenge({ address: issuer.publicKey(), purpose: 'auth_session' });
     const session = await auth.verifyChallengeAndCreateSession({
-      challengeId: challenge.challengeId,
-      address: issuer.publicKey(),
+      challengeId: challenge.challengeId, address: issuer.publicKey(),
       signature: issuer.sign(Buffer.from(challenge.message, 'utf8')).toString('base64'),
     });
     sessionToken = session.token;
@@ -73,9 +66,7 @@ describe('Commitments API Integration', () => {
     };
 
     const unauthorized = await fetch(`http://localhost:${port}/commitments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
     assert.equal(unauthorized.status, 401);
     const res = await fetch(`http://localhost:${port}/commitments`, {

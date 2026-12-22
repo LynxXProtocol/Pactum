@@ -79,11 +79,7 @@ function defaultSupportId(): string {
   return `sup_${randomBytes(16).toString('hex')}`;
 }
 
-function invalid(
-  code: 'INVALID_INTENT' | 'INVALID_TRANSACTION_OUTCOME',
-  field: string,
-  message: string,
-): never {
+function invalid(code: 'INVALID_INTENT' | 'INVALID_TRANSACTION_OUTCOME', field: string, message: string): never {
   throw new SupportError(code, message, { details: { field } });
 }
 
@@ -184,13 +180,9 @@ function normalizeDiagnostic(
   const diagnostic = value as Record<string, unknown>;
   for (const key of Object.keys(diagnostic)) {
     if (!['providerStatus', 'errorCode', 'errorMessage'].includes(key)) {
-      throw new SupportError(
-        'INVALID_TRANSACTION_OUTCOME',
-        'Diagnostic fields are not supported.',
-        {
-          details: { field: 'diagnostic', reason: 'unexpected_field' },
-        },
-      );
+      throw new SupportError('INVALID_TRANSACTION_OUTCOME', 'Diagnostic fields are not supported.', {
+        details: { field: 'diagnostic', reason: 'unexpected_field' },
+      });
     }
   }
 
@@ -376,10 +368,7 @@ export class SupportLookupService {
     if (rawCorrelationId === undefined) {
       correlationId = this.generateCorrelationId();
       if (typeof correlationId !== 'string' || !CORRELATION_ID.test(correlationId)) {
-        throw new SupportError(
-          'SUPPORT_LOOKUP_FAILED',
-          'Support lookup could not assign a correlation ID.',
-        );
+        throw new SupportError('SUPPORT_LOOKUP_FAILED', 'Support lookup could not assign a correlation ID.');
       }
     } else {
       correlationId = requireString(
@@ -420,16 +409,10 @@ export class SupportLookupService {
 
     const supportId = this.generateSupportId();
     if (typeof supportId !== 'string' || !SUPPORT_ID.test(supportId)) {
-      throw new SupportError(
-        'SUPPORT_LOOKUP_FAILED',
-        'Support lookup could not create a support reference.',
-      );
+      throw new SupportError('SUPPORT_LOOKUP_FAILED', 'Support lookup could not create a support reference.');
     }
     if (this.records.has(supportId)) {
-      throw new SupportError(
-        'SUPPORT_LOOKUP_FAILED',
-        'Support lookup could not create a unique support reference.',
-      );
+      throw new SupportError('SUPPORT_LOOKUP_FAILED', 'Support lookup could not create a unique support reference.');
     }
 
     const timestamp = this.now();
@@ -501,10 +484,7 @@ export class SupportLookupService {
     );
 
     const rawStatus = (input as Record<string, unknown>).status;
-    if (
-      typeof rawStatus !== 'string' ||
-      !TRANSACTION_STATUSES.includes(rawStatus as TransactionStatus)
-    ) {
+    if (typeof rawStatus !== 'string' || !TRANSACTION_STATUSES.includes(rawStatus as TransactionStatus)) {
       invalid('INVALID_TRANSACTION_OUTCOME', 'status', 'Transaction status is not supported.');
     }
     const status = rawStatus as TransactionStatus;
@@ -523,16 +503,10 @@ export class SupportLookupService {
 
     let failureCategory: FailureCategory | null = null;
     let retryable = false;
-    let diagnostic = {
-      providerStatus: null,
-      errorCode: null,
-      errorMessage: null,
-    } as SupportRecord['transaction']['diagnostic'];
+    let diagnostic = { providerStatus: null, errorCode: null, errorMessage: null } as SupportRecord['transaction']['diagnostic'];
 
     if (status === 'failed') {
-      failureCategory = normalizeFailureCategory(
-        (input as Record<string, unknown>).failureCategory,
-      );
+      failureCategory = normalizeFailureCategory((input as Record<string, unknown>).failureCategory);
       const rawRetryable = (input as Record<string, unknown>).retryable;
       if (rawRetryable !== undefined && typeof rawRetryable !== 'boolean') {
         invalid('INVALID_TRANSACTION_OUTCOME', 'retryable', 'Retryable flag must be a boolean.');
@@ -579,7 +553,9 @@ export class SupportLookupService {
 
     const timestamp = this.now();
     const attempts =
-      status === 'submitted' || status === 'failed' ? current.attempts + 1 : current.attempts;
+      status === 'submitted' || status === 'failed'
+        ? current.attempts + 1
+        : current.attempts;
 
     record.transaction = {
       status,

@@ -249,8 +249,7 @@ export class ProfileOwnershipService {
     }
 
     const now = this.deps.clock.nowSeconds();
-    const expiresAt =
-      input.primaryProof?.expiresAt ?? now + (input.ttlSeconds ?? DEFAULT_CHALLENGE_TTL_SECONDS);
+    const expiresAt = input.primaryProof?.expiresAt ?? now + (input.ttlSeconds ?? DEFAULT_CHALLENGE_TTL_SECONDS);
     if (expiresAt <= now) {
       throw new ProfileError('CHALLENGE_EXPIRED', 'Link challenge expiry must be in the future.');
     }
@@ -300,10 +299,7 @@ export class ProfileOwnershipService {
   }): { readonly profile: PublicProfile; readonly idempotentReplay: boolean } {
     const challenge = this.challenges.get(input.challengeId);
     if (!challenge) {
-      throw new ProfileError(
-        'CHALLENGE_NOT_FOUND',
-        `Unknown link challenge "${input.challengeId}".`,
-      );
+      throw new ProfileError('CHALLENGE_NOT_FOUND', `Unknown link challenge "${input.challengeId}".`);
     }
 
     const profile = this.requireProfile(challenge.profileId);
@@ -378,17 +374,11 @@ export class ProfileOwnershipService {
     const existing = profile.linkedWallets.get(targetWallet);
 
     if (!existing) {
-      throw new ProfileError(
-        'LINK_NOT_FOUND',
-        `Wallet ${targetWallet} is not linked to profile ${profile.profileId}.`,
-      );
+      throw new ProfileError('LINK_NOT_FOUND', `Wallet ${targetWallet} is not linked to profile ${profile.profileId}.`);
     }
 
     if (!input.proof) {
-      throw new ProfileError(
-        'STOLEN_SESSION_REJECTED',
-        'Signed proof is required to revoke a linked wallet.',
-      );
+      throw new ProfileError('STOLEN_SESSION_REJECTED', 'Signed proof is required to revoke a linked wallet.');
     }
 
     const actorWallet = normalizeWallet(input.proof.wallet);

@@ -39,7 +39,9 @@ export const PAID_HISTORY_UNCERTAINTY_FACTOR_ORDER: readonly PaidHistoryUncertai
  * - `low`      — eligible with margin above both thresholds and no rejected records,
  *                no cap exclusions, and no duplicate conflicts.
  */
-export function computePaidHistoryUncertainty(summary: PaidHistorySummary): PaidHistoryUncertainty {
+export function computePaidHistoryUncertainty(
+  summary: PaidHistorySummary,
+): PaidHistoryUncertainty {
   const { eligible, qualifying, diagnostics, requirements } = summary;
 
   const qualifyingCompletionsNeeded = Math.max(
@@ -76,7 +78,9 @@ export function computePaidHistoryUncertainty(summary: PaidHistorySummary): Paid
   // to have identified every human behind the history.
   present.add('identity_diversity_unverified');
 
-  const factors = PAID_HISTORY_UNCERTAINTY_FACTOR_ORDER.filter((factor) => present.has(factor));
+  const factors = PAID_HISTORY_UNCERTAINTY_FACTOR_ORDER.filter((factor) =>
+    present.has(factor),
+  );
 
   const boundary =
     present.has('at_completion_threshold') ||

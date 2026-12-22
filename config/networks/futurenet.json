@@ -12,7 +12,7 @@
       "crateVersion": "0.1.0",
       "codeHash": null,
       "abiVersion": "1.0.0",
-      "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
+      "abiHash": "sha256:541dc54a199692b8e646c6fd57b06eb9e277497e6f0f8b2ac2a64062218b4add",
       "abiManifest": "config/networks/abi/registry.abi.json",
       "storageSchemaVersion": 2,
       "artifactReview": {

@@ -154,17 +154,13 @@ describe('SubscriptionHub reconnect and limits (PACT-085)', () => {
     const { hub } = setup({ maxConnections: 2, maxConnectionsPerAddress: 1 });
     const a = new FakeSocket();
     assert.equal(
-      hub.registerClient({ connectionId: 'a1', address: ALICE, allowedPacts: ['1'], socket: a }).ok,
+      hub.registerClient({ connectionId: 'a1', address: ALICE, allowedPacts: ['1'], socket: a })
+        .ok,
       true,
     );
     const duplicate = new FakeSocket();
     assert.deepEqual(
-      hub.registerClient({
-        connectionId: 'a2',
-        address: ALICE,
-        allowedPacts: ['1'],
-        socket: duplicate,
-      }),
+      hub.registerClient({ connectionId: 'a2', address: ALICE, allowedPacts: ['1'], socket: duplicate }),
       { ok: false, code: 'TOO_MANY_CONNECTIONS_FOR_ADDRESS' },
     );
     const b = new FakeSocket();

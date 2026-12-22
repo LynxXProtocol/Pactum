@@ -14,6 +14,7 @@ import {
   PostgresProfileAccessRepository,
   ProfileAccessError,
   ProfileAccessService,
+  PUBLIC_PROFILE_PUBLICATION_NOTICE,
   type ActorContext,
   type ProfileAccessRepository,
 } from './profileAccessService';
@@ -70,7 +71,9 @@ function handleProfileError(
   });
 }
 
-export function createProfileAccessRouter(options: ProfileAccessRouterOptions = {}): Router {
+export function createProfileAccessRouter(
+  options: ProfileAccessRouterOptions = {},
+): Router {
   const router = Router();
   const repo = options.repository ?? new PostgresProfileAccessRepository(pool);
   const service = options.service ?? new ProfileAccessService(repo);
@@ -127,6 +130,7 @@ export function createProfileAccessRouter(options: ProfileAccessRouterOptions = 
         version: updated.version,
         appDataDeletedAt: updated.dataDeletedAt,
         updatedAt: updated.updatedAt,
+        publicChainVisibilityNotice: PUBLIC_PROFILE_PUBLICATION_NOTICE,
       });
     } catch (err) {
       handleProfileError(err, res, 'update_access', address);

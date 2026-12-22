@@ -44,7 +44,13 @@ export const NETWORK_PRESETS: Record<NetworkMode, NetworkPreset> = {
 };
 
 /** Provider identifiers known to the runtime. Unknown identifiers fail closed. */
-export const KNOWN_PROVIDERS = ['soroban-rpc', 'horizon', 'oracle', 'discord', 'slack'] as const;
+export const KNOWN_PROVIDERS = [
+  'soroban-rpc',
+  'horizon',
+  'oracle',
+  'discord',
+  'slack',
+] as const;
 
 export const DEFAULT_API_ID = 'pactum-api';
 export const DEFAULTS = {

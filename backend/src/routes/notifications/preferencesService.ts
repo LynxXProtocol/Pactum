@@ -8,9 +8,10 @@ export const notificationPreferencesSchema = z
     timezone: z.string().trim().min(1).max(100).optional(),
   })
   .strict()
-  .refine((value) => value.emailReminders !== undefined || value.timezone !== undefined, {
-    message: 'At least one preference must be provided.',
-  });
+  .refine(
+    (value) => value.emailReminders !== undefined || value.timezone !== undefined,
+    { message: 'At least one preference must be provided.' },
+  );
 
 export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
 
@@ -137,7 +138,9 @@ export class NotificationPreferencesService {
     // preserve the existing unsubscribe link, while opting out revokes it.
     const token =
       parsed.data.emailReminders === true ? randomBytes(32).toString('base64url') : null;
-    const tokenHash = token ? createHash('sha256').update(token).digest('hex') : null;
+    const tokenHash = token
+      ? createHash('sha256').update(token).digest('hex')
+      : null;
     const saved = await this.repo.save(address, parsed.data, tokenHash);
 
     return token ? { ...saved, unsubscribeToken: token } : saved;

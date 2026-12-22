@@ -73,7 +73,9 @@ function evidence(
   return { kind, verified, reference };
 }
 
-function categories(overrides: Partial<PaidHistoryCategoryCounts> = {}): PaidHistoryCategoryCounts {
+function categories(
+  overrides: Partial<PaidHistoryCategoryCounts> = {},
+): PaidHistoryCategoryCounts {
   return {
     paid: 0,
     late: 0,
@@ -100,7 +102,9 @@ function qualifying(
   };
 }
 
-function diagnostics(overrides: Partial<PaidHistoryDiagnostics> = {}): PaidHistoryDiagnostics {
+function diagnostics(
+  overrides: Partial<PaidHistoryDiagnostics> = {},
+): PaidHistoryDiagnostics {
   return {
     inputRecords: 0,
     acceptedRecords: 0,
@@ -360,7 +364,10 @@ export const CANCELLATIONS_FIXTURE: PaidHistoryFixture = {
   records: cancellationRecords,
   expected: summary({
     eligible: false,
-    reasonCodes: ['insufficient_qualifying_history', 'insufficient_distinct_counterparties'],
+    reasonCodes: [
+      'insufficient_qualifying_history',
+      'insufficient_distinct_counterparties',
+    ],
     categories: categories({ paid: 1, refunded: 1, cancelled: 3 }),
     qualifying: qualifying({
       total: 1,

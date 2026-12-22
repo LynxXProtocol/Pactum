@@ -30,70 +30,35 @@ export class IntentStoreError extends Error {
 }
 
 function token(value: string, max: number): boolean {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= max &&
-    /^[A-Za-z0-9._:-]+$/.test(value) &&
-    !/^S[A-Z2-7]{55}$/.test(value)
-  );
+  return typeof value === 'string' && value.length > 0 && value.length <= max && /^[A-Za-z0-9._:-]+$/.test(value) && !/^S[A-Z2-7]{55}$/.test(value);
 }
 function validate(scope: IntentScope, key: string): void {
-  if (
-    !token(scope.actor, 128) ||
-    !token(scope.pactId, 128) ||
-    !token(scope.action, 64) ||
-    !token(key, 128)
-  ) {
+  if (!token(scope.actor, 128) || !token(scope.pactId, 128) || !token(scope.action, 64) || !token(key, 128)) {
     throw new IntentStoreError('INVALID_INPUT');
   }
 }
 function fingerprint(scope: IntentScope, envelope: string): string {
-  return createHash('sha256')
-    .update(JSON.stringify(['pactum-intent-v1', scope.actor, scope.pactId, scope.action, envelope]))
-    .digest('hex');
+  return createHash('sha256').update(JSON.stringify(['pactum-intent-v1', scope.actor, scope.pactId, scope.action, envelope])).digest('hex');
 }
 function equalHash(a: string, b: string): boolean {
-  return (
-    /^[a-f0-9]{64}$/.test(a) &&
-    /^[a-f0-9]{64}$/.test(b) &&
-    timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'))
-  );
+  return /^[a-f0-9]{64}$/.test(a) && /^[a-f0-9]{64}$/.test(b) && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex'));
 }
 
 type IntentRow = { id: string; request_fingerprint: string; unsigned_envelope: string };
 type OutcomeRow = { transaction_hash: string; ledger: string; outcome: 'confirmed' | 'failed' };
 
 export class TransactionIntentStore {
-  constructor(
-    private readonly pool: Pool,
-    private readonly security: IntentSecurityBoundary,
-  ) {
-    if (
-      !security ||
-      typeof security.authorize !== 'function' ||
-      typeof security.verifyUnsigned !== 'function' ||
-      typeof security.verifyOutcome !== 'function'
-    ) {
+  constructor(private readonly pool: Pool, private readonly security: IntentSecurityBoundary) {
+    if (!security || typeof security.authorize !== 'function' || typeof security.verifyUnsigned !== 'function' || typeof security.verifyOutcome !== 'function') {
       throw new IntentStoreError('INVALID_INPUT');
     }
   }
 
-  async reserve(
-    principal: unknown,
-    scope: IntentScope,
-    key: string,
-    envelope: string,
-  ): Promise<{ intent: IntentRecord; duplicate: boolean }> {
+  async reserve(principal: unknown, scope: IntentScope, key: string, envelope: string): Promise<{ intent: IntentRecord; duplicate: boolean }> {
     scope = Object.freeze({ actor: scope.actor, pactId: scope.pactId, action: scope.action });
     validate(scope, key);
     await this.security.authorize(principal, scope);
-    if (
-      typeof envelope !== 'string' ||
-      envelope.length === 0 ||
-      envelope.length > 131072 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope)
-    ) {
+    if (typeof envelope !== 'string' || envelope.length === 0 || envelope.length > 131072 || !/^[A-Za-z0-9+/]+={0,2}$/.test(envelope)) {
       throw new IntentStoreError('INVALID_INPUT');
     }
     await this.security.verifyUnsigned(scope, envelope);
@@ -119,29 +84,14 @@ export class TransactionIntentStore {
     return this.toRecord(row);
   }
 
-  async recordOutcome(
-    principal: unknown,
-    scope: IntentScope,
-    key: string,
-    outcome: CanonicalOutcome,
-  ): Promise<IntentRecord> {
+  async recordOutcome(principal: unknown, scope: IntentScope, key: string, outcome: CanonicalOutcome): Promise<IntentRecord> {
     scope = Object.freeze({ actor: scope.actor, pactId: scope.pactId, action: scope.action });
     validate(scope, key);
     await this.security.authorize(principal, scope);
-    if (
-      !outcome ||
-      !/^[a-f0-9]{64}$/.test(outcome.transactionHash) ||
-      !Number.isSafeInteger(outcome.ledger) ||
-      outcome.ledger <= 0 ||
-      !['confirmed', 'failed'].includes(outcome.outcome)
-    ) {
+    if (!outcome || !/^[a-f0-9]{64}$/.test(outcome.transactionHash) || !Number.isSafeInteger(outcome.ledger) || outcome.ledger <= 0 || !['confirmed', 'failed'].includes(outcome.outcome)) {
       throw new IntentStoreError('INVALID_INPUT');
     }
-    outcome = Object.freeze({
-      transactionHash: outcome.transactionHash,
-      ledger: outcome.ledger,
-      outcome: outcome.outcome,
-    });
+    outcome = Object.freeze({ transactionHash: outcome.transactionHash, ledger: outcome.ledger, outcome: outcome.outcome });
     const row = await this.findRow(scope, key);
     if (!row) throw new IntentStoreError('NOT_FOUND');
     await this.security.verifyOutcome(scope, row.unsigned_envelope, outcome);
@@ -158,12 +108,7 @@ export class TransactionIntentStore {
       throw error;
     }
     const record = await this.toRecord(row);
-    if (
-      !record.outcome ||
-      record.outcome.transactionHash !== outcome.transactionHash ||
-      record.outcome.ledger !== outcome.ledger ||
-      record.outcome.outcome !== outcome.outcome
-    ) {
+    if (!record.outcome || record.outcome.transactionHash !== outcome.transactionHash || record.outcome.ledger !== outcome.ledger || record.outcome.outcome !== outcome.outcome) {
       throw new IntentStoreError('OUTCOME_CONFLICT');
     }
     return record;
@@ -179,21 +124,10 @@ export class TransactionIntentStore {
   }
   private async toRecord(row: IntentRow): Promise<IntentRecord> {
     const result = await this.pool.query<OutcomeRow>(
-      `SELECT transaction_hash,ledger::text,outcome FROM pact_transaction_outcomes WHERE intent_id=$1`,
-      [row.id],
+      `SELECT transaction_hash,ledger::text,outcome FROM pact_transaction_outcomes WHERE intent_id=$1`, [row.id],
     );
     const outcome = result.rows[0];
-    return Object.freeze({
-      id: row.id,
-      fingerprint: row.request_fingerprint,
-      unsignedEnvelope: row.unsigned_envelope,
-      outcome: outcome
-        ? Object.freeze({
-            transactionHash: outcome.transaction_hash,
-            ledger: Number(outcome.ledger),
-            outcome: outcome.outcome,
-          })
-        : null,
-    });
+    return Object.freeze({ id: row.id, fingerprint: row.request_fingerprint, unsignedEnvelope: row.unsigned_envelope,
+      outcome: outcome ? Object.freeze({ transactionHash: outcome.transaction_hash, ledger: Number(outcome.ledger), outcome: outcome.outcome }) : null });
   }
 }

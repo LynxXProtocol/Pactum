@@ -3,17 +3,15 @@ import path from 'node:path';
 import http from 'node:http';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import {
-  FixedClock,
-  sha256Hex,
-  toBytes,
-  type PactSnapshot,
-  type SettlementPolicy,
-} from '@pactum/settlement';
+import { FixedClock, sha256Hex, toBytes, type PactSnapshot, type SettlementPolicy } from '@pactum/settlement';
 import { buildOpenApiSpec, type OpenApiSpec } from './openapi';
 import { correlationIdMiddleware } from '../middleware/correlationId';
 import { errorHandler } from '../middleware/errorHandler';
-import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from '../payments/service';
+import {
+  InMemoryPactStore,
+  InMemoryPolicyStore,
+  PaymentPactService,
+} from '../payments/service';
 import { createPaymentsRouter } from '../routes/payments';
 
 // Public-only deterministic testnet fixture addresses (no private keys).
@@ -171,9 +169,7 @@ function renderExamplesMarkdown(bundle: GeneratedPaymentExamplesBundle): string 
     sections.push('');
     sections.push('### Response');
     sections.push('');
-    sections.push(
-      `\`HTTP/1.1 ${ex.response.status}\` · \`X-Correlation-Id: ${ex.response.headers['x-correlation-id']}\``,
-    );
+    sections.push(`\`HTTP/1.1 ${ex.response.status}\` · \`X-Correlation-Id: ${ex.response.headers['x-correlation-id']}\``);
     sections.push('');
     sections.push('```json');
     sections.push(JSON.stringify(ex.response.body, null, 2));
@@ -473,15 +469,12 @@ export async function generatePaymentApiArtifacts(options?: {
         id: 'buyer-approve-delivery-200',
         role: 'buyer',
         title: '7. Buyer: Approve Delivery Revision (200 OK)',
-        description: 'Buyer binds approval to revision `1` and its exact `contentDigest`.',
+        description:
+          'Buyer binds approval to revision `1` and its exact `contentDigest`.',
         request: { method: 'POST', path: reqPath, headers, body },
         response,
       };
-      validateExchangeAgainstOpenApi(
-        spec,
-        '/api/v1/pacts/{pactId}/deliveries/{revision}/approve',
-        ex,
-      );
+      validateExchangeAgainstOpenApi(spec, '/api/v1/pacts/{pactId}/deliveries/{revision}/approve', ex);
       examples.push(ex);
     }
 
@@ -505,11 +498,7 @@ export async function generatePaymentApiArtifacts(options?: {
         request: { method: 'POST', path: reqPath, headers, body },
         response,
       };
-      validateExchangeAgainstOpenApi(
-        spec,
-        '/api/v1/pacts/{pactId}/deliveries/{revision}/approve',
-        ex,
-      );
+      validateExchangeAgainstOpenApi(spec, '/api/v1/pacts/{pactId}/deliveries/{revision}/approve', ex);
       examples.push(ex);
     }
 
@@ -533,11 +522,7 @@ export async function generatePaymentApiArtifacts(options?: {
         request: { method: 'POST', path: reqPath, headers, body },
         response,
       };
-      validateExchangeAgainstOpenApi(
-        spec,
-        '/api/v1/pacts/{pactId}/deliveries/{revision}/approve',
-        ex,
-      );
+      validateExchangeAgainstOpenApi(spec, '/api/v1/pacts/{pactId}/deliveries/{revision}/approve', ex);
       examples.push(ex);
     }
 
@@ -619,14 +604,12 @@ export async function generatePaymentApiArtifacts(options?: {
     idempotency: {
       header: 'Idempotency-Key',
       bodyFallback: 'idempotencyKey',
-      scope:
-        'Scoped per pactId; replays return 200 duplicate=true, mismatched payloads return 409 IDEMPOTENCY_KEY_REUSED.',
+      scope: 'Scoped per pactId; replays return 200 duplicate=true, mismatched payloads return 409 IDEMPOTENCY_KEY_REUSED.',
     },
     correlationId: {
       header: 'X-Correlation-Id',
       errorField: 'error.correlationId',
-      description:
-        'Propagated across HTTP responses, structured logs, background jobs, and transaction attempts.',
+      description: 'Propagated across HTTP responses, structured logs, background jobs, and transaction attempts.',
     },
     examples,
   };
@@ -639,7 +622,8 @@ export async function generatePaymentApiArtifacts(options?: {
   };
 
   if (options?.write) {
-    const outDir = options.outDir ?? path.resolve(__dirname, '../../../docs/payment-pacts');
+    const outDir =
+      options.outDir ?? path.resolve(__dirname, '../../../docs/payment-pacts');
     fs.mkdirSync(outDir, { recursive: true });
     for (const [name, content] of Object.entries(files)) {
       fs.writeFileSync(path.join(outDir, name), content, 'utf8');

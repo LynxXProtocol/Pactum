@@ -91,10 +91,7 @@ describe('WebSocketService authenticated subscriptions (PACT-085)', () => {
       assert.equal(bad.frames[0].code, 'UNAUTHORIZED');
       await waitFor(() => bad.ws.readyState === WebSocket.CLOSED);
 
-      ctx.redis.emit(
-        'pactum:events',
-        JSON.stringify({ type: 'created', commitmentId: '1', sequence: 1 }),
-      );
+      ctx.redis.emit('pactum:events', JSON.stringify({ type: 'created', commitmentId: '1', sequence: 1 }));
       assert.equal(unauth.frames.length, 1);
       assert.equal(bad.frames.length, 1);
     } finally {
@@ -115,43 +112,25 @@ describe('WebSocketService authenticated subscriptions (PACT-085)', () => {
       bob.ws.send(JSON.stringify({ type: 'subscribe', pacts: ['2'] }));
       await waitFor(() => bob.frames.some((f) => f.type === 'subscribed'));
 
-      ctx.redis.emit(
-        'pactum:events',
-        JSON.stringify({ type: 'attested', commitmentId: '1', sequence: 20 }),
-      );
-      ctx.redis.emit(
-        'pactum:events',
-        JSON.stringify({ type: 'disputed', commitmentId: '2', sequence: 21 }),
-      );
+      ctx.redis.emit('pactum:events', JSON.stringify({ type: 'attested', commitmentId: '1', sequence: 20 }));
+      ctx.redis.emit('pactum:events', JSON.stringify({ type: 'disputed', commitmentId: '2', sequence: 21 }));
       await waitFor(
         () =>
-          alice.frames.some((f) => f.sequence === 20) && bob.frames.some((f) => f.sequence === 21),
+          alice.frames.some((f) => f.sequence === 20) &&
+          bob.frames.some((f) => f.sequence === 21),
       );
-      assert.equal(
-        alice.frames.some((f) => f.sequence === 21),
-        false,
-      );
-      assert.equal(
-        bob.frames.some((f) => f.sequence === 20),
-        false,
-      );
+      assert.equal(alice.frames.some((f) => f.sequence === 21), false);
+      assert.equal(bob.frames.some((f) => f.sequence === 20), false);
 
       // Reconnect Alice from cursor 20 after another event arrives.
       alice.ws.close();
-      ctx.redis.emit(
-        'pactum:events',
-        JSON.stringify({ type: 'resolved', commitmentId: '1', sequence: 22 }),
-      );
+      ctx.redis.emit('pactum:events', JSON.stringify({ type: 'resolved', commitmentId: '1', sequence: 22 }));
       const aliceAgain = openClient(`${ctx.url}?token=${token(ALICE, ['1'], 'alice-session-2')}`);
-      await waitFor(() =>
-        aliceAgain.frames.some((f) => f.type === 'status' && f.state === 'connected'),
-      );
+      await waitFor(() => aliceAgain.frames.some((f) => f.type === 'status' && f.state === 'connected'));
       aliceAgain.ws.send(
         JSON.stringify({ type: 'subscribe', pacts: ['1'], since: 20, resume: true }),
       );
-      await waitFor(() =>
-        aliceAgain.frames.some((f) => f.type === 'status' && f.state === 'reconnected'),
-      );
+      await waitFor(() => aliceAgain.frames.some((f) => f.type === 'status' && f.state === 'reconnected'));
       const replayed = aliceAgain.frames.filter((f) => f.sequence !== undefined);
       assert.deepEqual(
         replayed.map((f) => f.sequence),
