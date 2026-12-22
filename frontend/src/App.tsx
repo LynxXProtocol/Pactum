@@ -275,6 +275,13 @@ function RemoteFallback({ label }: { label: string }) {
 
 export default function App() {
   const wallet = useWallet();
+  const handlePactSignIn = async () => {
+    if (!wallet.address || wallet.provider !== 'freighter') {
+      throw new Error('Connect Freighter to sign in to Payment Pacts.');
+    }
+    const session = await signInWithFreighter(wallet.address);
+    wallet.setAuthSession(session.token, session.linkedAddresses);
+  };
   const connectedAddress = wallet.address;
   const reauthenticateWallet =
     connectedAddress && wallet.provider === 'freighter'
@@ -2633,6 +2640,7 @@ export default function App() {
                   initialAddress={reputationAddress}
                   onNavigateAddress={(addr) => handleNavigateReputation(addr)}
                   onLaunchCreate={() => setActivePage('create')}
+                  onPactSignIn={handlePactSignIn}
                 />
               </Suspense>
             </RemoteErrorBoundary>
