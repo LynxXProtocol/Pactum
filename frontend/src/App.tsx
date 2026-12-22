@@ -29,6 +29,7 @@ import {
   submitDispute,
   submitResolve,
   submitInitRegistry,
+  lookupSorobanTransaction,
 } from './lib/sorobanTxHelpers';
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
@@ -39,6 +40,10 @@ import PublicReceiptPage from './features/pacts/PublicReceiptPage';
 import SessionRecoveryPanel from './features/pacts/SessionRecoveryPanel';
 import { createHttpRoleEligibilityChecker } from './features/pacts/sessionRecoveryApi';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import { FeatureErrorBoundary } from './features/pacts/components/FeatureErrorBoundary';
+import { MoneyActionNotice } from './features/pacts/components/MoneyActionNotice';
+import { UnsettledMoneyActions } from './features/pacts/components/UnsettledMoneyActions';
+import { useMoneyAction } from './features/pacts/useMoneyAction';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
 import { PactDetailPage } from './features/pacts/PactDetailPage';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
@@ -64,7 +69,7 @@ import {
   parseBuyerFundingDemoRoute,
   type FixtureScenario,
 } from './features/pacts/buyerFunding';
-import { fetchArbitrator } from './lib/soroban';
+import { fetchArbitrator, fetchCommitmentStatusFromRpc } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
 import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
 
@@ -361,18 +366,27 @@ export default function App() {
     }
   };
 
+  // PACT-111: on-chain actions run through one guard. A failure is classified
+  // (shown by <MoneyActionNotice>), never retried automatically, and an unknown
+  // outcome anywhere in the app (here or in a journey panel) blocks every new
+  // submission until its status has been checked.
+  const onChainAction = useMoneyAction({
+    operation: 'On-chain action',
+    scope: 'app:on-chain',
+    lookupTransaction: lookupSorobanTransaction,
+  });
+  const actionsLocked = isSubmitting || !onChainAction.canSubmit;
+
   const handleGenericSubmit = async (actionName: string, actionFn: () => Promise<any>) => {
     if (!wallet.address || !wallet.provider) {
       alert('Please connect your wallet first.');
       return;
     }
+    if (actionsLocked) return;
     setIsSubmitting(true);
     try {
-      await actionFn();
-      alert(`${actionName} successful!`);
-    } catch (e: any) {
-      console.error(e);
-      alert(`Error during ${actionName}: ${e.message}`);
+      const ok = await onChainAction.run(actionFn, actionName);
+      if (ok) alert(`${actionName} successful!`);
     } finally {
       setIsSubmitting(false);
     }
@@ -1180,6 +1194,8 @@ export default function App() {
 
         {/* ── Main Content ── */}
         <main className="main-content">
+          <MoneyActionNotice action={onChainAction} />
+          <UnsettledMoneyActions lookupTransaction={lookupSorobanTransaction} />
           {/* Topbar */}
           <header
             className="topbar"
@@ -1666,11 +1682,16 @@ export default function App() {
             </div>
             {activePage === 'delivery' &&
               (deliveryPactId ? (
-                <SellerDeliveryPanel
-                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
-                  pactId={deliveryPactId}
-                  sellerAddress={wallet.address}
-                />
+                <FeatureErrorBoundary
+                  feature="Proof of delivery"
+                  resetKeys={[deliveryPactId, wallet.address]}
+                >
+                  <SellerDeliveryPanel
+                    key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                    pactId={deliveryPactId}
+                    sellerAddress={wallet.address}
+                  />
+                </FeatureErrorBoundary>
               ) : (
                 <div className="inline-alert warning">
                   Enter a pact ID to manage proof of delivery.
@@ -1943,7 +1964,7 @@ export default function App() {
                         ),
                       );
                     }}
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                   >
                     {isSubmitting && <div className="spinner"></div>}
                     <span className="btn-text">
@@ -2075,7 +2096,7 @@ export default function App() {
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('dispute-id') as HTMLInputElement)
                         ?.value;
@@ -2177,22 +2198,26 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              viewerAddress={wallet.address}
-              onRaiseDispute={async (commitmentId, reason) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect a Stellar wallet to raise a dispute.');
-                }
-                await submitDispute(
-                  commitmentId,
-                  reason,
-                  wallet.address,
-                  wallet.provider,
-                  undefined,
-                  previewOptions,
-                );
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                viewerAddress={wallet.address}
+                lookupTransaction={lookupSorobanTransaction}
+                visible={activePage === 'dispute'}
+                onRaiseDispute={async (commitmentId, reason) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect a Stellar wallet to raise a dispute.');
+                  }
+                  await submitDispute(
+                    commitmentId,
+                    reason,
+                    wallet.address,
+                    wallet.provider,
+                    undefined,
+                    previewOptions,
+                  );
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2270,7 +2295,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-resolve"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('resolve-id') as HTMLInputElement)
                         ?.value;
@@ -2358,24 +2383,29 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              commitmentStatus="Disputed"
-              viewerAddress={wallet.address}
-              resolverAddress={wallet.address ?? ''}
-              onResolveDispute={async (commitmentId, outcome) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect the designated resolver wallet to execute.');
-                }
-                await submitResolve(
-                  commitmentId,
-                  outcome,
-                  wallet.address,
-                  wallet.provider,
-                  undefined,
-                  previewOptions,
-                );
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                commitmentStatus="Disputed"
+                lookupTransaction={lookupSorobanTransaction}
+                readCommitmentStatus={(id) => fetchCommitmentStatusFromRpc(id)}
+                visible={activePage === 'resolve'}
+                viewerAddress={wallet.address}
+                resolverAddress={wallet.address ?? ''}
+                onResolveDispute={async (commitmentId, outcome) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect the designated resolver wallet to execute.');
+                  }
+                  await submitResolve(
+                    commitmentId,
+                    outcome,
+                    wallet.address,
+                    wallet.provider,
+                    undefined,
+                    previewOptions,
+                  );
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2510,7 +2540,9 @@ export default function App() {
             </div>
 
             {activePage === 'seller-profile' && (
-              <SellerProfilePanel address={effectiveSellerAddress} />
+              <FeatureErrorBoundary feature="Seller profile" resetKeys={[effectiveSellerAddress]}>
+                <SellerProfilePanel address={effectiveSellerAddress} />
+              </FeatureErrorBoundary>
             )}
           </section>
 
@@ -2724,7 +2756,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-init"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
                         submitInitRegistry(

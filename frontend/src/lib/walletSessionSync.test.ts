@@ -54,7 +54,8 @@ vi.mock('@stellar/stellar-sdk', () => ({
       return {};
     }
     static fromXDR(xdr: string) {
-      return { xdr };
+      // A signed transaction knows its own hash before it is sent.
+      return { xdr, hash: () => ({ toString: () => 'abc123def456' }), timeBounds: null };
     }
   },
 }));
