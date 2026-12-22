@@ -157,10 +157,10 @@ export function createReputationCommand(): Command {
             try {
               const res = await fetch(`${apiBase}/reputation/${address}`);
               if (res.ok) {
-                const data = (await res.json()) as any;
-                const fulfilled = Number(data.fulfilled ?? 0);
-                const late = Number(data.late ?? 0);
-                const breached = Number(data.breached ?? 0);
+                const data = (await res.json()) as Record<string, unknown>;
+                const fulfilled = Number(data.fulfilledCommitments ?? data.fulfilled ?? 0);
+                const late = Number(data.lateCommitments ?? data.late ?? 0);
+                const breached = Number(data.breachedCommitments ?? data.breached ?? 0);
                 const total = fulfilled + late + breached;
                 const score = calculateTrustScore(fulfilled, late, breached);
                 if (options.json) {
@@ -198,20 +198,31 @@ export function createReputationCommand(): Command {
 
           console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Paid History (pact-005.v1)\n'));
           console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
-          console.log(`  ${chalk.gray('Network:')}          ${chalk.magenta(network)}`);
+          console.log(`  ${chalk.gray('Requested Network:')} ${chalk.magenta(network)} ${chalk.dim('(CLI option; profile is from API)')}`);
           console.log(`  ${chalk.gray('History Type:')}     ${chalk.cyan('paid-history (verified settlement outcomes)')}`);
           console.log(`  ${chalk.gray('Policy Version:')}   ${chalk.cyan(profile.policyVersion)}`);
+          const freshness = (profile as any).freshness?.status;
+          if (freshness) {
+            const freshnessColor = freshness === 'fresh' ? chalk.green : freshness === 'stale' ? chalk.yellow : chalk.gray;
+            console.log(`  ${chalk.gray('Freshness:')}        ${freshnessColor(String(freshness))}${(profile as any).freshness?.reason ? chalk.dim(` (${(profile as any).freshness.reason})`) : ''}`);
+          } else {
+            console.log(`  ${chalk.gray('Freshness:')}        ${chalk.gray('not reported by API')}`);
+          }
           const eligibility = profile.eligible ? chalk.green('Eligible') : chalk.yellow('Not eligible');
           console.log(`  ${chalk.gray('Eligibility:')}      ${eligibility}`);
           if (profile.reasonCodes.length > 0) {
             console.log(`  ${chalk.gray('Reason Codes:')}     ${chalk.yellow(profile.reasonCodes.join(', '))}`);
           }
           console.log(`  ${chalk.gray('Legacy Counter:')}   ${chalk.dim('not computed for paid-history; use --history legacy for old on-chain counters')}\n`);
-          console.log(chalk.bold('  Qualifying (counted):'));
+          console.log(chalk.bold('  Requirements:'));
+          console.log(`    Minimum qualifying completions: ${chalk.bold(profile.requirements.minimumQualifyingCompletedPacts)}`);
+          console.log(`    Minimum distinct counterparties: ${chalk.bold(profile.requirements.minimumDistinctCounterparties)}`);
+          console.log(`    Max counted per counterparty: ${chalk.bold(profile.requirements.maxCountedPactsPerCounterparty)}`);
+          console.log(chalk.bold('\n  Qualifying (counted):'));
           console.log(`    ${chalk.green('✔ Paid on time:')}  ${chalk.bold(profile.qualifying.paidOnTime)}`);
           console.log(`    ${chalk.yellow('▲ Paid late:')}     ${chalk.bold(profile.qualifying.late)}`);
           console.log(`    ${chalk.cyan('◑ Split resolved:')} ${chalk.bold(profile.qualifying.splitResolved)}`);
-          console.log(`    ${chalk.gray('━ Total counted:')} ${chalk.bold(profile.qualifying.total)} (distinct counterparties: ${profile.qualifying.distinctCounterparties})`);
+          console.log(`    ${chalk.gray('━ Total counted:')} ${chalk.bold(profile.qualifying.total)} (distinct counterparties: ${profile.qualifying.distinctCounterparties}, excluded by cap: ${profile.qualifying.repeatedCounterpartyExcluded})`);
           console.log(chalk.bold('\n  Categories (outcomes, not work quality):'));
           console.log(`    Paid: ${profile.categories.paid}  Late: ${profile.categories.late}  Split: ${profile.categories.splitResolved}  Refunded: ${profile.categories.refunded}  Disputed: ${profile.categories.disputed}  Cancelled: ${profile.categories.cancelled}  Legacy: ${profile.categories.legacy}`);
           console.log(chalk.bold('\n  Diagnostics:'));
@@ -230,9 +241,11 @@ export function createReputationCommand(): Command {
           } else if (paidError?.code === 'PRIVATE') {
             console.error(chalk.gray('  Paid history is private/requires authorization for this request.'));
           } else if (paidError?.code === 'UNAVAILABLE') {
-            console.error(chalk.gray(`  Check API URL (${apiBase}) and service availability.`));
+            console.error(chalk.gray('  Check --api-url / PACTUM_API_URL and service availability.'));
+          } else if (paidError?.code === 'INVALID_REQUEST') {
+            console.error(chalk.gray('  Check --api-url / PACTUM_API_URL (must be a valid http/https URL without credentials/query).'));
           } else {
-            console.error(chalk.gray(`  Check API URL (${apiBase}) or use --history legacy for on-chain counters.`));
+            console.error(chalk.gray('  Check --api-url / PACTUM_API_URL, or use --history legacy for on-chain counters.'));
           }
           console.error('');
           process.exitCode = 1;
@@ -243,14 +256,30 @@ export function createReputationCommand(): Command {
   repCmd
     .command('receipt')
     .description('Inspect a consented public completion receipt by token')
-    .argument('<token>', 'Public receipt token (43 chars)')
+    .argument('[token]', 'Public receipt token (43 chars). Prefer --token-stdin to avoid shell history/process-arg exposure.')
+    .option('--token-stdin', 'Read receipt token from stdin')
     .option('--api-url <url>', 'Backend API URL for receipt lookup')
     .option('--json', 'Output results as JSON')
-    .action(async (token: string, options: { apiUrl?: string; json?: boolean }) => {
+    .action(async (tokenArg: string | undefined, options: { tokenStdin?: boolean; apiUrl?: string; json?: boolean }) => {
       const apiBase = (options.apiUrl || process.env.PACTUM_API_URL || 'http://localhost:3000').replace(/\/$/, '');
       try {
+        let token = tokenArg?.trim();
+        if (options.tokenStdin) {
+          const chunks: Buffer[] = [];
+          for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+          token = Buffer.concat(chunks).toString('utf8').trim();
+        }
+        if (!token) {
+          throw new PaidHistoryError('INVALID_REQUEST', 'Receipt token is required. Pass [token] or --token-stdin.');
+        }
+        let parsedBase: URL;
+        try { parsedBase = new URL(apiBase); } catch { throw new PaidHistoryError('INVALID_REQUEST', 'Invalid API URL.'); }
+        const isLocal = ['localhost', '127.0.0.1', '::1'].includes(parsedBase.hostname);
+        if (parsedBase.protocol === 'http:' && !isLocal) {
+          throw new PaidHistoryError('INVALID_REQUEST', 'Refusing to send receipt token over non-local HTTP. Use https:// for remote APIs.');
+        }
         const history = new PaidHistoryClient(apiBase);
-        const receipt = await history.getPublicReceipt(token.trim());
+        const receipt = await history.getPublicReceipt(token);
         const links = getPublicReceiptExplorerLinks(receipt);
         if (options.json) {
           console.log(JSON.stringify({
@@ -283,11 +312,11 @@ export function createReputationCommand(): Command {
         }
         console.error(chalk.red(`\n✖ Failed to fetch receipt: ${msg}`));
         if (paidError?.code === 'INVALID_REQUEST') {
-          console.error(chalk.gray('  Receipt token must be a valid 43-character token.'));
+          console.error(chalk.gray('  Provide a valid 43-character token (arg or --token-stdin). API URL must be http/https without credentials/query.'));
         } else if (paidError?.code === 'NOT_FOUND') {
           console.error(chalk.gray('  Receipt not found, revoked, or expired.'));
         } else {
-          console.error(chalk.gray(`  Check API URL (${apiBase}) and token.`));
+          console.error(chalk.gray('  Check --api-url / PACTUM_API_URL and token.'));
         }
         console.error('');
         process.exitCode = 1;

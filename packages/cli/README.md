@@ -64,6 +64,9 @@ pactum reputation get GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX -
 
 # Inspect a consented public receipt (verifiable links)
 pactum reputation receipt <receipt-token> --api-url http://localhost:3000
+
+# Prefer stdin to avoid shell history/process-arg token exposure
+printf '%s' "$RECEIPT_TOKEN" | pactum reputation receipt --token-stdin --api-url http://localhost:3000
 ```
 
 **Options:**
@@ -73,9 +76,10 @@ pactum reputation receipt <receipt-token> --api-url http://localhost:3000
 - `--rpc-url <url>`: Custom Soroban RPC endpoint (legacy mode).
 - `--contract-id <id>`: Custom Pactum registry contract address (legacy mode).
 - `--api-url <url>`: Backend API base URL (paid history/receipt lookup, legacy fallback).
+- `--token-stdin` (receipt): read receipt token from stdin (preferred; avoids shell history/process args).
 - `--json`: Output as raw JSON.
 
-**Paid-history JSON fields (API-aligned):** `historyType`, `policyVersion`, `eligible`, `reasonCodes`, `requirements`, `categories` (includes `legacy`), `qualifying`, `diagnostics`. No `score`/`legacyScore` is emitted for `--history paid`.
+**Paid-history JSON fields (API-aligned):** `historyType`, `policyVersion`, `eligible`, `reasonCodes`, `requirements`, `categories` (includes `legacy`), `qualifying`, `diagnostics`. No `score`/`legacyScore` is emitted for `--history paid`. `network` is the CLI-requested network label (API profile does not include network).
 
 **Receipt JSON fields:** `historyType` (`public-receipt`), `receiptType` (`pact-public-receipt.v1`), `network`, `outcome`, `contractId`, `transactionHash`, `explorer.transaction`, `explorer.contract`.
 

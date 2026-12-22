@@ -1,4 +1,12 @@
 /** Public Payment Pacts history. Counts describe settlement outcomes, never work quality. */
+export interface PaidHistoryFreshnessV1 {
+  status: 'fresh' | 'stale' | 'unknown';
+  reason?: string;
+  reasons?: string[];
+  checkedAt?: string;
+  [key: string]: unknown;
+}
+
 export interface PaidHistoryProfileV1 {
   policyVersion: 'pact-005.v1';
   subject: string;
@@ -21,6 +29,7 @@ export interface PaidHistoryProfileV1 {
     inputRecords: number; acceptedRecords: number; rejectedRecords: number;
     duplicateRecordsIgnored: number; rejectionReasons: Record<string, number>;
   };
+  freshness?: PaidHistoryFreshnessV1;
 }
 
 export interface PublicCompletionReceiptV1 {
@@ -68,6 +77,7 @@ export function parsePaidHistoryProfile(value: unknown, subject: string): PaidHi
   }
   // Construct an allowlisted result even when the server adds private fields.
   const p = value as unknown as PaidHistoryProfileV1;
+  const freshness = record((value as any).freshness) ? ((value as any).freshness as PaidHistoryFreshnessV1) : undefined;
   return {
     policyVersion: p.policyVersion, subject: p.subject, eligible: p.eligible, reasonCodes: [...p.reasonCodes],
     requirements: {
@@ -83,6 +93,7 @@ export function parsePaidHistoryProfile(value: unknown, subject: string): PaidHi
     diagnostics: { inputRecords: p.diagnostics.inputRecords, acceptedRecords: p.diagnostics.acceptedRecords,
       rejectedRecords: p.diagnostics.rejectedRecords, duplicateRecordsIgnored: p.diagnostics.duplicateRecordsIgnored,
       rejectionReasons: { ...p.diagnostics.rejectionReasons } },
+    ...(freshness ? { freshness: { ...freshness } } : {}),
   };
 }
 

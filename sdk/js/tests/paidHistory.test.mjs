@@ -1,6 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { PaidHistoryClient, PaidHistoryError, parsePublicCompletionReceipt } from '../src/paidHistory';
+import { PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt } from '../src/paidHistory';
 import { describePaidHistoryType, describeReceiptHistoryType, getPublicReceiptExplorerLinks } from '../src/payments/receipt.js';
 
 const subject = 'G' + 'A'.repeat(55);
@@ -14,12 +14,13 @@ const profile = {
 test('reads empty history and strips unrecognized fields', async () => {
   let url;
   const client = new PaidHistoryClient('https://example.test', async input => {
-    url = input; return Response.json({ ...profile, privateTerms: 'secret' });
+    url = input; return Response.json({ ...profile, privateTerms: 'secret', freshness: { status: 'stale', reason: 'indexer_lag' } });
   });
   const result = await client.getPaidHistory(subject);
   assert.equal(url, 'https://example.test/reputation/' + subject + '/paid-history');
   assert.equal(result.qualifying.total, 0);
   assert.equal('privateTerms' in result, false);
+  assert.deepEqual(result.freshness, { status: 'stale', reason: 'indexer_lag' });
 });
 test('rejects stale versions, mismatched subjects, and private responses', async () => {
   for (const payload of [{ ...profile, policyVersion: 'old' }, { ...profile, subject: 'other' }]) {
