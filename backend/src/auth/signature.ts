@@ -1,5 +1,15 @@
 import crypto from 'node:crypto';
-import { Keypair } from '@stellar/stellar-sdk';
+import { createRequire } from 'node:module';
+
+// The backend emits CommonJS. Load the SDK's CommonJS export explicitly.
+const { Keypair } = createRequire(__filename)('@stellar/stellar-sdk') as {
+  Keypair: {
+    fromPublicKey(address: string): {
+      verifyMessage(message: string, signature: Buffer): boolean;
+      verify(message: Buffer, signature: Buffer): boolean;
+    };
+  };
+};
 import {
   ANY_STELLAR_ADDRESS_REGEX,
   AuthPurpose,
@@ -124,6 +134,162 @@ export function verifyStellarSignature(
   } catch {
     return false;
   }
+}
+
+export interface StellarAccountSigner {
+  key: string;
+  weight: number;
+  type: string;
+}
+
+export interface AccountThresholdsSnapshot {
+  lowThreshold: number;
+  medThreshold: number;
+  highThreshold: number;
+  signers: StellarAccountSigner[];
+}
+
+export type AccountThresholdResolver = (
+  address: string,
+) => Promise<AccountThresholdsSnapshot | null>;
+
+interface ParsedSignatureEntry {
+  publicKey?: string;
+  signature: string;
+}
+
+function parseSignatureEntries(signatureOrJson: string): ParsedSignatureEntry[] {
+  const trimmed = signatureOrJson.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return parsed.filter(
+        (item): item is ParsedSignatureEntry =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as ParsedSignatureEntry).signature === 'string',
+      );
+    } catch {
+      return [];
+    }
+  }
+  return [{ signature: trimmed }];
+}
+
+/**
+ * Fetches Stellar account thresholds and signers from Horizon.
+ * Returns `null` when the account is unfunded (404) or Horizon is not configured.
+ */
+export async function fetchStellarAccountThresholds(
+  address: string,
+  horizonUrl = process.env.STELLAR_HORIZON_URL ?? 'https://horizon-testnet.stellar.org',
+): Promise<AccountThresholdsSnapshot | null> {
+  const normalized = normalizeStellarAddress(address);
+  if (!isValidStellarAddress(normalized) || !horizonUrl) {
+    return null;
+  }
+  try {
+    const res = await fetch(`${horizonUrl.replace(/\/$/, '')}/accounts/${normalized}`);
+    if (res.status === 404 || !res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as {
+      thresholds?: { low_threshold?: number; med_threshold?: number; high_threshold?: number };
+      signers?: Array<{ key?: string; weight?: number; type?: string }>;
+    };
+    return {
+      lowThreshold: Number(data.thresholds?.low_threshold ?? 0),
+      medThreshold: Number(data.thresholds?.med_threshold ?? 0),
+      highThreshold: Number(data.thresholds?.high_threshold ?? 0),
+      signers: Array.isArray(data.signers)
+        ? data.signers
+            .filter((s) => typeof s.key === 'string' && typeof s.weight === 'number')
+            .map((s) => ({
+              key: normalizeStellarAddress(s.key!),
+              weight: s.weight!,
+              type: String(s.type ?? 'ed25519_public_key'),
+            }))
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies a G-account challenge signature against Stellar account thresholds.
+ *
+ * - Rejects empty signatures or merely supplied addresses (requires at least one
+ *   valid cryptographic signature and total verified weight >= max(1, medThreshold)).
+ * - Supports both single-signer master-key signatures and multisig JSON signature sets.
+ * - Falls back to direct Ed25519 master-key verification when the account is unfunded (null).
+ */
+export async function verifyStellarChallengeWithThresholds(
+  address: string,
+  message: string,
+  signatureOrJson: string,
+  thresholdResolver?: AccountThresholdResolver,
+): Promise<{ valid: boolean; reason?: string }> {
+  const normalized = normalizeStellarAddress(address);
+  if (!isValidStellarAddress(normalized)) {
+    return { valid: false, reason: 'Invalid G-account address' };
+  }
+
+  const entries = parseSignatureEntries(signatureOrJson);
+  if (entries.length === 0) {
+    return { valid: false, reason: 'Signed challenge proof is required' };
+  }
+
+  const account = thresholdResolver ? await thresholdResolver(normalized) : null;
+  if (!account) {
+    // Unfunded or offline fallback: require a valid master-key Ed25519 signature.
+    const matched = entries.some((entry) => {
+      const signerKey = entry.publicKey ? normalizeStellarAddress(entry.publicKey) : normalized;
+      return signerKey === normalized && verifyStellarSignature(normalized, message, entry.signature);
+    });
+    return matched
+      ? { valid: true }
+      : { valid: false, reason: 'Signature verification failed' };
+  }
+
+  const requiredThreshold = Math.max(1, account.medThreshold);
+  const signerWeights = new Map<string, number>();
+  for (const signer of account.signers) {
+    if (signer.type === 'ed25519_public_key' && signer.weight > 0) {
+      signerWeights.set(normalizeStellarAddress(signer.key), signer.weight);
+    }
+  }
+
+  const verifiedSigners = new Set<string>();
+  let totalWeight = 0;
+
+  for (const entry of entries) {
+    const candidateKey = entry.publicKey ? normalizeStellarAddress(entry.publicKey) : normalized;
+    if (verifiedSigners.has(candidateKey)) {
+      continue;
+    }
+    const weight = signerWeights.get(candidateKey) ?? 0;
+    if (weight <= 0) {
+      continue;
+    }
+    if (verifyStellarSignature(candidateKey, message, entry.signature)) {
+      verifiedSigners.add(candidateKey);
+      totalWeight += weight;
+    }
+  }
+
+  if (verifiedSigners.size === 0) {
+    return { valid: false, reason: 'No valid signer signature matched account signers' };
+  }
+  if (totalWeight < requiredThreshold) {
+    return {
+      valid: false,
+      reason: `Insufficient signer weight (${totalWeight}/${requiredThreshold})`,
+    };
+  }
+  return { valid: true };
 }
 
 function encodeBase64Url(data: string | Buffer): string {

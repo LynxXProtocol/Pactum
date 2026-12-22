@@ -29,7 +29,7 @@ explicitly.
 
 ## Payment Pacts HTTP API
 
-For Payment Pacts delivery revisions, buyer approvals, deadline escalations, authentication (`X-Actor-Address`), idempotency (`Idempotency-Key`), and unified error/correlation-ID handling, see the generated, contract-validated examples in [`docs/payment-pacts/`](../../docs/payment-pacts/README.md).
+For Payment Pacts delivery revisions, buyer approvals, deadline escalations, authentication (`X-Actor-Address`), idempotency (`Idempotency-Key`), and unified error/correlation-ID handling, see the generated, contract-validated examples in [`docs/payment-pacts/`](../../docs/payment-pacts/README.md) and the [Settlement Failure & Recovery Matrix](../../docs/payment-pacts/settlement-failure-recovery-matrix.md) for mapping `SettlementErrorCode` values to safe recovery actions and provider/resolver escalation rules.
 
 ## Paid history and public receipts
 
@@ -48,3 +48,15 @@ trusted settlement evidence. Handle `PaidHistoryError.code` for invalid
 requests, private responses, missing or revoked links, unavailable services,
 and incompatible responses. Existing `PactumClient` reputation methods remain
 available with their existing behavior.
+
+### Runnable read-only reputation integration example (`#384`)
+
+`sdk/js/src/payments/reputation-example.ts` exports `inspectPaidHistoryForConsumer`
+and `inspectPublicReceiptForConsumer`, requiring consumers to inspect both
+`evidenceType` and `sampleSize` across `fresh`, `private`, `unknown`,
+`insufficient_sample`, and `unavailable` states. Run the zero-key fixture example:
+
+```bash
+node sdk/js/examples/read-only-reputation.mjs
+node --test sdk/js/tests/reputation-integration-example.test.mjs
+```

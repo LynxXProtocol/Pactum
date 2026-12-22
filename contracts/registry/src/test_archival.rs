@@ -25,7 +25,7 @@
 use super::*;
 use crate::commitments::CommitmentStatus;
 use soroban_sdk::testutils::{Address as _, Events, Ledger};
-use soroban_sdk::{symbol_short, Address, BytesN, Env, IntoVal};
+use soroban_sdk::{symbol_short, Address, BytesN, Env, IntoVal, TryFromVal};
 
 fn setup() -> (Env, RegistryContractClient<'static>, Address, Address) {
     let env = Env::default();
@@ -260,4 +260,96 @@ fn test_restore_reputation_works_with_v2_schema() {
     // restore_reputation must work on V1 schema (default) and find the entry.
     assert!(client.restore_reputation(&issuer));
     assert_eq!(client.get_trust_score(&issuer), Some(60));
+}
+
+// ---------------------------------------------------------------------------
+// 11. PACT-141: permissionless commitment TTL extension / archival recovery
+// ---------------------------------------------------------------------------
+
+#[test]
+fn test_extend_commitment_ttl_keeps_aged_pact_readable_and_actionable() {
+    let (env, client, issuer, counterparty) = setup();
+    env.ledger().with_mut(|l| {
+        l.timestamp = 1000;
+        l.sequence_number = 1000;
+    });
+    let resolver = Address::generate(&env);
+    let id = client.create_commitment(
+        &issuer,
+        &counterparty,
+        &BytesN::from_array(&env, &[9u8; 32]),
+        &10_000_000,
+        &resolver,
+        &None,
+        &None,
+        &soroban_sdk::Vec::new(&env),
+        &0,
+    );
+
+    // Age the pact until its remaining TTL is below the extension
+    // threshold, without touching it, then run the permissionless archival
+    // operation (any caller; no auth needed). (Aging past full expiry would
+    // archive the contract instance itself in the test host; on-chain that
+    // case is recovered with RestoreFootprint + this call, as documented.)
+    env.ledger().with_mut(|l| {
+        l.sequence_number +=
+            crate::commitments::TTL_EXTEND_LEDGERS - crate::commitments::TTL_THRESHOLD_LEDGERS + 1;
+        l.timestamp = 5000;
+    });
+    assert!(client.extend_commitment_ttl(&id));
+    // Idempotent: a repeat sweep is harmless.
+    assert!(client.extend_commitment_ttl(&id));
+
+    // The aged pact is still readable and its parties can still act on it.
+    let commitment = client.get_commitment(&id);
+    assert_eq!(commitment.status, CommitmentStatus::Pending);
+    client.attest(&issuer, &id, &CommitmentStatus::Fulfilled);
+    assert_eq!(
+        client.get_commitment(&id).status,
+        CommitmentStatus::Fulfilled
+    );
+}
+
+#[test]
+fn test_extend_commitment_ttl_missing_id_fails_soft_and_emits_event() {
+    let (env, client, _issuer, _counterparty) = setup();
+    // Unknown id: false, never a panic, so sweeps fail soft per item.
+    assert!(!client.extend_commitment_ttl(&999_999));
+    let events = env.events().all();
+    let last = events.last().expect("cmtrstr event emitted");
+    assert_eq!(
+        last.1,
+        soroban_sdk::vec![
+            &env,
+            symbol_short!("cmtrstr").into_val(&env),
+            999_999u64.into_val(&env)
+        ]
+    );
+    assert_eq!(bool::try_from_val(&env, &last.2), Ok(false));
+}
+
+#[test]
+fn test_extend_commitments_ttl_batch_skips_missing() {
+    let (env, client, issuer, counterparty) = setup();
+    env.ledger().with_mut(|l| {
+        l.timestamp = 1000;
+        l.sequence_number = 1000;
+    });
+    let resolver = Address::generate(&env);
+    let mk = |byte: u8| {
+        client.create_commitment(
+            &issuer,
+            &counterparty,
+            &BytesN::from_array(&env, &[byte; 32]),
+            &10_000_000,
+            &resolver,
+            &None,
+            &None,
+            &soroban_sdk::Vec::new(&env),
+            &0,
+        )
+    };
+    let (a, b) = (mk(1), mk(2));
+    let bumped = client.extend_commitments_ttl(&soroban_sdk::vec![&env, a, 424_242, b]);
+    assert_eq!(bumped, 2);
 }

@@ -655,7 +655,7 @@ body {
 .chevron-right { width: 15px; height: 15px; color: #cccccc; flex-shrink: 0; }
 
 /* ── Status Badge / Tag ── */
-/* Reference style: small rounded gray pill with tiny colored dot */
+/* Shared accessible badges pair text, distinct SVG icon, and border style (never color-only) */
 .badge {
   display: inline-flex;
   align-items: center;
@@ -667,25 +667,26 @@ body {
   letter-spacing: -0.01em;
   background: var(--bg-tag);
   color: var(--text-secondary);
-  border: 1px solid var(--separator-opaque);
+  border: 1.5px solid var(--separator-opaque);
 }
 .badge-dot {
   width: 6px; height: 6px;
   border-radius: 50%;
   flex-shrink: 0;
 }
-/* Per-status overrides for dot color only */
+/* Legacy dot-color compatibility for any unmigrated remote views */
 .badge.pending  .badge-dot { background: var(--gray); }
 .badge.fulfilled .badge-dot { background: var(--green); }
 .badge.late     .badge-dot { background: var(--orange); }
 .badge.breached .badge-dot { background: var(--red); }
 .badge.disputed .badge-dot { background: var(--purple); }
 
-/* Colored text variants for status context */
-.badge.fulfilled { color: var(--green);  border-color: rgba(34,197,94,0.2);  background: var(--green-bg); }
-.badge.breached  { color: var(--red);    border-color: rgba(239,68,68,0.2);   background: var(--red-bg); }
-.badge.disputed  { color: var(--purple); border-color: rgba(168,85,247,0.2);  background: var(--purple-bg); }
-.badge.late      { color: var(--orange); border-color: rgba(245,158,11,0.2);  background: var(--orange-bg); }
+/* High-contrast status text, background, and border variants */
+.badge.pending   { color: var(--status-pending-fg, var(--text-secondary)); border-color: var(--status-pending-border, var(--separator-opaque)); background: var(--status-pending-bg, var(--bg-tag)); border-style: dotted; }
+.badge.fulfilled { color: var(--status-released-fg, var(--green));  border-color: var(--status-released-border, rgba(34,197,94,0.28));  background: var(--status-released-bg, var(--green-bg)); }
+.badge.breached  { color: var(--status-unknown-fg, var(--red));    border-color: var(--status-unknown-border, rgba(239,68,68,0.28));   background: var(--status-unknown-bg, var(--red-bg)); }
+.badge.disputed  { color: var(--status-disputed-fg, var(--purple)); border-color: var(--status-disputed-border, rgba(168,85,247,0.28));  background: var(--status-disputed-bg, var(--purple-bg)); }
+.badge.late      { color: var(--status-refunded-fg, var(--orange)); border-color: var(--status-refunded-border, rgba(245,158,11,0.28));  background: var(--status-refunded-bg, var(--orange-bg)); border-style: dashed; }
 
 /* ── Detail Panel ── */
 .detail-panel {
