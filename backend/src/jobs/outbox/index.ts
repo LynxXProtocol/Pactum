@@ -11,7 +11,7 @@
 
 import { randomBytes } from 'node:crypto';
 
-export type OutboxJobStatus = 'pending' | 'leased' | 'completed' | 'dead_letter';
+export type OutboxJobStatus = 'pending' | 'leased' | 'completed' | 'dead_letter' | 'cancelled';
 
 export interface OutboxPrincipal {
   actorId: string;
@@ -44,7 +44,14 @@ export interface OutboxAuditEntry {
   jobId: string;
   tenantId: string;
   actor: string;
-  action: 'enqueued' | 'leased' | 'completed' | 'retry_scheduled' | 'dead_lettered' | 'replayed';
+  action:
+    | 'enqueued'
+    | 'leased'
+    | 'completed'
+    | 'retry_scheduled'
+    | 'dead_lettered'
+    | 'replayed'
+    | 'cancelled';
   details: Record<string, unknown>;
   occurredAtMs: number;
 }
@@ -56,6 +63,8 @@ export interface EnqueueOutboxInput {
   settlementId?: string;
   payload: Record<string, unknown>;
   maxAttempts?: number;
+  /** Optional earliest claim time (epoch ms). Past values are clamped to now. */
+  scheduledAtMs?: number;
 }
 
 const SENSITIVE_KEY_PATTERN = /(secret|token|password|private|terms|evidence|signature|key)/i;
@@ -170,6 +179,12 @@ export class TransactionalJobOutbox {
       if (!input.tenantId.trim() || !input.jobType.trim() || !input.dedupKey.trim()) {
         throw new OutboxStateError('INVALID_JOB', 'tenantId, jobType, and dedupKey are required.');
       }
+      if (
+        input.scheduledAtMs !== undefined &&
+        (!Number.isFinite(input.scheduledAtMs) || !Number.isInteger(input.scheduledAtMs) || input.scheduledAtMs < 0)
+      ) {
+        throw new OutboxStateError('INVALID_JOB', 'scheduledAtMs must be a non-negative integer epoch millisecond timestamp.');
+      }
 
       const key = this.dedupComposite(input.tenantId, input.dedupKey);
       const existingId = this.dedupIndex.get(key);
@@ -190,7 +205,7 @@ export class TransactionalJobOutbox {
         status: 'pending',
         attempts: 0,
         maxAttempts: Math.max(1, input.maxAttempts ?? 5),
-        nextAttemptAtMs: nowMs,
+        nextAttemptAtMs: input.scheduledAtMs === undefined ? nowMs : Math.max(nowMs, input.scheduledAtMs),
         leaseOwner: null,
         leaseToken: null,
         leaseExpiresAtMs: null,
@@ -212,15 +227,24 @@ export class TransactionalJobOutbox {
   /**
    * Claims due pending jobs (or expired leases from crashed workers) with a unique fencing leaseToken.
    */
-  claimDueJobs(workerId: string, leaseDurationMs = 30_000, limit = 10): OutboxJobRecord[] {
+  claimDueJobs(
+    workerId: string,
+    leaseDurationMs = 30_000,
+    limit = 10,
+    filter?: { jobType?: string },
+  ): OutboxJobRecord[] {
     if (!workerId.trim()) {
       throw new OutboxStateError('INVALID_WORKER', 'workerId is required to claim outbox leases.');
+    }
+    if (filter?.jobType !== undefined && !filter.jobType.trim()) {
+      throw new OutboxStateError('INVALID_JOB', 'jobType filter must be non-empty when provided.');
     }
     const nowMs = this.now();
     const claimed: OutboxJobRecord[] = [];
 
     for (const job of this.jobs.values()) {
       if (claimed.length >= limit) break;
+      if (filter?.jobType !== undefined && job.jobType !== filter.jobType) continue;
       const isPendingDue = job.status === 'pending' && job.nextAttemptAtMs <= nowMs;
       const isExpiredLease =
         job.status === 'leased' &&
@@ -307,6 +331,69 @@ export class TransactionalJobOutbox {
     }
 
     return { ...job };
+  }
+
+  /**
+   * Cancels a single pending, leased, dead-lettered, or already-cancelled job.
+   * Leased jobs require the current lease token so a stale worker cannot cancel a takeover.
+   */
+  cancelJob(
+    jobId: string,
+    actor: string,
+    reason: string,
+    leaseToken?: string,
+  ): OutboxJobRecord {
+    const job = this.jobs.get(jobId);
+    if (!job) throw new OutboxStateError('NOT_FOUND', `Outbox job '${jobId}' not found.`);
+    if (job.status === 'completed' || job.status === 'cancelled') return { ...job };
+    if (job.status === 'leased' && job.leaseToken !== leaseToken) {
+      throw new OutboxStateError('STALE_LEASE', `Stale or invalid lease token for job '${jobId}'.`);
+    }
+    if (!actor.trim()) throw new OutboxStateError('INVALID_ACTOR', 'actor is required to cancel a job.');
+    const safeReason = String(redactOutboxDiagnostics(reason || 'cancelled'));
+    const nowMs = this.now();
+    job.status = 'cancelled';
+    job.leaseOwner = null;
+    job.leaseToken = null;
+    job.leaseExpiresAtMs = null;
+    job.updatedAtMs = nowMs;
+    this.recordAudit(job, actor, 'cancelled', { dedupKey: job.dedupKey, reason: safeReason });
+    return { ...job };
+  }
+
+  /**
+   * Cancels every non-terminal job in a tenant whose dedup key starts with the given prefix.
+   * Used to revoke obsolete scheduled jobs such as deadline reminders after settlement,
+   * revision, or consent opt-out. Idempotent; returns only jobs transitioned to cancelled.
+   */
+  cancelJobsByDedupPrefix(
+    principal: OutboxPrincipal,
+    tenantId: string,
+    dedupKeyPrefix: string,
+    reason: string,
+  ): OutboxJobRecord[] {
+    this.assertAuthorized(principal, tenantId);
+    if (!tenantId.trim() || !dedupKeyPrefix.trim()) {
+      throw new OutboxStateError('INVALID_JOB', 'tenantId and dedupKeyPrefix are required.');
+    }
+    const safeReason = String(redactOutboxDiagnostics(reason || 'cancelled'));
+    const nowMs = this.now();
+    const cancelled: OutboxJobRecord[] = [];
+    for (const job of this.jobs.values()) {
+      if (job.tenantId !== tenantId || !job.dedupKey.startsWith(dedupKeyPrefix)) continue;
+      if (job.status === 'completed' || job.status === 'cancelled') continue;
+      job.status = 'cancelled';
+      job.leaseOwner = null;
+      job.leaseToken = null;
+      job.leaseExpiresAtMs = null;
+      job.updatedAtMs = nowMs;
+      this.recordAudit(job, principal.actorId, 'cancelled', {
+        dedupKey: job.dedupKey,
+        reason: safeReason,
+      });
+      cancelled.push({ ...job });
+    }
+    return cancelled;
   }
 
   /**

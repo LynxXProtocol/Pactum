@@ -15,6 +15,11 @@
  */
 
 export { PactumClient } from './client.js';
+export {
+  validatePreparedTransaction,
+  type AllowedAuthTarget,
+  type PreparedTransactionValidationOptions,
+} from './transaction.js';
 export { PactBridgeBindings, RegistryBindings } from './payments/index.js';
 export { CommitmentStatus } from './types.js';
 export type {
@@ -85,11 +90,13 @@ export {
 } from './paidHistory.js';
 
 export {
-  describePaidHistoryType,
-  describeReceiptHistoryType,
-  getPublicReceiptExplorerLinks,
-  getPublicReceiptExplorerUrl,
-  type PaidHistoryType,
-  type PublicReceiptExplorerLinks,
-  type PublicReceiptKind,
-} from './payments/index.js';
+  evaluatePaidHistoryForConsumer,
+  inspectPaidHistoryForConsumer,
+  inspectPublicReceiptForConsumer,
+  TESTNET_REPUTATION_FIXTURES,
+  type ReputationConsumerDecision,
+  type ReputationConsumerPolicy,
+  type ReputationConsumerStatus,
+  type ReputationEvidenceType,
+  type ReputationSampleSize,
+} from './payments/reputation-example.js';

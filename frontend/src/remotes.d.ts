@@ -10,6 +10,7 @@ declare module 'dashboard/ReputationDashboard' {
     initialAddress?: string;
     onNavigateAddress?: (address: string) => void;
     onLaunchCreate?: () => void;
+    onPactSignIn?: () => Promise<void>;
   }
   const ReputationDashboard: ComponentType<ReputationDashboardProps>;
   export default ReputationDashboard;

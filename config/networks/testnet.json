@@ -5,6 +5,7 @@
   "networkPassphrase": "Test SDF Network ; September 2015",
   "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
   "rpcUrl": "https://soroban-testnet.stellar.org",
+  "explorerBaseUrl": "https://stellar.expert/explorer/testnet",
   "contracts": {
     "registry": {
       "contractId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",

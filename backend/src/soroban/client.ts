@@ -2,6 +2,8 @@ import {
   Account,
   Address,
   Contract,
+  FeeBumpTransaction,
+  Transaction,
   TransactionBuilder,
   BASE_FEE,
   Keypair,
@@ -9,6 +11,7 @@ import {
   nativeToScVal,
   rpc,
   scValToNative,
+  xdr,
 } from '@stellar/stellar-sdk';
 import { randomUUID } from 'node:crypto';
 import { getCorrelationId, withCorrelationContext } from '../logger/correlation';
@@ -32,6 +35,193 @@ export interface SorobanClientConfig {
   sponsorshipBudget?: SponsorshipBudget;
   /** Estimated stroops reserved per sponsored tx for cap checks (default 250000). */
   estimatedFeeStroopsPerTx?: number;
+  /** Maximum fee (stroops) permitted on any assembled unsigned tx before signing (default 10_000_000). */
+  maxFeeStroops?: bigint;
+  /** Maximum timeout window (seconds) permitted on assembled unsigned tx before signing (default 300). */
+  maxTimeoutSeconds?: number;
+}
+
+export interface AssembledTxExpectation {
+  expectedNetworkPassphrase: string;
+  expectedSourceAccount: string;
+  expectedSequence: string;
+  maxFeeStroops: bigint;
+  maxTimeoutSeconds?: number;
+  nowSeconds?: number;
+  operation:
+    | {
+        kind: 'invoke_contract';
+        contractId: string;
+        method: string;
+        args: readonly xdr.ScVal[];
+        allowedAuthTargets?: readonly { contractId: string; functionName: string }[];
+      }
+    | {
+        kind: 'restore_footprint';
+      };
+}
+
+const DEFAULT_MAX_FEE_STROOPS = 10_000_000n;
+const DEFAULT_MAX_TIMEOUT_SECONDS = 300;
+
+function scAddrToString(scAddress: xdr.ScAddress): string | null {
+  try {
+    return Address.fromScAddress(scAddress).toString();
+  } catch {
+    return null;
+  }
+}
+
+function assertAuthInvocationAllowed(
+  invocation: xdr.SorobanAuthorizedInvocation,
+  allowedTargets: Set<string>,
+): void {
+  const fn = invocation.function();
+  if (fn.switch().name !== 'sorobanAuthorizedFunctionTypeContractFn') {
+    throw new Error('Unexpected contract-creation authorization context in provider transaction.');
+  }
+  const contractFn = fn.contractFn();
+  const targetContract = scAddrToString(contractFn.contractAddress());
+  const targetMethod = contractFn.functionName().toString();
+  if (!targetContract || !allowedTargets.has(`${targetContract}:${targetMethod}`)) {
+    throw new Error(
+      `Unexpected Soroban authorization context (${targetContract ?? 'unknown'}:${targetMethod}).`,
+    );
+  }
+  for (const sub of invocation.subInvocations()) {
+    assertAuthInvocationAllowed(sub, allowedTargets);
+  }
+}
+
+/**
+ * Validates an assembled unsigned Soroban transaction returned by an RPC
+ * provider before signing with the server keypair (PACT-030).
+ * Rejects tampered network, source, sequence, fee, timebounds, extra
+ * operations, extraSigners, pre-existing signatures, or unexpected auth contexts.
+ */
+export function validateAssembledTransaction(
+  prepared: Transaction | FeeBumpTransaction,
+  expected: AssembledTxExpectation,
+): void {
+  if (prepared instanceof FeeBumpTransaction) {
+    throw new Error('Fee-bump wrapped provider transactions are rejected.');
+  }
+  if (prepared.networkPassphrase !== expected.expectedNetworkPassphrase) {
+    throw new Error('Provider transaction network passphrase mismatch.');
+  }
+  if (prepared.signatures.length > 0) {
+    throw new Error('Provider returned a pre-signed transaction envelope.');
+  }
+  if (prepared.source !== expected.expectedSourceAccount) {
+    throw new Error('Provider transaction source account does not match server signer.');
+  }
+  if (prepared.sequence !== expected.expectedSequence) {
+    throw new Error('Provider transaction sequence does not match expected account sequence.');
+  }
+
+  let feeStroops: bigint;
+  try {
+    feeStroops = BigInt(prepared.fee);
+  } catch {
+    throw new Error('Provider transaction contains an invalid fee.');
+  }
+  if (feeStroops <= 0n || feeStroops > expected.maxFeeStroops) {
+    throw new Error(
+      `Provider transaction fee ${feeStroops.toString()} exceeds cap ${expected.maxFeeStroops.toString()}.`,
+    );
+  }
+
+  const now = expected.nowSeconds ?? Math.floor(Date.now() / 1000);
+  const maxTimeout = expected.maxTimeoutSeconds ?? DEFAULT_MAX_TIMEOUT_SECONDS;
+  const minTime = prepared.timeBounds ? Number(prepared.timeBounds.minTime) : NaN;
+  const maxTime = prepared.timeBounds ? Number(prepared.timeBounds.maxTime) : NaN;
+  if (
+    !Number.isFinite(minTime) ||
+    !Number.isFinite(maxTime) ||
+    minTime < 0 ||
+    maxTime <= 0 ||
+    maxTime < minTime ||
+    now < minTime ||
+    now > maxTime ||
+    maxTime - now > maxTimeout
+  ) {
+    throw new Error('Provider transaction timebounds are missing, expired, or exceed timeout limit.');
+  }
+
+  if (prepared.extraSigners && prepared.extraSigners.length > 0) {
+    throw new Error('Provider transaction specifies unexpected extraSigners preconditions.');
+  }
+  if (prepared.operations.length !== 1) {
+    throw new Error(
+      `Provider transaction must contain exactly 1 operation; received ${prepared.operations.length}.`,
+    );
+  }
+
+  const op = prepared.operations[0];
+  if (op.source !== undefined && op.source !== expected.expectedSourceAccount) {
+    throw new Error('Provider transaction overrides operation source account unexpectedly.');
+  }
+
+  if (expected.operation.kind === 'restore_footprint') {
+    if (op.type !== 'restoreFootprint') {
+      throw new Error(`Expected restoreFootprint operation; received '${op.type}'.`);
+    }
+    return;
+  }
+
+  if (op.type !== 'invokeHostFunction') {
+    throw new Error(`Expected invokeHostFunction operation; received '${op.type}'.`);
+  }
+  const hostFn = op.func;
+  if (hostFn.switch().name !== 'hostFunctionTypeInvokeContract') {
+    throw new Error(`Unexpected host function '${hostFn.switch().name}'.`);
+  }
+
+  const invokeArgs = hostFn.invokeContract();
+  const actualContractId = scAddrToString(invokeArgs.contractAddress());
+  const actualMethod = invokeArgs.functionName().toString();
+  if (actualContractId !== expected.operation.contractId) {
+    throw new Error('Provider transaction targets a different contract address.');
+  }
+  if (actualMethod !== expected.operation.method) {
+    throw new Error(`Provider transaction invokes unexpected method '${actualMethod}'.`);
+  }
+
+  const actualArgs = invokeArgs.args();
+  if (actualArgs.length !== expected.operation.args.length) {
+    throw new Error('Provider transaction argument count mismatch.');
+  }
+  for (let i = 0; i < expected.operation.args.length; i += 1) {
+    if (actualArgs[i].toXDR('base64') !== expected.operation.args[i].toXDR('base64')) {
+      throw new Error(`Provider transaction argument ${i} does not match expected intent.`);
+    }
+  }
+
+  const allowedTargets = new Set(
+    (
+      expected.operation.allowedAuthTargets ?? [
+        { contractId: expected.operation.contractId, functionName: expected.operation.method },
+      ]
+    ).map((t) => `${t.contractId}:${t.functionName}`),
+  );
+
+  for (const authEntry of op.auth ?? []) {
+    const creds = authEntry.credentials();
+    const credType = creds.switch().name;
+    if (credType === 'sorobanCredentialsAddress') {
+      const addrCreds = creds.address();
+      const addr = scAddrToString(addrCreds.address());
+      if (addr !== expected.expectedSourceAccount) {
+        throw new Error('Provider transaction authorization entry references unexpected signer.');
+      }
+      if (addrCreds.signature().switch().name !== 'scvVoid') {
+        throw new Error('Provider transaction authorization entry already carries a signature.');
+      }
+    } else if (credType !== 'sorobanCredentialsSourceAccount') {
+      throw new Error(`Unsupported authorization credential type '${credType}'.`);
+    }
+    assertAuthInvocationAllowed(authEntry.rootInvocation(), allowedTargets);
+  }
 }
 
 /**
@@ -190,6 +380,8 @@ export class SorobanClient {
   private keypair: Keypair;
   private sponsorshipBudget?: SponsorshipBudget;
   private estimatedFeeStroopsPerTx: number;
+  private maxFeeStroops: bigint;
+  private maxTimeoutSeconds: number;
 
   constructor(config: SorobanClientConfig) {
     this.rpc = new rpc.Server(config.rpcUrl, { allowHttp: true });
@@ -198,6 +390,8 @@ export class SorobanClient {
     this.keypair = Keypair.fromSecret(config.privateKey);
     this.sponsorshipBudget = config.sponsorshipBudget;
     this.estimatedFeeStroopsPerTx = config.estimatedFeeStroopsPerTx ?? 250000;
+    this.maxFeeStroops = config.maxFeeStroops ?? DEFAULT_MAX_FEE_STROOPS;
+    this.maxTimeoutSeconds = config.maxTimeoutSeconds ?? DEFAULT_MAX_TIMEOUT_SECONDS;
   }
 
   /**
@@ -226,18 +420,16 @@ export class SorobanClient {
 
           // Build the transaction
           const account = await this.rpc.getAccount(this.keypair.publicKey());
+          const attestArgs = [
+            nativeToScVal(commitmentId, { type: 'u64' }),
+            nativeToScVal(outcome, { type: 'u32' }),
+          ];
 
           const transaction = new TransactionBuilder(account, {
             fee: BASE_FEE,
             networkPassphrase: this.networkPassphrase,
           })
-            .addOperation(
-              this.contract.call(
-                'attest',
-                nativeToScVal(commitmentId, { type: 'u64' }),
-                nativeToScVal(outcome, { type: 'u32' }),
-              ),
-            )
+            .addOperation(this.contract.call('attest', ...attestArgs))
             .setTimeout(30)
             .build();
 
@@ -250,6 +442,21 @@ export class SorobanClient {
 
           // Fold the simulated auth entries and resource footprint into the transaction
           const preparedTransaction = rpc.assembleTransaction(transaction, simResult).build();
+
+          // Validate unsigned provider-assembled transaction before signing (PACT-030)
+          validateAssembledTransaction(preparedTransaction, {
+            expectedNetworkPassphrase: this.networkPassphrase,
+            expectedSourceAccount: this.keypair.publicKey(),
+            expectedSequence: transaction.sequence,
+            maxFeeStroops: this.maxFeeStroops,
+            maxTimeoutSeconds: this.maxTimeoutSeconds,
+            operation: {
+              kind: 'invoke_contract',
+              contractId: this.contract.contractId(),
+              method: 'attest',
+              args: attestArgs,
+            },
+          });
 
           // Sign the transaction with the server's private key
           preparedTransaction.sign(this.keypair);
@@ -440,14 +647,13 @@ export class SorobanClient {
     try {
       let account = await this.rpc.getAccount(this.keypair.publicKey());
 
+      const restoreArgs = [nativeToScVal(address, { type: 'address' })];
       const buildInvoke = (source: Account) =>
         new TransactionBuilder(source, {
           fee: BASE_FEE,
           networkPassphrase: this.networkPassphrase,
         })
-          .addOperation(
-            this.contract.call('restore_reputation', nativeToScVal(address, { type: 'address' })),
-          )
+          .addOperation(this.contract.call('restore_reputation', ...restoreArgs))
           .setTimeout(30)
           .build();
 
@@ -478,6 +684,14 @@ export class SorobanClient {
         }
 
         const restorePrepared = rpc.assembleTransaction(restoreTx, restoreSim).build();
+        validateAssembledTransaction(restorePrepared, {
+          expectedNetworkPassphrase: this.networkPassphrase,
+          expectedSourceAccount: this.keypair.publicKey(),
+          expectedSequence: restoreTx.sequence,
+          maxFeeStroops: this.maxFeeStroops,
+          maxTimeoutSeconds: this.maxTimeoutSeconds,
+          operation: { kind: 'restore_footprint' },
+        });
         restorePrepared.sign(this.keypair);
 
         const restoreSend = await this.rpc.sendTransaction(restorePrepared);
@@ -502,6 +716,19 @@ export class SorobanClient {
       // Step 2b: assemble and submit the invoke.  For a live entry this is a
       // pure TTL bump; for a just-restored entry it extends the restored data.
       const preparedTransaction = rpc.assembleTransaction(simTx, simResult).build();
+      validateAssembledTransaction(preparedTransaction, {
+        expectedNetworkPassphrase: this.networkPassphrase,
+        expectedSourceAccount: this.keypair.publicKey(),
+        expectedSequence: simTx.sequence,
+        maxFeeStroops: this.maxFeeStroops,
+        maxTimeoutSeconds: this.maxTimeoutSeconds,
+        operation: {
+          kind: 'invoke_contract',
+          contractId: this.contract.contractId(),
+          method: 'restore_reputation',
+          args: restoreArgs,
+        },
+      });
       preparedTransaction.sign(this.keypair);
 
       const sendResult = await this.rpc.sendTransaction(preparedTransaction);

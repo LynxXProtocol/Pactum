@@ -192,3 +192,89 @@ export interface PactInboxStoreQuery {
   after?: { time: string; id: string };
   limit?: number;
 }
+
+export type PactCommandAction = 'consent_cancel' | 'execute_cancel' | 'approve_release';
+export type PactCommandStatus = 'ready_for_signature' | 'already_consented';
+
+export interface PactCancelConsentRecord {
+  pactId: string;
+  actorAddress: string;
+  role: 'buyer' | 'seller';
+  acceptedVersion: number;
+  termsHash: string;
+  stateDigest: string;
+  reasonDigest: string;
+  consentedAt: string;
+  idempotencyKey: string;
+}
+
+export interface PactCancelCommandIntent {
+  pactId: string;
+  action: PactCommandAction;
+  status: PactCommandStatus;
+  actor: string;
+  role: 'buyer' | 'seller';
+  acceptedVersion: number;
+  termsHash: string;
+  stateDigest: string;
+  reasonDigest: string;
+  refundDestination: string;
+  amountMinor: number;
+  assetCode: string;
+  escrowAddressHint: string | null;
+  requiresSignaturesFrom: Array<'buyer' | 'seller'>;
+  idempotencyKey: string;
+  payload: {
+    domain: 'pactum.pact.command.v1';
+    pactId: string;
+    action: PactCommandAction;
+    acceptedVersion: number;
+    termsHash: string;
+    stateDigest: string;
+    reasonDigest: string;
+    actor: string;
+  };
+}
+
+export interface PactCancelCommandResult {
+  intent: PactCancelCommandIntent;
+  duplicate: boolean;
+  mutualReady: boolean;
+}
+
+export interface PactApproveReleaseIntent {
+  pactId: string;
+  action: 'approve_release';
+  status: 'ready_for_signature';
+  actor: string;
+  role: 'buyer';
+  acceptedVersion: number;
+  termsHash: string;
+  stateDigest: string;
+  revision: number;
+  contentDigest: string;
+  evidenceDigest: string | null;
+  sellerRecipient: string;
+  amountMinor: number;
+  assetCode: string;
+  escrowAddressHint: string | null;
+  requiresSignaturesFrom: ['buyer'];
+  idempotencyKey: string;
+  payload: {
+    domain: 'pactum.pact.command.v1';
+    pactId: string;
+    action: 'approve_release';
+    acceptedVersion: number;
+    termsHash: string;
+    stateDigest: string;
+    revision: number;
+    contentDigest: string;
+    evidenceDigest: string | null;
+    actor: string;
+  };
+}
+
+export interface PactApproveReleaseCommandResult {
+  intent: PactApproveReleaseIntent;
+  duplicate: boolean;
+}

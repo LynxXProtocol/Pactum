@@ -36,6 +36,7 @@ export interface EnvironmentManifest {
   networkPassphrase: string;
   networkFingerprint: string;
   rpcUrl: string;
+  explorerBaseUrl: string | null;
   contracts: Record<string, ContractDeploymentEntry>;
   compatibility: {
     requiresPact045: string;
@@ -241,3 +242,69 @@ export function resolveContractDeployment(
   contractName?: string,
   options?: ResolveDeploymentOptions,
 ): ResolvedContractDeployment;
+
+export type AssetEnvironment = 'testnet' | 'mainnet';
+export type AssetKind = 'native' | 'classic' | 'contract';
+export type CanonicalSourceKind = 'native-protocol' | 'classic-issuer' | 'sac-contract';
+
+export interface AssetCanonicalSource {
+  kind: CanonicalSourceKind;
+  reference: string;
+}
+
+export interface AssetReview {
+  status: Exclude<ArtifactReviewStatus, 'unverified'>;
+  verifiedBy: string;
+  verifiedAt: string;
+  evidence: string;
+  notes?: string | null;
+}
+
+export interface AssetManifestEntry {
+  assetId: string;
+  code: string;
+  kind: AssetKind;
+  decimals: number;
+  issuer: string | null;
+  contractId: string | null;
+  canonicalSource: AssetCanonicalSource;
+  review: AssetReview;
+}
+
+export interface AssetEnvironmentManifest {
+  schemaVersion: 1;
+  environment: AssetEnvironment;
+  network: AssetEnvironment;
+  networkPassphrase: string;
+  networkFingerprint: string;
+  assets: Record<string, AssetManifestEntry>;
+}
+
+export interface ValidateAssetManifestsResult {
+  valid: boolean;
+  issues: ValidationIssue[];
+  checkedAssets: Array<{
+    environment: AssetEnvironment;
+    assetId: string;
+    code: string | null;
+    kind: AssetKind;
+    reviewStatus: string | null;
+  }>;
+  checkedEnvironments: Array<{
+    environment: AssetEnvironment;
+    networkFingerprint: string;
+    assetCount: number;
+  }>;
+}
+
+export const ASSET_SCHEMA_VERSION: 1;
+export const ASSET_ENVIRONMENTS: readonly AssetEnvironment[];
+export function isValidAccountId(value: unknown): value is string;
+export function validateAssetManifests(options?: {
+  manifestsDir?: string;
+}): ValidateAssetManifestsResult;
+export function resolveAsset(
+  environment: AssetEnvironment,
+  assetId?: string,
+  options?: { manifestsDir?: string },
+): AssetManifestEntry & { environment: AssetEnvironment; assetId: string };

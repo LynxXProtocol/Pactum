@@ -24,7 +24,9 @@ import {
   type CreateCommitmentResult,
   type SimulationPreview,
   SorobanSimulationError,
+  DEFAULT_NETWORK_PASSPHRASE,
 } from './lib/soroban';
+import { buildExplorerLink, explorerNetworkFromPassphrase } from '../../packages/payment-shared/src/explorerLinks';
 import { decodeSimulationError } from './lib/xdrDecode';
 import { formatDeadline, parseLocalDateTime } from './lib/deadline';
 import { postEncryptedTerms, createCommitment } from './lib/api';
@@ -615,6 +617,17 @@ export default function CreateCommitmentWizard({
     }
   });
 
+  const txExplorerLink = txResult
+    ? buildExplorerLink({
+        network:
+          explorerNetworkFromPassphrase(
+            import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+          ) ?? undefined,
+        target: 'tx',
+        id: txResult.hash,
+      })
+    : null;
+
   const handleReset = () => {
     reset();
     setStep(0);
@@ -775,9 +788,9 @@ export default function CreateCommitmentWizard({
           )}
 
           <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-            {txResult && (
+            {txExplorerLink?.state === 'ready' && (
               <a
-                href={`https://stellar.expert/explorer/testnet/tx/${txResult.hash}`}
+                href={txExplorerLink.url}
                 target="_blank"
                 rel="noopener noreferrer"
                 style={{
@@ -795,6 +808,22 @@ export default function CreateCommitmentWizard({
               >
                 View on Stellar Expert <ExternalLink size={14} />
               </a>
+            )}
+            {txExplorerLink && txExplorerLink.state !== 'ready' && (
+              <span
+                data-explorer-state={txExplorerLink.state}
+                role="status"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '13px',
+                  fontWeight: '600',
+                  color: '#475569',
+                }}
+              >
+                {txExplorerLink.message}
+              </span>
             )}
             <button
               onClick={handleReset}

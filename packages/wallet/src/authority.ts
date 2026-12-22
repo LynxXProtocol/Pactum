@@ -339,7 +339,12 @@ export class AuthorityStore {
       activeCredentials: active,
       totalCredentials: total,
       recoveryThreshold: authority.recoveryThreshold,
-      status: total === 0 ? 'uninitialized' : active >= 2 ? 'protected' : 'at-risk',
+      status:
+        total === 0
+          ? 'uninitialized'
+          : active > authority.recoveryThreshold
+            ? 'protected'
+            : 'at-risk',
     };
   }
 

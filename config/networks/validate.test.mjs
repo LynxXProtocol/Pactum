@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as publicEntry from './index.mjs';
 import {
+  ASSET_ENVIRONMENTS,
   DEFAULT_MANIFESTS_DIR,
   DEPLOYABLE_CONTRACTS,
   ManifestError,
@@ -14,11 +15,14 @@ import {
   SUPPORTED_ENVIRONMENTS,
   extractComposeServiceContractId,
   generateAbiManifests,
+  isValidAccountId,
   isValidContractId,
   isValidIsoDateOrTimestamp,
   networkFingerprint,
+  resolveAsset,
   resolveContractDeployment,
   scanForSecrets,
+  validateAssetManifests,
   validateClientDrift,
   validateManifests,
 } from './validate.mjs';
@@ -76,6 +80,8 @@ describe('Deployment and ABI Manifests (PACT-052)', () => {
   it('exposes all documented public entry-point exports from index.mjs', () => {
     const expectedExports = [
       'ABI_SCHEMA_VERSION',
+      'ASSET_ENVIRONMENTS',
+      'ASSET_SCHEMA_VERSION',
       'DEPLOYABLE_CONTRACTS',
       'MANIFEST_SCHEMA_VERSION',
       'ManifestError',
@@ -88,12 +94,15 @@ describe('Deployment and ABI Manifests (PACT-052)', () => {
       'extractReachableContractTypes',
       'extractComposeServiceContractId',
       'generateAbiManifests',
+      'isValidAccountId',
       'isValidContractId',
       'isValidIsoDateOrTimestamp',
       'networkFingerprint',
+      'resolveAsset',
       'resolveContractDeployment',
       'scanForSecrets',
       'sha256Hex',
+      'validateAssetManifests',
       'validateClientDrift',
       'validateManifests',
     ];
@@ -134,6 +143,40 @@ describe('Deployment and ABI Manifests (PACT-052)', () => {
       } else {
         assert.notEqual(manifest.networkFingerprint, fixtureManifest.networkFingerprint);
       }
+    }
+  });
+
+  it('pins trusted explorer base URLs per environment and rejects tampered values', () => {
+    const expected = {
+      local: null,
+      futurenet: 'https://stellar.expert/explorer/futurenet',
+      testnet: 'https://stellar.expert/explorer/testnet',
+      mainnet: 'https://stellar.expert/explorer/public',
+    };
+    for (const envName of SUPPORTED_ENVIRONMENTS) {
+      const manifest = readJson(path.join(DEFAULT_MANIFESTS_DIR, `${envName}.json`));
+      assert.equal(manifest.explorerBaseUrl, expected[envName]);
+    }
+
+    for (const tamper of [
+      { env: 'mainnet', value: 'https://stellar.expert/explorer/testnet' },
+      { env: 'testnet', value: 'http://stellar.expert/explorer/testnet' },
+      { env: 'testnet', value: 'https://evil.example/explorer/testnet' },
+      { env: 'local', value: 'https://stellar.expert/explorer/testnet' },
+      { env: 'mainnet', value: null },
+    ]) {
+      const tempDir = copyManifestsToTemp();
+      const manifestPath = path.join(tempDir, `${tamper.env}.json`);
+      const manifest = readJson(manifestPath);
+      manifest.explorerBaseUrl = tamper.value;
+      writeJson(manifestPath, manifest);
+      const result = validateManifests({ manifestsDir: tempDir, skipClientDrift: true });
+      assert.equal(result.valid, false, `${tamper.env} ${tamper.value}`);
+      assert.ok(
+        result.issues.some(
+          (issue) => issue.code === 'MANIFEST_INVALID' && issue.field === 'explorerBaseUrl',
+        ),
+      );
     }
   });
 
@@ -683,5 +726,152 @@ describe('Deployment and ABI Manifests (PACT-052)', () => {
       encoding: 'utf8',
     });
     assert.equal(badUsage.status, 2);
+  });
+
+  it('validates separate testnet/mainnet asset manifests and pins canonical identifiers', () => {
+    const result = validateAssetManifests();
+    assert.equal(result.valid, true, JSON.stringify(result.issues, null, 2));
+    assert.equal(result.issues.length, 0);
+    assert.deepEqual(
+      result.checkedEnvironments.map((entry) => entry.environment),
+      ASSET_ENVIRONMENTS,
+    );
+    assert.equal(result.checkedEnvironments.length, 2);
+    assert.ok(result.checkedAssets.length >= 4);
+    for (const entry of result.checkedAssets) {
+      assert.equal(entry.reviewStatus, 'approved');
+    }
+
+    const testnetUsdc = resolveAsset(
+      'testnet',
+      'USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5',
+    );
+    assert.equal(testnetUsdc.kind, 'classic');
+    assert.equal(testnetUsdc.issuer, 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5');
+    const testnetNative = resolveAsset('testnet');
+    assert.equal(testnetNative.assetId, 'native');
+    assert.equal(testnetNative.code, 'XLM');
+
+    const mainnetUsdc = resolveAsset(
+      'mainnet',
+      'USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN',
+    );
+    assert.equal(mainnetUsdc.code, 'USDC');
+    assert.equal(mainnetUsdc.kind, 'classic');
+  });
+
+  it('validates account StrKeys with CRC16 checksums and rejects malformed addresses', () => {
+    assert.equal(isValidAccountId('GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'), true);
+    assert.equal(isValidAccountId('GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'), true);
+    assert.equal(isValidAccountId(TESTNET_REGISTRY_ID), false);
+    assert.equal(isValidAccountId('GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA4'), false);
+    assert.equal(isValidAccountId('S' + 'B'.repeat(55)), false);
+    assert.equal(isValidAccountId(null), false);
+    assert.equal(isValidAccountId(''), false);
+  });
+
+  it('fails closed on swapped, contaminated, duplicate, malformed, and unreviewed asset manifests', () => {
+    const runVariant = (mutate) => {
+      const tempDir = copyManifestsToTemp();
+      const testnetPath = path.join(tempDir, 'assets', 'testnet.json');
+      const mainnetPath = path.join(tempDir, 'assets', 'mainnet.json');
+      const testnet = readJson(testnetPath);
+      const mainnet = readJson(mainnetPath);
+      mutate({ testnet, mainnet, testnetPath, mainnetPath });
+      writeJson(testnetPath, testnet);
+      writeJson(mainnetPath, mainnet);
+      return validateAssetManifests({ manifestsDir: tempDir });
+    };
+
+    // Swapped network identity (testnet manifest copied over mainnet) fails.
+    const swapped = runVariant(({ testnet, mainnet }) => {
+      for (const key of Object.keys(mainnet)) delete mainnet[key];
+      Object.assign(mainnet, testnet);
+    });
+    assert.equal(swapped.valid, false);
+    assert.ok(swapped.issues.some((issue) => issue.code === 'ASSET_NETWORK_MISMATCH'));
+
+    // Testnet issuer used as a production (mainnet) asset fails.
+    const testnetIssuer = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+    const contaminated = runVariant(({ mainnet }) => {
+      const entry = structuredClone(
+        mainnet.assets['USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'],
+      );
+      entry.assetId = `USDC:${testnetIssuer}`;
+      entry.issuer = testnetIssuer;
+      mainnet.assets[entry.assetId] = entry;
+    });
+    assert.equal(contaminated.valid, false);
+    assert.ok(
+      contaminated.issues.some((issue) => issue.code === 'MAINNET_TESTNET_CONTAMINATION'),
+    );
+
+    // A lookalike issuer reusing the same asset code fails.
+    const duplicateCode = runVariant(({ testnet }) => {
+      const lookalike = structuredClone(
+        testnet.assets['USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'],
+      );
+      lookalike.issuer = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+      lookalike.assetId = `USDC:${lookalike.issuer}`;
+      testnet.assets[lookalike.assetId] = lookalike;
+    });
+    assert.equal(duplicateCode.valid, false);
+    assert.ok(duplicateCode.issues.some((issue) => issue.code === 'DUPLICATE_ASSET_CODE'));
+
+    // Bad issuer checksum fails.
+    const badChecksum = runVariant(({ testnet }) => {
+      const entry = testnet.assets['USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'];
+      const badIssuer = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA4';
+      delete testnet.assets[entry.assetId];
+      entry.issuer = badIssuer;
+      entry.assetId = `USDC:${badIssuer}`;
+      testnet.assets[entry.assetId] = entry;
+    });
+    assert.equal(badChecksum.valid, false);
+    assert.ok(badChecksum.issues.some((issue) => issue.code === 'INVALID_ASSET_ISSUER'));
+
+    // Unreviewed mainnet asset fails closed.
+    const unreviewed = runVariant(({ mainnet }) => {
+      mainnet.assets['USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'].review.status =
+        'pending';
+    });
+    assert.equal(unreviewed.valid, false);
+    assert.ok(unreviewed.issues.some((issue) => issue.code === 'MAINNET_ASSET_UNREVIEWED'));
+
+    // Missing canonical source fails.
+    const missingSource = runVariant(({ testnet }) => {
+      testnet.assets['native'].canonicalSource = { kind: 'native-protocol', reference: ' ' };
+    });
+    assert.equal(missingSource.valid, false);
+    assert.ok(missingSource.issues.some((issue) => issue.code === 'ASSET_SOURCE_INVALID'));
+  });
+
+  it('resolves assets per network and never falls back to testnet', () => {
+    assert.throws(
+      () => resolveAsset('mainnet', 'USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5'),
+      (err) => err instanceof ManifestError && err.code === 'ASSET_NOT_FOUND',
+    );
+    assert.throws(
+      () => resolveAsset('testnet', 'USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN'),
+      (err) => err instanceof ManifestError && err.code === 'ASSET_NOT_FOUND',
+    );
+    assert.throws(
+      () => resolveAsset('futurenet', 'native'),
+      (err) => err instanceof ManifestError && err.code === 'UNSUPPORTED_ASSET_ENVIRONMENT',
+    );
+    assert.throws(
+      () => resolveAsset('mainnet', ''),
+      (err) => err instanceof ManifestError && err.code === 'INVALID_ASSET_ID',
+    );
+
+    const tempDir = copyManifestsToTemp();
+    const nativePath = path.join(tempDir, 'assets', 'testnet.json');
+    const testnet = readJson(nativePath);
+    testnet.assets.native.review.status = 'pending';
+    writeJson(nativePath, testnet);
+    assert.throws(
+      () => resolveAsset('testnet', 'native', { manifestsDir: tempDir }),
+      (err) => err instanceof ManifestError && err.code === 'ASSET_MANIFEST_INVALID',
+    );
   });
 });

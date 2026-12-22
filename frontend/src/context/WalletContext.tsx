@@ -310,7 +310,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setLinkedAddresses([...walletSession.getLinkedAddresses()]);
 
     if (event.invalidatedAuth || event.invalidatedQueries) {
-      clearPersistedAuthSession();
+      // The initial connection must leave the persisted session available for
+      // the address and network validation effect below.
+      if (event.previous.address || event.reason !== 'connect') {
+        clearPersistedAuthSession();
+      }
       void invalidatePrivateQueries();
     }
 
