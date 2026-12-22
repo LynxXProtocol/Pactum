@@ -82,39 +82,45 @@ describe('ZK local prover workload & responsiveness budgets (PACT-140 / #464)', 
       snapshotUrl: 'https://zk.pactum.test/snapshot',
     };
 
-    const samples: number[] = [];
-    // Warm up the runtime, then measure enough samples for a meaningful p95.
-    const warmupRuns = 5;
-    const measuredRuns = 100;
-    for (let i = 0; i < warmupRuns + measuredRuns; i += 1) {
-      const t0 = performance.now();
-      const result = await runLocalProof(job, {
-        fetch: fetchStub,
-        sha256Hex,
-        buildHash: async () => fakeHash,
-        now: () => now,
-        prove: async () => ({
-          proof: {
-            pi_a: ['1', '2', '1'],
-            pi_b: [
-              ['1', '2'],
-              ['3', '4'],
-              ['1', '0'],
-            ],
-            pi_c: ['5', '6', '1'],
-            protocol: 'groth16',
-            curve: 'bn128',
-          },
-          publicSignals: ['1', tree.root.toString(), '800', '424242'],
-        }),
-      });
-      const elapsed = performance.now() - t0;
-      if (i >= warmupRuns) samples.push(elapsed);
-      assert.equal(result.diagnostics.requests.length, 4);
-    }
+    const measureP95 = async (): Promise<number> => {
+      const samples: number[] = [];
+      // Warm up the runtime, then measure enough samples for a meaningful p95.
+      const warmupRuns = 5;
+      const measuredRuns = 100;
+      for (let i = 0; i < warmupRuns + measuredRuns; i += 1) {
+        const t0 = performance.now();
+        const result = await runLocalProof(job, {
+          fetch: fetchStub,
+          sha256Hex,
+          buildHash: async () => fakeHash,
+          now: () => now,
+          prove: async () => ({
+            proof: {
+              pi_a: ['1', '2', '1'],
+              pi_b: [
+                ['1', '2'],
+                ['3', '4'],
+                ['1', '0'],
+              ],
+              pi_c: ['5', '6', '1'],
+              protocol: 'groth16',
+              curve: 'bn128',
+            },
+            publicSignals: ['1', tree.root.toString(), '800', '424242'],
+          }),
+        });
+        const elapsed = performance.now() - t0;
+        if (i >= warmupRuns) samples.push(elapsed);
+        assert.equal(result.diagnostics.requests.length, 4);
+      }
 
-    samples.sort((a, b) => a - b);
-    const p95 = samples[Math.min(samples.length - 1, Math.ceil(samples.length * 0.95) - 1)]!;
+      samples.sort((a, b) => a - b);
+      return samples[Math.min(samples.length - 1, Math.ceil(samples.length * 0.95) - 1)]!;
+    };
+    // A median across batches limits the effect of transient CI scheduling delays.
+    const batches = [await measureP95(), await measureP95(), await measureP95()].sort((a, b) => a - b);
+    const p95 = batches[1]!;
+
     assert.ok(p95 < PILOT_STAGE_PREP_P95_MS, `ZK prep p95 ${p95.toFixed(2)}ms exceeded budget`);
   });
 

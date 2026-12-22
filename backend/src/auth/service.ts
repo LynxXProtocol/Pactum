@@ -290,11 +290,12 @@ export class AuthService {
       );
     }
 
-    // Ensure the challenge was specifically bound to this primary account when context is set.
-    if (challenge.context && normalizeStellarAddress(challenge.context) !== subject.primaryAddress) {
+    // Account-link challenges must be bound to the authenticated primary account;
+    // a challenge issued for any other context (or with no context) cannot link.
+    if (!challenge.context || normalizeStellarAddress(challenge.context) !== subject.primaryAddress) {
       throw new AuthForbiddenError(
         'LINK_CONTEXT_MISMATCH',
-        'Account-link challenge is bound to a different primary account',
+        'Account-link challenge must be bound to the authenticated primary account',
       );
     }
 
@@ -413,10 +414,10 @@ export class AuthService {
     }
 
     const expectedContext = `${input.pactId}:${input.targetRole}`;
-    if (challenge.context && challenge.context !== expectedContext) {
+    if (challenge.context !== expectedContext) {
       throw new AuthForbiddenError(
         'ROLE_CONTEXT_MISMATCH',
-        'Role-change challenge context does not match pactId and targetRole',
+        'Role-change challenge must be bound to the pact and target role',
       );
     }
 
