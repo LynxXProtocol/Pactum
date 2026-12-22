@@ -146,6 +146,40 @@ describe('Deployment and ABI Manifests (PACT-052)', () => {
     }
   });
 
+  it('pins trusted explorer base URLs per environment and rejects tampered values', () => {
+    const expected = {
+      local: null,
+      futurenet: 'https://stellar.expert/explorer/futurenet',
+      testnet: 'https://stellar.expert/explorer/testnet',
+      mainnet: 'https://stellar.expert/explorer/public',
+    };
+    for (const envName of SUPPORTED_ENVIRONMENTS) {
+      const manifest = readJson(path.join(DEFAULT_MANIFESTS_DIR, `${envName}.json`));
+      assert.equal(manifest.explorerBaseUrl, expected[envName]);
+    }
+
+    for (const tamper of [
+      { env: 'mainnet', value: 'https://stellar.expert/explorer/testnet' },
+      { env: 'testnet', value: 'http://stellar.expert/explorer/testnet' },
+      { env: 'testnet', value: 'https://evil.example/explorer/testnet' },
+      { env: 'local', value: 'https://stellar.expert/explorer/testnet' },
+      { env: 'mainnet', value: null },
+    ]) {
+      const tempDir = copyManifestsToTemp();
+      const manifestPath = path.join(tempDir, `${tamper.env}.json`);
+      const manifest = readJson(manifestPath);
+      manifest.explorerBaseUrl = tamper.value;
+      writeJson(manifestPath, manifest);
+      const result = validateManifests({ manifestsDir: tempDir, skipClientDrift: true });
+      assert.equal(result.valid, false, `${tamper.env} ${tamper.value}`);
+      assert.ok(
+        result.issues.some(
+          (issue) => issue.code === 'MANIFEST_INVALID' && issue.field === 'explorerBaseUrl',
+        ),
+      );
+    }
+  });
+
   it('regenerates ABI manifests byte-identically (deterministic extraction)', () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pactum-abi-determinism-'));
     try {

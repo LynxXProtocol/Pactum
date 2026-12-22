@@ -269,6 +269,47 @@ export function isValidIsoDateOrTimestamp(value) {
   return true;
 }
 
+const EXPLORER_PATH_BY_ENV = Object.freeze({
+  testnet: 'testnet',
+  futurenet: 'futurenet',
+  mainnet: 'public',
+});
+
+/**
+ * Validates the trusted explorer base URL for an environment. Local sandboxes
+ * have no trusted public explorer (must be null) so callers cannot fabricate a link.
+ */
+function validateExplorerBaseUrl(explorerBaseUrl, envName) {
+  if (envName === 'local') {
+    return explorerBaseUrl === null
+      ? { ok: true }
+      : { ok: false, reason: 'explorerBaseUrl must be null for local (no trusted public explorer).' };
+  }
+  if (typeof explorerBaseUrl !== 'string' || explorerBaseUrl.length === 0) {
+    return { ok: false, reason: 'explorerBaseUrl must be an absolute https URL.' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(explorerBaseUrl);
+  } catch {
+    return { ok: false, reason: 'explorerBaseUrl must be a valid URL.' };
+  }
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, reason: 'explorerBaseUrl must use https.' };
+  }
+  if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+    return {
+      ok: false,
+      reason: 'explorerBaseUrl must not contain credentials, query, or fragment.',
+    };
+  }
+  const expectedPath = `/explorer/${EXPLORER_PATH_BY_ENV[envName]}`;
+  if (parsed.hostname !== 'stellar.expert' || parsed.pathname.replace(/\/$/, '') !== expectedPath) {
+    return { ok: false, reason: `explorerBaseUrl must be https://stellar.expert${expectedPath}.` };
+  }
+  return { ok: true };
+}
+
 /**
  * Parses and validates an RPC URL against environment protocol rules.
  */
@@ -1193,6 +1234,17 @@ function validateNetworkIdentity(manifest, envName, fileLabel, issues) {
         environment: envName,
         file: fileLabel,
         field: 'rpcUrl',
+      }),
+    );
+  }
+
+  const explorerCheck = validateExplorerBaseUrl(manifest.explorerBaseUrl, envName);
+  if (!explorerCheck.ok) {
+    issues.push(
+      makeIssue('MANIFEST_INVALID', `${fileLabel}: ${explorerCheck.reason}`, {
+        environment: envName,
+        file: fileLabel,
+        field: 'explorerBaseUrl',
       }),
     );
   }

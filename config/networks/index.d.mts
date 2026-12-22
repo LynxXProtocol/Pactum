@@ -36,6 +36,7 @@ export interface EnvironmentManifest {
   networkPassphrase: string;
   networkFingerprint: string;
   rpcUrl: string;
+  explorerBaseUrl: string | null;
   contracts: Record<string, ContractDeploymentEntry>;
   compatibility: {
     requiresPact045: string;

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { isReceiptToken, parsePublicReceipt, receiptExplorerUrl, type PublicReceipt } from './publicReceipt';
+import { isReceiptToken, parsePublicReceipt, type PublicReceipt } from './publicReceipt';
+import ExplorerLink from './ExplorerLink';
 import './PublicReceiptPage.css';
 
 type State = { kind: 'empty' | 'loading' | 'missing' | 'error' } | { kind: 'ready'; receipt: PublicReceipt };
@@ -73,8 +74,8 @@ export default function PublicReceiptPage() {
           <h2>Public settlement evidence</h2>
           <dl><dt>Network</dt><dd>{state.receipt.network}</dd>
             <dt>Outcome</dt><dd>{state.receipt.outcome === 'paid' ? 'Paid' : 'Paid late'}</dd>
-            <dt>Contract</dt><dd><a href={receiptExplorerUrl(state.receipt, 'contract')} target="_blank" rel="noreferrer">{state.receipt.contractId}</a></dd>
-            <dt>Transaction</dt><dd><a href={receiptExplorerUrl(state.receipt, 'tx')} target="_blank" rel="noreferrer">{state.receipt.transactionHash}</a></dd></dl>
+            <dt>Contract</dt><dd><ExplorerLink network={state.receipt.network} target="contract" id={state.receipt.contractId} /></dd>
+            <dt>Transaction</dt><dd><ExplorerLink network={state.receipt.network} target="tx" id={state.receipt.transactionHash} /></dd></dl>
         </>}
       </section>
     </article>
