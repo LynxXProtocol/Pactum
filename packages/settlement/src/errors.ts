@@ -97,7 +97,10 @@ export type SettlementErrorCode =
   | 'PACT_NOT_ARCHIVED'
   | 'RESTORE_NOT_FOUND'
   | 'RESTORE_REQUIRED'
-  | 'DISPUTE_ALREADY_OPEN';
+  | 'DISPUTE_ALREADY_OPEN'
+  | 'EXTRA_OPERATIONS'
+  | 'UNEXPECTED_AUTH_CONTEXT'
+  | 'FEE_LIMIT_EXCEEDED';
 
 const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   PACT_NOT_FOUND: 404,
@@ -190,6 +193,9 @@ const STATUS_BY_CODE: Readonly<Record<SettlementErrorCode, number>> = {
   RESTORE_NOT_FOUND: 404,
   RESTORE_REQUIRED: 409,
   DISPUTE_ALREADY_OPEN: 409,
+  EXTRA_OPERATIONS: 422,
+  UNEXPECTED_AUTH_CONTEXT: 403,
+  FEE_LIMIT_EXCEEDED: 422,
 };
 
 export type SettlementErrorDetails = Readonly<Record<string, string | number | boolean | null>>;

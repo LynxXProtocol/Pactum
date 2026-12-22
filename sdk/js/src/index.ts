@@ -15,6 +15,11 @@
  */
 
 export { PactumClient } from './client.js';
+export {
+  validatePreparedTransaction,
+  type AllowedAuthTarget,
+  type PreparedTransactionValidationOptions,
+} from './transaction.js';
 export { PactBridgeBindings, RegistryBindings } from './payments/index.js';
 export { CommitmentStatus } from './types.js';
 export type {

@@ -331,3 +331,27 @@ export {
   type RehearsalScenarioResult,
   type RehearsalSuiteReport,
 } from './rehearsals.js';
+
+export {
+  computeTransactionHash,
+  createXdrReleaseEnvelopeVerifier,
+  createXdrSettlementEnvelopeVerifier,
+  decodeUnsignedTransactionEnvelope,
+  validateUnsignedProviderTransaction,
+  type AllowedAuthInvocationTarget,
+  type DecodedAuthEntry,
+  type DecodedAuthorizedContractFn,
+  type DecodedAuthorizedInvocation,
+  type DecodedAuthorizedOtherFn,
+  type DecodedMuxedAccount,
+  type DecodedOperation,
+  type DecodedOperationBody,
+  type DecodedScVal,
+  type DecodedTransactionEnvelope,
+  type ExpectedInvokeContractOperation,
+  type ExpectedPaymentOperation,
+  type ExpectedRestoreFootprintOperation,
+  type ExpectedTransactionIntent,
+  type ExpectedTransactionOperation,
+  type ValidatedUnsignedTransaction,
+} from './txValidator.js';
