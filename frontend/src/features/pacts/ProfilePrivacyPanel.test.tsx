@@ -22,7 +22,7 @@ function readyState(
 }
 
 function render(state: ProfilePrivacyViewProps['state']): string {
-  return renderToStaticMarkup(<ProfilePrivacyView state={state} />);
+  return renderToStaticMarkup(<ProfilePrivacyView state={state} onRetry={() => {}} />);
 }
 
 // ---------------------------------------------------------------------------
