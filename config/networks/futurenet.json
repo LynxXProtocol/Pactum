@@ -5,6 +5,7 @@
   "networkPassphrase": "Test SDF Future Network ; October 2022",
   "networkFingerprint": "a3a1c6a78286713e29be0e9785670fa838d13917cd8eaeb4a3579ff1debc7fd5",
   "rpcUrl": "https://rpc-futurenet.stellar.org",
+  "explorerBaseUrl": "https://stellar.expert/explorer/futurenet",
   "contracts": {
     "registry": {
       "contractId": null,

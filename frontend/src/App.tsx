@@ -34,6 +34,7 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
+import ExplorerLink from './features/pacts/ExplorerLink';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
@@ -1266,12 +1267,11 @@ export default function App() {
                         <span className="detail-val">7 days</span>
                       </div>
                     </div>
-                    <a
-                      href="https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E"
-                      target="_blank"
-                      rel="noopener"
+                    <ExplorerLink
+                      network="testnet"
+                      target="contract"
+                      id="CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E"
                       className="btn btn-secondary btn-sm btn-full"
-                      style={{ marginTop: '12px' }}
                     >
                       <svg
                         viewBox="0 0 16 16"
@@ -1285,7 +1285,7 @@ export default function App() {
                         <path d="M14 2H9m5 0v5M8 8l6-6" />
                       </svg>
                       View on Stellar Expert
-                    </a>
+                    </ExplorerLink>
                   </div>
                 </div>
 
