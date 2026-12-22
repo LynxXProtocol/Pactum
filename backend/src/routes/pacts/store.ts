@@ -15,6 +15,7 @@ import {
   PactCancelCommandResult,
   PactCancelConsentRecord,
   PactConflictError,
+  PactError,
   PactForbiddenError,
   PactGoneError,
   PactInvitationRecord,
@@ -409,7 +410,8 @@ export class InMemoryPactStore implements PactStore {
   private readonly invitations = new Map<string, PactInvitationRecord>();
   private readonly tokenIndex = new Map<string, string>(); // tokenHash -> invitationId
   private readonly cancelConsents = new Map<string, PactCancelConsentRecord>();
-  private readonly cancelIdempotency = new Map<string, { fingerprint: string; result: PactCancelCommandResult | PactApproveReleaseCommandResult }>();
+  private readonly cancelIdempotency = new Map<string, { fingerprint: string; result: PactCancelCommandResult }>();
+  private readonly approvalIdempotency = new Map<string, { fingerprint: string; result: PactApproveReleaseCommandResult }>();
 
   async createDraft(input: {
     seller: string;
@@ -1162,12 +1164,12 @@ export class InMemoryPactStore implements PactStore {
       evidenceDigest,
     });
     const scope = `${pact.id}:approve_release:${actor}:${idempotencyKey}`;
-    const existing = this.cancelIdempotency.get(scope);
+    const existing = this.approvalIdempotency.get(scope);
     if (existing) {
       if (existing.fingerprint !== fingerprint) {
         throw new PactConflictError('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used with a different command payload');
       }
-      return structuredClone(existing.result as PactApproveReleaseCommandResult);
+      return structuredClone(existing.result);
     }
     const intent: PactApproveReleaseIntent = {
       pactId: pact.id,
@@ -1201,7 +1203,7 @@ export class InMemoryPactStore implements PactStore {
       },
     };
     const result: PactApproveReleaseCommandResult = { intent, duplicate: false };
-    this.cancelIdempotency.set(scope, { fingerprint, result: structuredClone(result) });
+    this.approvalIdempotency.set(scope, { fingerprint, result: structuredClone(result) });
     return result;
   }
   async updateRole(input: {

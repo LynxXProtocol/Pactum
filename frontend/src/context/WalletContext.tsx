@@ -1,3 +1,4 @@
+import { clearPrivateDataOnLogout } from '../features/pacts/sessionRecovery';
 import React, {
   createContext,
   useContext,
@@ -309,7 +310,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setLinkedAddresses([...walletSession.getLinkedAddresses()]);
 
     if (event.invalidatedAuth || event.invalidatedQueries) {
-      clearPersistedAuthSession();
+      // The initial connection must leave the persisted session available for
+      // the address and network validation effect below.
+      if (event.previous.address || event.reason !== 'connect') {
+        clearPersistedAuthSession();
+      }
       void invalidatePrivateQueries();
     }
 
@@ -746,6 +751,14 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     clearPersistedState();
     clearAuthSession();
     clearPersistedAuthSession();
+    try {
+      clearPrivateDataOnLogout(
+        typeof localStorage !== 'undefined' ? localStorage : undefined,
+        typeof sessionStorage !== 'undefined' ? sessionStorage : undefined,
+      );
+    } catch {
+      // Logout must still complete if storage is unavailable.
+    }
     const event = walletSession.disconnect('disconnect');
     if (!event) {
       void invalidatePrivateQueries();

@@ -6,6 +6,8 @@ import './App.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
 import PaymentPactFlows from './components/PaymentPactFlows';
+import StatusAndMoneyReference from './components/StatusAndMoneyReference';
+import { LegacyStatusBadge } from './components/StatusBadge';
 import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
@@ -27,6 +29,7 @@ import {
   submitDispute,
   submitResolve,
   submitInitRegistry,
+  lookupSorobanTransaction,
 } from './lib/sorobanTxHelpers';
 import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
@@ -34,9 +37,17 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
+import SessionRecoveryPanel from './features/pacts/SessionRecoveryPanel';
+import { createHttpRoleEligibilityChecker } from './features/pacts/sessionRecoveryApi';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
+import { FeatureErrorBoundary } from './features/pacts/components/FeatureErrorBoundary';
+import { MoneyActionNotice } from './features/pacts/components/MoneyActionNotice';
+import { UnsettledMoneyActions } from './features/pacts/components/UnsettledMoneyActions';
+import { useMoneyAction } from './features/pacts/useMoneyAction';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
 import { PactDetailPage } from './features/pacts/PactDetailPage';
+import PactRoutePage from './features/pacts/PactRoutePage';
+import { buildPactPath, parsePactRoute, pageToPactRoute, routeToPage, type PactRoute } from './features/pacts/routing';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -60,9 +71,11 @@ import {
   parseBuyerFundingDemoRoute,
   type FixtureScenario,
 } from './features/pacts/buyerFunding';
-import { fetchArbitrator } from './lib/soroban';
+import { fetchArbitrator, fetchCommitmentStatusFromRpc } from './lib/soroban';
 import { formatDeadline } from './lib/deadlinePresentation';
 import { useTransactionPreviewGate } from './features/pacts/components/TransactionPreviewDialog';
+
+const sessionRoleChecker = createHttpRoleEligibilityChecker();
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -145,10 +158,7 @@ function CommitmentItem({
           className="commitment-status"
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}
         >
-          <span className={`badge ${commitment.status.toLowerCase()}`}>
-            <span className="badge-dot"></span>
-            {commitment.status}
-          </span>
+          <LegacyStatusBadge status={commitment.status} />
           {commitment.encrypted && (
             <button
               type="button"
@@ -265,6 +275,21 @@ function RemoteFallback({ label }: { label: string }) {
 
 export default function App() {
   const wallet = useWallet();
+  const handlePactSignIn = async () => {
+    if (!wallet.address || wallet.provider !== 'freighter') {
+      throw new Error('Connect Freighter to sign in to Payment Pacts.');
+    }
+    const session = await signInWithFreighter(wallet.address);
+    wallet.setAuthSession(session.token, session.linkedAddresses);
+  };
+  const connectedAddress = wallet.address;
+  const reauthenticateWallet =
+    connectedAddress && wallet.provider === 'freighter'
+      ? () => signInWithFreighter(connectedAddress, {
+          expectedEpoch: wallet.sessionEpoch,
+          expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
+        })
+      : undefined;
   // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
   // enabled, via a lazy chunk, so production-default builds never load the
   // Yjs/IndexedDB/BroadcastChannel/WebRTC stack at startup. When enabled,
@@ -294,10 +319,35 @@ export default function App() {
     </ErrorBoundary>
   ) : null;
 
-  const [activePage, setActivePage] = useState('landing');
+  const [route, setRoute] = useState<PactRoute>(() =>
+    typeof window !== 'undefined' ? parsePactRoute(window.location.href) : { kind: 'landing' },
+  );
+  const navigate = (next: PactRoute) => {
+    const nextPath = buildPactPath(next);
+    if (typeof window !== 'undefined') {
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (current !== nextPath) {
+        window.history.pushState({}, '', nextPath);
+      }
+      window.scrollTo({ top: 0 });
+    }
+    setRoute(next);
+    setPage(routeToPage(next) ?? 'pact-route');
+  };
+  const [activePage, setPage] = useState(() => {
+    const initial = routeToPage(route);
+    return initial ?? (route.kind === 'not-found' ? 'landing' : 'pact-route');
+  });
+  const setActivePage = (page: string) => {
+    setPage(page);
+    const next = pageToPactRoute(page);
+    if (next) navigate(next);
+  };
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
-  const [reputationAddress, setReputationAddress] = useState(
-    'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
+  const [reputationAddress, setReputationAddress] = useState(() =>
+    route.kind === 'profile'
+      ? route.address
+      : 'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [selectedPactId, setSelectedPactId] = useState<string | null>(null);
@@ -350,18 +400,27 @@ export default function App() {
     }
   };
 
+  // PACT-111: on-chain actions run through one guard. A failure is classified
+  // (shown by <MoneyActionNotice>), never retried automatically, and an unknown
+  // outcome anywhere in the app (here or in a journey panel) blocks every new
+  // submission until its status has been checked.
+  const onChainAction = useMoneyAction({
+    operation: 'On-chain action',
+    scope: 'app:on-chain',
+    lookupTransaction: lookupSorobanTransaction,
+  });
+  const actionsLocked = isSubmitting || !onChainAction.canSubmit;
+
   const handleGenericSubmit = async (actionName: string, actionFn: () => Promise<any>) => {
     if (!wallet.address || !wallet.provider) {
       alert('Please connect your wallet first.');
       return;
     }
+    if (actionsLocked) return;
     setIsSubmitting(true);
     try {
-      await actionFn();
-      alert(`${actionName} successful!`);
-    } catch (e: any) {
-      console.error(e);
-      alert(`Error during ${actionName}: ${e.message}`);
+      const ok = await onChainAction.run(actionFn, actionName);
+      if (ok) alert(`${actionName} successful!`);
     } finally {
       setIsSubmitting(false);
     }
@@ -371,9 +430,8 @@ export default function App() {
 
   const handleNavigateReputation = (addr: string) => {
     setReputationAddress(addr);
-    setActivePage('reputation');
+    navigate({ kind: 'profile', address: addr });
     setIsMobileMenuOpen(false);
-    window.history.pushState({}, '', `/reputation/${addr}`);
   };
 
   const handleMyProfile = () => {
@@ -494,17 +552,42 @@ export default function App() {
       if (path === '/design/payment-pacts') {
         setActivePage('mobile-flows');
       }
+      if (path === '/design/status-and-money') {
+        setActivePage('status-money');
+      }
     };
+    const isLegacyPath = () => {
+      const path = window.location.pathname;
+      return path === '/pacts/seller' || path === '/pacts/create' ||
+        path === '/receipt' || path.startsWith('/receipt/') ||
+        path === '/seller' || path.startsWith('/seller/') ||
+        path === '/design/payment-pacts' || Boolean(parseDemoRoute(path)) ||
+        Boolean(parseBuyerFundingDemoRoute(path)) ||
+        path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`);
+    };
+    const handlePopState = () => {
+      const next = parsePactRoute(window.location.href);
+      if (isLegacyPath()) {
+        handleUrlChange();
+        return;
+      }
+      setRoute(next);
+      setPage(routeToPage(next) ?? 'pact-route');
+    };
+    if (isLegacyPath()) handleUrlChange();
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
-    handleUrlChange();
-    window.addEventListener('popstate', handleUrlChange);
+  useEffect(() => {
+    if (route.kind === 'profile') {
+      setReputationAddress(route.address);
+    }
+  }, [route]);
 
+  useEffect(() => {
     wsClient.connect();
-
-    return () => {
-      window.removeEventListener('popstate', handleUrlChange);
-      wsClient.disconnect();
-    };
+    return () => wsClient.disconnect();
   }, []);
 
   // Mesh disabled (production default): the flag stops new registration,
@@ -519,6 +602,7 @@ export default function App() {
     });
   }, []);
 
+  if (activePage === 'pact-route') return <PactRoutePage route={route} onNavigate={navigate} />;
   if (activePage === 'public-receipt') return <PublicReceiptPage />;
 
   if (activePage === 'landing') {
@@ -806,6 +890,31 @@ export default function App() {
             </button>
 
             <button
+              className={`nav-item ${activePage === 'session' ? 'active' : ''}`}
+              id="nav-session"
+              aria-label="Session and drafts navigation"
+              onClick={() => {
+                setActivePage('session');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="3" y="2" width="10" height="12" rx="2" />
+                  <path d="M5.5 5.5h5M5.5 8.5h3" />
+                </svg>
+              </span>
+              Session &amp; Drafts
+            </button>
+
+            <button
               className={`nav-item ${activePage === 'attest' ? 'active' : ''}`}
               id="nav-attest"
               onClick={() => {
@@ -948,6 +1057,7 @@ export default function App() {
                   stroke="currentColor"
                   strokeWidth="1.6"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                 >
                   <circle cx="6.5" cy="6.5" r="4.5" />
                   <path d="M14 14l-3-3" />
@@ -980,6 +1090,30 @@ export default function App() {
                 </svg>
               </span>
               Mobile Flows
+            </button>
+
+            <button
+              className={`nav-item ${activePage === 'status-money' ? 'active' : ''}`}
+              id="nav-status-money"
+              onClick={() => {
+                setActivePage('status-money');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="3" width="12" height="10" rx="2" />
+                  <path d="M5 8h6M8 5.5v5" />
+                </svg>
+              </span>
+              Status &amp; Money
             </button>
 
             <span className="nav-section-label">System</span>
@@ -1027,6 +1161,30 @@ export default function App() {
                 </svg>
               </span>
               Docs
+            </button>
+
+            <button
+              className={`nav-item ${route.kind === 'support' ? 'active' : ''}`}
+              id="nav-support"
+              onClick={() => {
+                navigate({ kind: 'support', caseId: null });
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M6 6a2 2 0 1 1 3 1.7c-.6.4-1 .9-1 1.6M8 11.5v.5" />
+                </svg>
+              </span>
+              Support
             </button>
 
             <button
@@ -1117,6 +1275,8 @@ export default function App() {
 
         {/* ── Main Content ── */}
         <main className="main-content">
+          <MoneyActionNotice action={onChainAction} />
+          <UnsettledMoneyActions lookupTransaction={lookupSorobanTransaction} />
           {/* Topbar */}
           <header
             className="topbar"
@@ -1143,6 +1303,8 @@ export default function App() {
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
                 {activePage === 'reputation'
                   ? 'Reputation Lookup'
+                  : activePage === 'session'
+                    ? 'Session & Drafts'
                   : activePage === 'private-claim'
                     ? 'Private Claim'
                     : activePage === 'seller-profile'
@@ -1173,7 +1335,9 @@ export default function App() {
                                               ? 'Initialize'
                                               : activePage === 'mobile-flows'
                                                 ? 'Payment Pacts Flows'
-                                                : activePage === 'mesh'
+                                                : activePage === 'status-money'
+                                                  ? 'Status & Money'
+                                                  : activePage === 'mesh'
                                                   ? 'BFT Mesh Network'
                                                   : activePage === 'initialize'
                                                     ? 'Initialize'
@@ -1316,9 +1480,7 @@ export default function App() {
                         <div className="commitment-due">Due in 8d</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge pending">
-                          <span className="badge-dot"></span>Pending
-                        </span>
+                        <LegacyStatusBadge status="Pending" />
                       </div>
                     </div>
 
@@ -1335,9 +1497,7 @@ export default function App() {
                         <div className="commitment-due">Due 2d ago</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge fulfilled">
-                          <span className="badge-dot"></span>Fulfilled
-                        </span>
+                        <LegacyStatusBadge status="Fulfilled" />
                       </div>
                     </div>
 
@@ -1354,9 +1514,7 @@ export default function App() {
                         <div className="commitment-due">Due Jul 26</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge breached">
-                          <span className="badge-dot"></span>Breached
-                        </span>
+                        <LegacyStatusBadge status="Breached" />
                       </div>
                     </div>
                   </div>
@@ -1369,10 +1527,7 @@ export default function App() {
                 <div className="card">
                   <div className="card-header">
                     <div className="card-title">Contract</div>
-                    <span className="badge fulfilled">
-                      <span className="badge-dot"></span>
-                      Deployed
-                    </span>
+                    <LegacyStatusBadge status="Fulfilled" label="Deployed" />
                   </div>
                   <div className="card-body" style={{ paddingTop: '14px' }}>
                     <div className="detail-panel">
@@ -1608,11 +1763,16 @@ export default function App() {
             </div>
             {activePage === 'delivery' &&
               (deliveryPactId ? (
-                <SellerDeliveryPanel
-                  key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
-                  pactId={deliveryPactId}
-                  sellerAddress={wallet.address}
-                />
+                <FeatureErrorBoundary
+                  feature="Proof of delivery"
+                  resetKeys={[deliveryPactId, wallet.address]}
+                >
+                  <SellerDeliveryPanel
+                    key={`${deliveryPactId}:${wallet.address ?? 'guest'}`}
+                    pactId={deliveryPactId}
+                    sellerAddress={wallet.address}
+                  />
+                </FeatureErrorBoundary>
               ) : (
                 <div className="inline-alert warning">
                   Enter a pact ID to manage proof of delivery.
@@ -1658,6 +1818,35 @@ export default function App() {
                   Enter a pact ID to view its payment receipt.
                 </div>
               ))}
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Session recovery and safe drafts (PACT-106 / #448)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'session' ? 'active' : ''}`}
+            id="page-session"
+          >
+            <div className="section-header">
+              <div>
+                <div className="section-title">Session &amp; Drafts</div>
+                <div className="section-sub">
+                  Recover after session expiry or account changes without exposing another account's
+                  drafts
+                </div>
+              </div>
+            </div>
+            {activePage === 'session' && (
+              <SessionRecoveryPanel
+                key={wallet.address ?? 'guest'}
+                viewerAddress={wallet.address}
+                authToken={wallet.authToken}
+                onReauthenticate={reauthenticateWallet}
+                onSetAuthSession={wallet.setAuthSession}
+                onLogout={wallet.disconnectWallet}
+                checkRoleEligibility={sessionRoleChecker}
+              />
+            )}
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -1856,7 +2045,7 @@ export default function App() {
                         ),
                       );
                     }}
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                   >
                     {isSubmitting && <div className="spinner"></div>}
                     <span className="btn-text">
@@ -1874,9 +2063,7 @@ export default function App() {
                 <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="detail-panel">
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge fulfilled" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Fulfilled
-                      </span>
+                      <LegacyStatusBadge status="Fulfilled" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -1886,9 +2073,7 @@ export default function App() {
                       </span>
                     </div>
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge late" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Late
-                      </span>
+                      <LegacyStatusBadge status="Late" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -1897,9 +2082,7 @@ export default function App() {
                       </span>
                     </div>
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge breached" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Breached
-                      </span>
+                      <LegacyStatusBadge status="Breached" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -1994,7 +2177,7 @@ export default function App() {
                   <button
                     className="btn btn-destructive btn-full"
                     id="btn-dispute"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('dispute-id') as HTMLInputElement)
                         ?.value;
@@ -2096,22 +2279,26 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              viewerAddress={wallet.address}
-              onRaiseDispute={async (commitmentId, reason) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect a Stellar wallet to raise a dispute.');
-                }
-                await submitDispute(
-                  commitmentId,
-                  reason,
-                  wallet.address,
-                  wallet.provider,
-                  undefined,
-                  previewOptions,
-                );
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                viewerAddress={wallet.address}
+                lookupTransaction={lookupSorobanTransaction}
+                visible={activePage === 'dispute'}
+                onRaiseDispute={async (commitmentId, reason) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect a Stellar wallet to raise a dispute.');
+                  }
+                  await submitDispute(
+                    commitmentId,
+                    reason,
+                    wallet.address,
+                    wallet.provider,
+                    undefined,
+                    previewOptions,
+                  );
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2189,7 +2376,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-resolve"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       const idStr = (document.getElementById('resolve-id') as HTMLInputElement)
                         ?.value;
@@ -2277,24 +2464,29 @@ export default function App() {
                 </div>
               </div>
             </div>
-            <DisputeRefundJourneyPanel
-              commitmentStatus="Disputed"
-              viewerAddress={wallet.address}
-              resolverAddress={wallet.address ?? ''}
-              onResolveDispute={async (commitmentId, outcome) => {
-                if (!wallet.address || !wallet.provider) {
-                  throw new Error('Connect the designated resolver wallet to execute.');
-                }
-                await submitResolve(
-                  commitmentId,
-                  outcome,
-                  wallet.address,
-                  wallet.provider,
-                  undefined,
-                  previewOptions,
-                );
-              }}
-            />
+            <FeatureErrorBoundary feature="Dispute and refund">
+              <DisputeRefundJourneyPanel
+                commitmentStatus="Disputed"
+                lookupTransaction={lookupSorobanTransaction}
+                readCommitmentStatus={(id) => fetchCommitmentStatusFromRpc(id)}
+                visible={activePage === 'resolve'}
+                viewerAddress={wallet.address}
+                resolverAddress={wallet.address ?? ''}
+                onResolveDispute={async (commitmentId, outcome) => {
+                  if (!wallet.address || !wallet.provider) {
+                    throw new Error('Connect the designated resolver wallet to execute.');
+                  }
+                  await submitResolve(
+                    commitmentId,
+                    outcome,
+                    wallet.address,
+                    wallet.provider,
+                    undefined,
+                    previewOptions,
+                  );
+                }}
+              />
+            </FeatureErrorBoundary>
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2305,6 +2497,16 @@ export default function App() {
             id="page-mobile-flows"
           >
             <PaymentPactFlows />
+          </section>
+
+          {/* ──────────────────────────────────────────────
+         PAGE: Shared Status Badges & Money Formatting (PACT-022 / #364)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'status-money' ? 'active' : ''}`}
+            id="page-status-money"
+          >
+            <StatusAndMoneyReference />
           </section>
 
           {/* ──────────────────────────────────────────────
@@ -2419,7 +2621,9 @@ export default function App() {
             </div>
 
             {activePage === 'seller-profile' && (
-              <SellerProfilePanel address={effectiveSellerAddress} />
+              <FeatureErrorBoundary feature="Seller profile" resetKeys={[effectiveSellerAddress]}>
+                <SellerProfilePanel address={effectiveSellerAddress} />
+              </FeatureErrorBoundary>
             )}
           </section>
 
@@ -2436,6 +2640,7 @@ export default function App() {
                   initialAddress={reputationAddress}
                   onNavigateAddress={(addr) => handleNavigateReputation(addr)}
                   onLaunchCreate={() => setActivePage('create')}
+                  onPactSignIn={handlePactSignIn}
                 />
               </Suspense>
             </RemoteErrorBoundary>
@@ -2537,9 +2742,7 @@ export default function App() {
                   <div className="card" id="lookup-result-card">
                     <div className="card-header">
                       <div className="card-title">Commitment Details</div>
-                      <span className="badge" id="lookup-status-badge">
-                        {lookupResult.status}
-                      </span>
+                      <LegacyStatusBadge id="lookup-status-badge" status={lookupResult.status} />
                     </div>
                     <div className="card-body" style={{ paddingTop: '14px' }}>
                       <div className="detail-panel" id="lookup-details">
@@ -2635,7 +2838,7 @@ export default function App() {
                   <button
                     className="btn btn-primary btn-full"
                     id="btn-init"
-                    disabled={isSubmitting}
+                    disabled={actionsLocked}
                     onClick={() => {
                       handleGenericSubmit('Initialize Contract', () =>
                         submitInitRegistry(
@@ -2674,9 +2877,7 @@ export default function App() {
                     <div className="detail-row">
                       <span className="detail-key">Status</span>
                       <span className="detail-val">
-                        <span className="badge fulfilled">
-                          <span className="badge-dot"></span>Already Initialized
-                        </span>
+                        <LegacyStatusBadge status="Fulfilled" label="Already Initialized" />
                       </span>
                     </div>
                   </div>
