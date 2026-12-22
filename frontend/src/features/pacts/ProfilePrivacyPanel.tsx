@@ -2,7 +2,6 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import type { ReactNode } from 'react';
 import {
   ALL_PUBLIC_FIELDS,
-  DEFAULT_PRIVACY_SETTINGS,
   PUBLIC_FIELD_DESCRIPTIONS,
   PUBLIC_FIELD_LABELS,
   type ProfilePrivacySettings,

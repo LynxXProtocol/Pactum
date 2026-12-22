@@ -38,7 +38,7 @@ Think of a freelancer and a client agreeing on a deliverable. They can see the a
 | **Commitment history**       | See recorded commitments and their outcomes.                                     | The Soroban registry and indexer form the existing commitment-history foundation.                                                          |
 | **Privacy research**         | Explore ways to verify a claim without exposing every detail.                    | The repository contains a zero-knowledge reputation proof project; it is not a claim that every pact is private.                           |
 
-Features and interfaces can change as the product develops. See the [open issues](https://github.com/LynxXProtocol/Pactum/issues) and [Payment Pacts documentation](./docs/payment-pacts/README.md) for current work.
+Features and interfaces can change as the product develops. See the [open issues](https://github.com/LynxXProtocol/Pactum/issues), [Payment Pacts documentation](./docs/payment-pacts/README.md), and the [Settlement Failure & Recovery Matrix](./docs/payment-pacts/settlement-failure-recovery-matrix.md) for current work and recovery guidance.
 
 ## How a payment pact is intended to work
 
@@ -177,7 +177,7 @@ This address is a testnet reference, not a production deployment or a guarantee 
 
 ## Contributing
 
-Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
+Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) and [contributor PR template guide](./docs/payment-pacts/contributor-pr-template.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
 
 ## Security
 

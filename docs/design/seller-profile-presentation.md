@@ -44,13 +44,14 @@ data are rendered in separate, visually distinct sections and are never summed.
 
 ## Contract and compatibility assumptions
 
-PACT-118 and PACT-122 are absent or incomplete in this tree. The presentation therefore
-works against the documented public interfaces and deterministic fixtures without
-duplicating projection/storage ownership:
+PACT-118 remains an external projection dependency. The backend enforces PACT-122's
+public-profile opt-in at the paid-history HTTP boundary; this presentation continues to
+consume the documented aggregate interface without duplicating projection/storage
+ownership:
 
 | Request                                       | Source                                                                                             | Compatibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /reputation/:address/paid-history`       | Existing backend route returning the allowlisted PACT-005 summary (`policyVersion: 'pact-005.v1'`) | Primary verified-count source. A bare summary is accepted.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `GET /reputation/:address/paid-history`       | Backend route returning the allowlisted PACT-005 summary (`policyVersion: 'pact-005.v1'`) only when profile visibility is `public` and both `allowPublicProfile` and `allowReputationIndexing` are true | Primary verified-count source. A bare summary is accepted. Missing/private/unpublished profiles return 404; the response is no-store.                                                                                                                                                                                                                                                                                                                                             |
 | Additive PACT-119 fields on the same response | `projectionVersion: 'pact-119.v1'`, `uncertainty`, `projectedAt`, `digest`, optional `stale`       | Accepted when present. A projection must include `uncertainty`, `projectedAt` and `digest`; a server `uncertainty` envelope must match the envelope derived from the summary, otherwise the parser throws `VALIDATION`.                                                                                                                                                                                                                                                                      |
 | `GET /reputation/:address`                    | Existing legacy reputation endpoint                                                                | Fetched **separately** and rendered only in the legacy section. Both the flat shape `{ address, fulfilled, late, breached, total? }` and the backend repository/cache camelCase shape `{ address, trustScore?, totalCommitments, fulfilledCommitments, lateCommitments, breachedCommitments, fulfillmentRate?, updatedAt? }` are accepted; legacy score fields are ignored. Totals must agree with component counters. A legacy failure sets `legacyError` and never blocks verified counts. |
 
@@ -208,6 +209,6 @@ the frontend typecheck/build because `packages/domain` publishes from `dist/`.
 
 - PACT-118 / PACT-122 projection-store and scoring presentation layers; this change
   consumes their documented interfaces and fixtures without claiming ownership.
-- Any backend changes: the existing paid-history route and legacy reputation route
-  already cover the assumptions above; PACT-119 fields are accepted additively when
-  deployed.
+- Projection-store ownership and PACT-119 fields remain separate; PACT-119 fields are
+  accepted additively when deployed. Legacy reputation counters remain a separate
+  source and are not made public by paid-history profile consent.

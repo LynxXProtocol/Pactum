@@ -24,8 +24,13 @@ import {
   PostgresIndexerWatermark,
   PostgresPaidHistoryCorrectionStore,
   PostgresPaidHistoryProjectorStore,
+  toPublicPaidHistory,
   redactCorrectionForSubject,
 } from '../reputation/paid-history';
+import {
+  PostgresProfileAccessRepository,
+  ProfileAccessService,
+} from './pacts/profileAccessService';
 
 const STELLAR_ADDRESS = /^G[A-Z2-7]{55}$/;
 const DEFAULT_HISTORY_DAYS = 30;
@@ -101,6 +106,7 @@ export interface ReputationRouterOptions {
   authService?: AuthService;
   projectorStore?: PaidHistoryProjectorStore;
   correctionService?: PaidHistoryCorrectionService;
+  profileAccessService?: Pick<ProfileAccessService, 'isPublicProfilePublished'>;
   paidHistoryReadModel?: PaidHistoryReadModel;
 }
 
@@ -119,9 +125,9 @@ export function createReputationRouter(
       projectorStore,
       correctionStore: new PostgresPaidHistoryCorrectionStore(pool),
     });
-  // Cache-aside paid-history reads with versioned keys plus a freshness envelope;
-  // without Redis configured this is a rebuild-per-request read model whose only
-  // added behaviour is the explicit stale/fresh status (PACT-126 / #458).
+  const profileAccessService =
+    options.profileAccessService ?? new ProfileAccessService(new PostgresProfileAccessRepository(pool));
+  // Use the versioned read model for public paid-history freshness.
   const readModel =
     options.paidHistoryReadModel ??
     new PaidHistoryReadModel(
@@ -298,14 +304,19 @@ export function createReputationRouter(
       return;
     }
 
+    res.setHeader('Cache-Control', 'no-store');
     try {
+      if (!await profileAccessService.isPublicProfilePublished(address)) {
+        res.status(404).json({ error: 'NOT_FOUND' });
+        return;
+      }
       const read = await readModel.read(address);
       res.setHeader('X-Paid-History-Cache', read.cacheHit ? 'HIT' : 'MISS');
       res.setHeader('X-Paid-History-Freshness', read.freshness.status);
-      res.status(200).json({ ...read.summary, freshness: read.freshness });
-    } catch (error) {
-      console.error(`[reputation] Failed to evaluate paid history for ${address}:`, error);
-      res.status(500).json({ error: 'Failed to evaluate paid history' });
+      res.status(200).json({ ...toPublicPaidHistory(read.summary), freshness: read.freshness });
+    } catch {
+      console.error('[reputation] Public paid-history request failed');
+      res.status(503).json({ error: 'PAID_HISTORY_UNAVAILABLE' });
     }
   });
 
