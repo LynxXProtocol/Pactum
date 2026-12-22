@@ -1,4 +1,9 @@
 import { Pool } from 'pg';
+import {
+  LEGACY_SCORE_MODELS,
+  computeDeterministicReputation,
+  labelLegacyScore,
+} from '@pactum/domain';
 import { Reputation, ReputationRepository } from './types';
 
 type ReputationRow = {
@@ -31,14 +36,32 @@ export class PostgresReputationRepository implements ReputationRepository {
     const row = result.rows[0];
     if (!row) return null;
 
+    const fulfilled = Math.max(0, Math.trunc(Number(row.fulfilled_commitments)));
+    const late = Math.max(0, Math.trunc(Number(row.late_commitments)));
+    const breached = Math.max(0, Math.trunc(Number(row.breached_commitments)));
+    const deterministic = computeDeterministicReputation({
+      fulfilled,
+      late,
+      breached,
+    });
+    const rawTrustScore = Number(row.trust_score);
+
     return {
       address: row.address,
-      trustScore: Number(row.trust_score),
-      totalCommitments: Number(row.total_commitments),
-      fulfilledCommitments: Number(row.fulfilled_commitments),
-      lateCommitments: Number(row.late_commitments),
-      breachedCommitments: Number(row.breached_commitments),
-      fulfillmentRate: Number(row.fulfillment_rate),
+      policyVersion: deterministic.policyVersion,
+      sampleSize: deterministic.sampleSize,
+      trustScore: rawTrustScore,
+      legacyScore: labelLegacyScore(
+        LEGACY_SCORE_MODELS.CONTRACT_TIME_DECAY,
+        rawTrustScore,
+        deterministic.sampleSize,
+      ),
+      totalCommitments: deterministic.counts.total,
+      fulfilledCommitments: deterministic.counts.fulfilled,
+      lateCommitments: deterministic.counts.late,
+      breachedCommitments: deterministic.counts.breached,
+      fulfillmentRate: deterministic.ratesPercent.onTimePercent,
+      ratesBasisPoints: deterministic.ratesBasisPoints,
       updatedAt: row.time instanceof Date ? row.time.toISOString() : String(row.time),
     };
   }

@@ -29,7 +29,7 @@ explicitly.
 
 ## Payment Pacts HTTP API
 
-For Payment Pacts delivery revisions, buyer approvals, deadline escalations, authentication (`X-Actor-Address`), idempotency (`Idempotency-Key`), and unified error/correlation-ID handling, see the generated, contract-validated examples in [`docs/payment-pacts/`](../../docs/payment-pacts/README.md).
+For Payment Pacts delivery revisions, buyer approvals, deadline escalations, authentication (`X-Actor-Address`), idempotency (`Idempotency-Key`), and unified error/correlation-ID handling, see the generated, contract-validated examples in [`docs/payment-pacts/`](../../docs/payment-pacts/README.md) and the [Settlement Failure & Recovery Matrix](../../docs/payment-pacts/settlement-failure-recovery-matrix.md) for mapping `SettlementErrorCode` values to safe recovery actions and provider/resolver escalation rules.
 
 ## Paid history and public receipts
 

@@ -4,12 +4,16 @@ This directory contains deterministic, contract-validated API examples for the P
 
 ## Files
 
+- [`user-onboarding-and-disputes.md`](./user-onboarding-and-disputes.md) — Plain-language user onboarding and dispute guide.
 - [`examples.md`](./examples.md) — Human-readable request/response and error examples with `curl` commands.
 - [`examples.json`](./examples.json) — Machine-readable fixture bundle validated against the OpenAPI spec.
+- [`verifier-integration.md`](./verifier-integration.md) — How a third party verifies a reputation claim: authenticated snapshot checks, proof-layer checks, nullifier scope, circuit/artifact provenance, and the replayable conformance vectors in [`fixtures/verifier-vectors.json`](./fixtures/verifier-vectors.json) (PACT-387).
 - [`openapi.json`](./openapi.json) — Versioned OpenAPI `3.0.3` specification snapshot.
+- [`reputation-interpretation.md`](./reputation-interpretation.md) — How to interpret qualifying completions, sample-size limits, abuse safeguards, uncertainty, and claims the data cannot support.
 - [`pact-inbox.md`](./pact-inbox.md) — Paginated authenticated pact inbox (`GET /pacts`, `GET /api/pacts`): filters, stable cursor pagination, projection boundary, and as-of freshness metadata (PACT-077).
-- [`wallet-support-and-recovery-matrix.md`](./wallet-support-and-recovery-matrix.md) — Verified wallet provider capabilities, browser/device support, fallbacks, and recovery limitations (`#372`).
-- [`release-evidence-and-handover.md`](./release-evidence-and-handover.md) — Reviewed artifacts index, pinned deployment versions, remaining pre-mainnet gaps, and contributor handover (`#390`).
+- [`structured-logging.md`](./structured-logging.md) — Privacy-safe structured logging, redaction contract, operation IDs, state changes, and failure classification (Issue #365).
+- [`settlement-failure-recovery-matrix.md`](./settlement-failure-recovery-matrix.md) — Complete settlement failure and recovery matrix mapping every `SettlementErrorCode` to authorized actor, intervention tier (including provider and resolver escalation), safe action, expected effect, and five diagnostic fixtures in [`fixtures/settlement-failure-recovery-matrix.json`](./fixtures/settlement-failure-recovery-matrix.json) (PACT-050 / Issue #369).
+- [`contributor-pr-template.md`](./contributor-pr-template.md) — Guide and representative frontend/backend/contract drafts for [`.github/pull_request_template.md`](../../.github/pull_request_template.md) (PACT-026 / Issue #366).
 
 ## Authentication & Roles
 
