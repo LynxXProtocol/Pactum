@@ -15,6 +15,7 @@ import {
   PACT_INBOX_DEFAULT_MAX_FRESHNESS_AGE_SECONDS,
   createIndexerPactInboxAsOfProvider,
   createPactsRouter,
+  createDisputeCasesRouter,
   PostgresPactStore,
 } from './routes/pacts';
 import { PostgresIndexerStore } from './indexer/store';
@@ -233,6 +234,10 @@ const sharedPactStore = new PostgresPactStore(pool);
 // Mount the routers
 app.use('/auth', createAuthRouter(sharedAuthService));
 app.use('/api/auth', createAuthRouter(sharedAuthService));
+
+const disputeCasesRouter = createDisputeCasesRouter(sharedAuthService);
+app.use('/pacts/dispute-cases', disputeCasesRouter);
+app.use('/api/pacts/dispute-cases', disputeCasesRouter);
 
 const pactsRouter = createPactsRouter(sharedPactStore, sharedAuthService, {
   inboxAsOfProvider: createIndexerPactInboxAsOfProvider(new PostgresIndexerStore(pool)),

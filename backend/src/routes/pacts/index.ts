@@ -6,3 +6,4 @@ export * from './disputes';
 export * from './inbox';
 export * from './paymentReceipts';
 export * from './router';
+export * from './disputeCases';
