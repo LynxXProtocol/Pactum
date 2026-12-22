@@ -1,6 +1,9 @@
 use soroban_sdk::contracterror;
 
 /// Custom errors for the Pactum registry contract.
+///
+/// Kept out of the contract spec because the enum exceeds Soroban's 50-case
+/// union limit; every variant remains usable as a contract error value.
 #[contracterror(export = false)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
