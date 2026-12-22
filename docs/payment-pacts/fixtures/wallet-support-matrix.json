@@ -1,0 +1,88 @@
+{
+  "schemaVersion": "wallet-support-matrix.v1",
+  "lastVerified": "2026-12-21",
+  "accountableMaintainer": "LynxXProtocol/Pactum core maintainers",
+  "sourceOfTruth": "packages/wallet/src/capabilities.ts",
+  "providers": [
+    {
+      "id": "freighter",
+      "label": "Freighter",
+      "kind": "extension",
+      "adapterPackage": "@stellar/freighter-api",
+      "verifiedVersion": "^6.0.1",
+      "capabilities": {
+        "transaction": true,
+        "authEntry": true,
+        "message": true
+      },
+      "environments": {
+        "desktopChromium": true,
+        "desktopFirefoxSafari": "extension-required",
+        "mobileBrowser": false
+      },
+      "recoveryModel": "external-seed-phrase"
+    },
+    {
+      "id": "albedo",
+      "label": "Albedo",
+      "kind": "web",
+      "adapterPackage": "@albedo-link/intent",
+      "verifiedVersion": "^0.13.0",
+      "capabilities": {
+        "transaction": true,
+        "authEntry": false,
+        "message": true
+      },
+      "environments": {
+        "desktopChromium": true,
+        "desktopFirefoxSafari": true,
+        "mobileBrowser": true
+      },
+      "recoveryModel": "external-secret-key"
+    },
+    {
+      "id": "ledger",
+      "label": "Ledger",
+      "kind": "hardware",
+      "adapterPackage": "@ledgerhq/hw-app-str",
+      "verifiedVersion": "^7.9.0",
+      "capabilities": {
+        "transaction": true,
+        "authEntry": false,
+        "message": false
+      },
+      "environments": {
+        "desktopChromium": "webusb-or-webbluetooth",
+        "desktopFirefoxSafari": false,
+        "mobileBrowser": "webbluetooth-only"
+      },
+      "recoveryModel": "external-hardware-seed"
+    },
+    {
+      "id": "web3auth",
+      "label": "Social login",
+      "kind": "embedded",
+      "adapterPackage": "@web3auth/modal",
+      "verifiedVersion": "^9.7.0",
+      "capabilities": {
+        "transaction": true,
+        "authEntry": false,
+        "message": false
+      },
+      "environments": {
+        "desktopChromium": "client-id-configured",
+        "desktopFirefoxSafari": "client-id-configured",
+        "mobileBrowser": "client-id-configured"
+      },
+      "recoveryModel": "provider-oauth-mpc"
+    }
+  ],
+  "authorityRecovery": {
+    "policy": "PACT-057",
+    "persistenceKey": "pactum.authority.v1",
+    "minimumActiveCredentials": 1,
+    "revokedCredentialCanAuthorize": false,
+    "pendingDependencies": ["PACT-056"]
+  }
+}
+

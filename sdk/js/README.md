@@ -48,3 +48,15 @@ trusted settlement evidence. Handle `PaidHistoryError.code` for invalid
 requests, private responses, missing or revoked links, unavailable services,
 and incompatible responses. Existing `PactumClient` reputation methods remain
 available with their existing behavior.
+
+### Runnable read-only reputation integration example (`#384`)
+
+`sdk/js/src/payments/reputation-example.ts` exports `inspectPaidHistoryForConsumer`
+and `inspectPublicReceiptForConsumer`, requiring consumers to inspect both
+`evidenceType` and `sampleSize` across `fresh`, `private`, `unknown`,
+`insufficient_sample`, and `unavailable` states. Run the zero-key fixture example:
+
+```bash
+node sdk/js/examples/read-only-reputation.mjs
+node --test sdk/js/tests/reputation-integration-example.test.mjs
+```
