@@ -427,7 +427,7 @@ describe('Profile export and data-access controls (PACT-129 / Issue #461)', () =
       'PATCH',
       `/pacts/profile/${OWNER}/access`,
       { 'X-Pactum-Actor-Address': OWNER },
-      { visibility: 'public', displayName: 'Alice Recovered' },
+      { visibility: 'public', displayName: 'Alice Recovered', allowReputationIndexing: true },
     );
     assert.equal(recovered.status, 200);
     assert.equal(recovered.json.visibility, 'public');

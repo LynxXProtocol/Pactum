@@ -21,6 +21,7 @@ export type OpenApiRequestBody = {
 
 export type OpenApiResponse = {
   description: string;
+  headers?: Record<string, { description?: string; schema: Record<string, unknown> }>;
   content?: {
     'application/json'?: {
       schema: Record<string, unknown>;
