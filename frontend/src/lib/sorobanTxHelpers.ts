@@ -543,11 +543,13 @@ export async function submitAttest(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  await assertLivePactRevalidation('report-settlement', id);
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('report-settlement', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'attest',
     args,
@@ -566,11 +568,13 @@ export async function submitDispute(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  await assertLivePactRevalidation('sign', id);
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('sign', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvString(reason),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'dispute',
     args,
@@ -595,11 +599,13 @@ export async function submitResolve(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  await assertLivePactRevalidation('sign', id);
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('sign', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'resolve_dispute',
     args,
