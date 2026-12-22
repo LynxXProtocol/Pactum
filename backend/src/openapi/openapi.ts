@@ -513,6 +513,49 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/{pactId}/receipt': {
+        get: {
+          summary: 'Read the versioned payment receipt for a pact',
+          description:
+            'Returns a receipt whose schemaVersion is negotiated from the `version` query parameter or the '
+            + '`Accept` header. `receiptId` is the SHA-256 of the body without it, so a client can verify what it got. '
+            + 'Unsettled pacts answer 409; versions are advertised at /pacts/{pactId}/receipt/versions.',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'pactId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'version', in: 'query', required: false, schema: { type: 'string', enum: ['pact-payment-receipt.v1'] } },
+          ],
+          responses: {
+            '200': {
+              description: 'Versioned payment receipt',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['schemaVersion', 'receiptId', 'outcome', 'pact', 'amounts', 'settlement'],
+                    properties: {
+                      schemaVersion: { type: 'string', enum: ['pact-payment-receipt.v1'] },
+                      receiptId: { type: 'string' },
+                      outcome: { type: 'string', enum: ['paid', 'refunded', 'partially_resolved', 'cancelled'] },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'UNSUPPORTED_RECEIPT_VERSION' },
+            '401': { description: 'Missing or invalid bearer token' },
+            '404': { description: 'Unknown pact, or caller is not a participant' },
+            '409': { description: 'RECEIPT_NOT_AVAILABLE / RECEIPT_NOT_FINAL' },
+          },
+        },
+      },
+      '/pacts/{pactId}/receipt/versions': {
+        get: {
+          summary: 'Advertise supported payment receipt schema versions',
+          parameters: [{ name: 'pactId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Supported and default receipt versions' } },
+        },
+      },
       '/pacts/public-receipts': {
         post: {
           summary: 'Publish a consented completion receipt',
