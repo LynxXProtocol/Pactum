@@ -44,7 +44,10 @@ async function openTransport(): Promise<LedgerTransport> {
   if (hasWebUSB()) {
     const TransportWebUSB = (await import('@ledgerhq/hw-transport-webusb')).default;
     // request() always triggers the browser's native device-picker prompt.
-    transport = await TransportWebUSB.request();
+    // Cast through `unknown`: `hw-transport-webusb` and `hw-transport` resolve to
+    // two hoisted copies of `@ledgerhq/logs`, whose nominal `LocalTracer` private
+    // field makes the otherwise-identical `Transport` types non-assignable.
+    transport = (await TransportWebUSB.request()) as unknown as LedgerTransport;
   } else if (hasWebBluetooth()) {
     const BluetoothTransport = (await import('@ledgerhq/hw-transport-web-ble')).default;
     const descriptor = await new Promise<any>((resolve, reject) => {
