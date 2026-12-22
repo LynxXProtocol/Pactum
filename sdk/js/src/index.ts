@@ -35,8 +35,22 @@ export type {
   RegistryBindingMap,
 } from './payments/index.js';
 
-/** Canonical deployed contract address on Stellar testnet. */
-export { DEFAULT_CONTRACT_ID } from './networks.js';
+/** Canonical deployed contract address and deployment manifest helpers. */
+export {
+  DEFAULT_CONTRACT_ID,
+  DEPLOYMENT_MANIFESTS,
+  resolveDeployment,
+  resolveNetwork,
+} from './networks.js';
+export type {
+  ArtifactReviewMetadata,
+  ContractManifestEntry,
+  ManifestNetwork,
+  NetworkDeploymentManifest,
+  ResolveDeploymentOptions,
+  ResolvedContractDeployment,
+  ResolvedNetwork,
+} from './networks.js';
 
 // Zero-Trust State Proof Verifier
 export {

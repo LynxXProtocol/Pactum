@@ -21,6 +21,7 @@ export type OpenApiRequestBody = {
 
 export type OpenApiResponse = {
   description: string;
+  headers?: Record<string, { description?: string; schema: Record<string, unknown> }>;
   content?: {
     'application/json'?: {
       schema: Record<string, unknown>;
@@ -77,57 +78,59 @@ export function zodToOpenApiSchema(schema: any): Record<string, unknown> {
   }
 
   const def = schema._def;
-  const typeName = def.typeName;
+  const typeName = def.type;
 
   switch (typeName) {
-    case 'ZodString': {
+    case 'string': {
       const res: Record<string, unknown> = { type: 'string' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minLength = check.value;
-          if (check.kind === 'max') res.maxLength = check.value;
-          if (check.kind === 'datetime') res.format = 'date-time';
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'min_length' || c.check === 'min') res.minLength = c.minimum ?? c.value;
+          if (c.check === 'max_length' || c.check === 'max') res.maxLength = c.maximum ?? c.value;
+          if (c.check === 'string_format' && c.format === 'datetime') res.format = 'date-time';
         }
       }
       return res;
     }
-    case 'ZodNumber': {
+    case 'number': {
       const res: Record<string, unknown> = { type: 'number' };
       if (def.checks) {
         for (const check of def.checks) {
-          if (check.kind === 'min') res.minimum = check.value;
-          if (check.kind === 'max') res.maximum = check.value;
+          const c = check?._zod?.def ?? check;
+          if (c.check === 'greater_than' || c.check === 'min') res.minimum = c.value ?? c.minimum;
+          if (c.check === 'less_than' || c.check === 'max') res.maximum = c.value ?? c.maximum;
         }
       }
       return res;
     }
-    case 'ZodBoolean':
+    case 'boolean':
       return { type: 'boolean' };
-    case 'ZodEnum':
+    case 'enum':
       return {
         type: 'string',
-        enum: def.values,
+        enum: schema.options ?? Object.values(def.entries ?? {}),
       };
-    case 'ZodOptional':
+    case 'optional':
       return zodToOpenApiSchema(def.innerType);
-    case 'ZodNullable':
+    case 'nullable':
       return {
         ...zodToOpenApiSchema(def.innerType),
         nullable: true,
       };
-    case 'ZodArray':
+    case 'array':
       return {
         type: 'array',
-        items: zodToOpenApiSchema(def.type),
+        items: zodToOpenApiSchema(def.element ?? def.type),
       };
-    case 'ZodObject': {
+    case 'object': {
       const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
       const properties: Record<string, unknown> = {};
       const required: string[] = [];
 
       for (const [key, propSchema] of Object.entries(shape as Record<string, any>)) {
         properties[key] = zodToOpenApiSchema(propSchema);
-        if (propSchema._def?.typeName !== 'ZodOptional') {
+        if (propSchema?._def?.type !== 'optional') {
           required.push(key);
         }
       }
@@ -511,29 +514,79 @@ export function buildOpenApiSpec(): OpenApiSpec {
           },
         },
       },
+      '/pacts/{pactId}/receipt': {
+        get: {
+          summary: 'Read the versioned payment receipt for a pact',
+          description:
+            'Returns a receipt whose schemaVersion is negotiated from the `version` query parameter or the '
+            + '`Accept` header. `receiptId` is the SHA-256 of the body without it, so a client can verify what it got. '
+            + 'Unsettled pacts answer 409; versions are advertised at /pacts/{pactId}/receipt/versions.',
+          security: [{ bearerAuth: [] }],
+          parameters: [
+            { name: 'pactId', in: 'path', required: true, schema: { type: 'string' } },
+            { name: 'version', in: 'query', required: false, schema: { type: 'string', enum: ['pact-payment-receipt.v1'] } },
+          ],
+          responses: {
+            '200': {
+              description: 'Versioned payment receipt',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    required: ['schemaVersion', 'receiptId', 'outcome', 'pact', 'amounts', 'settlement'],
+                    properties: {
+                      schemaVersion: { type: 'string', enum: ['pact-payment-receipt.v1'] },
+                      receiptId: { type: 'string' },
+                      outcome: { type: 'string', enum: ['paid', 'refunded', 'partially_resolved', 'cancelled'] },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'UNSUPPORTED_RECEIPT_VERSION' },
+            '401': { description: 'Missing or invalid bearer token' },
+            '404': { description: 'Unknown pact, or caller is not a participant' },
+            '409': { description: 'RECEIPT_NOT_AVAILABLE / RECEIPT_NOT_FINAL' },
+          },
+        },
+      },
+      '/pacts/{pactId}/receipt/versions': {
+        get: {
+          summary: 'Advertise supported payment receipt schema versions',
+          parameters: [{ name: 'pactId', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: 'Supported and default receipt versions' } },
+        },
+      },
       '/pacts/public-receipts': {
         post: {
           summary: 'Publish a consented completion receipt',
-          description: 'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
+          description:
+            'Publishes an allowlisted settlement reference for the authenticated subject. Chain data is public and may reveal additional information.',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
           requestBody: {
             required: true,
-            content: { 'application/json': { schema: {
-              type: 'object', additionalProperties: false,
-              required: ['pactId', 'consentVersion', 'publish'],
-              properties: {
-                pactId: { type: 'string', minLength: 1, maxLength: 128 },
-                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                publish: { type: 'boolean', enum: [true] },
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['pactId', 'consentVersion', 'publish'],
+                  properties: {
+                    pactId: { type: 'string', minLength: 1, maxLength: 128 },
+                    consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                    publish: { type: 'boolean', enum: [true] },
+                  },
+                },
               },
-            } } },
+            },
           },
           responses: {
             '201': { description: 'Existing or newly created consent link', content: { 'application/json': { schema: {
-              type: 'object', required: ['token', 'sharePath', 'consentVersion'],
+              type: 'object', required: ['token', 'sharePath', 'consentVersion', 'publicChainVisibilityNotice'],
               properties: { token: { type: 'string' }, sharePath: { type: 'string' },
-                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] } },
+                consentVersion: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                publicChainVisibilityNotice: { type: 'string', description: 'Unpublishing revokes this app-hosted link but cannot remove settlement details already recorded on a public chain.' } },
             } } } },
             '400': { description: 'Explicit consent is missing or invalid' },
             '401': { description: 'Authentication required' },
@@ -547,30 +600,61 @@ export function buildOpenApiSpec(): OpenApiSpec {
           summary: 'Read a public completion receipt',
           description: 'Returns settlement evidence only. A receipt does not certify work quality.',
           tags: ['Payment Pacts'],
-          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
           responses: {
-            '200': { description: 'Allowlisted public evidence', content: { 'application/json': { schema: {
-              type: 'object', additionalProperties: false,
-              required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
-              properties: {
-                version: { type: 'string', enum: ['pact-public-receipt.v1'] },
-                network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
-                contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
-                outcome: { type: 'string', enum: ['paid', 'late'] },
-                transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+            '200': {
+              description: 'Allowlisted public evidence',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['version', 'network', 'contractId', 'outcome', 'transactionHash'],
+                    properties: {
+                      version: { type: 'string', enum: ['pact-public-receipt.v1'] },
+                      network: { type: 'string', enum: ['testnet', 'mainnet', 'futurenet'] },
+                      contractId: { type: 'string', pattern: '^C[A-Z2-7]{55}$' },
+                      outcome: { type: 'string', enum: ['paid', 'late'] },
+                      transactionHash: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+                    },
+                  },
+                },
               },
-            } } } },
+            },
             '404': { description: 'Unknown, revoked or no longer eligible' },
             '503': { description: 'Receipt service unavailable' },
           },
         },
         delete: {
           summary: 'Revoke a public receipt link',
+          description: 'Idempotently revokes this app-hosted link. Settlement details already recorded on the public Stellar/Soroban ledger cannot be removed.',
           tags: ['Payment Pacts'],
           security: [{ BearerAuth: [] }],
-          parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' } }],
+          parameters: [
+            {
+              name: 'token',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$' },
+            },
+          ],
           responses: {
-            '204': { description: 'Link revoked' },
+            '204': {
+              description: 'Link revoked; public-chain records remain visible',
+              headers: {
+                'X-Pactum-Public-Chain-Notice': {
+                  description: 'Explains that revoking the app-hosted link cannot remove public-chain settlement data.',
+                  schema: { type: 'string' },
+                },
+              },
+            },
             '401': { description: 'Authentication required' },
             '404': { description: 'Link not found or not owned by this subject' },
             '503': { description: 'Receipt service unavailable' },
@@ -745,13 +829,157 @@ export function buildOpenApiSpec(): OpenApiSpec {
               description: 'Unexpected pact inbox store failure (sanitized message)',
             },
             '503': {
-              description: 'Injected payment/work projection or ledger freshness metadata is unavailable',
+              description:
+                'Injected payment/work projection or ledger freshness metadata is unavailable',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/PactInboxError' },
                 },
               },
             },
+          },
+        },
+      },
+      '/reputation/{address}/paid-history': {
+        get: {
+          summary: 'Get Opted-In Public Paid-History Aggregates',
+          description:
+            'Returns policy-allowlisted aggregate counts only when the subject has public visibility, allowPublicProfile, and allowReputationIndexing enabled. Pact IDs, counterparties, amounts, timestamps, terms, evidence references, and receipt links are not included. Missing, private, or unpublished profiles return the same 404. Responses are not cacheable.',
+          tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'address',
+              in: 'path',
+              required: true,
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Allowlisted aggregate summary',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: [
+                      'policyVersion',
+                      'subject',
+                      'eligible',
+                      'reasonCodes',
+                      'requirements',
+                      'categories',
+                      'qualifying',
+                      'diagnostics',
+                    ],
+                    properties: {
+                      policyVersion: { type: 'string', enum: ['pact-005.v1'] },
+                      subject: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+                      eligible: { type: 'boolean' },
+                      reasonCodes: {
+                        type: 'array',
+                        items: {
+                          type: 'string',
+                          enum: [
+                            'insufficient_qualifying_history',
+                            'insufficient_distinct_counterparties',
+                          ],
+                        },
+                      },
+                      requirements: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'minimumQualifyingCompletedPacts',
+                          'minimumDistinctCounterparties',
+                          'maxCountedPactsPerCounterparty',
+                        ],
+                        properties: {
+                          minimumQualifyingCompletedPacts: { type: 'integer', minimum: 0 },
+                          minimumDistinctCounterparties: { type: 'integer', minimum: 0 },
+                          maxCountedPactsPerCounterparty: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      categories: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'paid',
+                          'late',
+                          'splitResolved',
+                          'refunded',
+                          'disputed',
+                          'cancelled',
+                          'legacy',
+                        ],
+                        properties: {
+                          paid: { type: 'integer', minimum: 0 },
+                          late: { type: 'integer', minimum: 0 },
+                          splitResolved: { type: 'integer', minimum: 0 },
+                          refunded: { type: 'integer', minimum: 0 },
+                          disputed: { type: 'integer', minimum: 0 },
+                          cancelled: { type: 'integer', minimum: 0 },
+                          legacy: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      qualifying: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'total',
+                          'paidOnTime',
+                          'late',
+                          'splitResolved',
+                          'distinctCounterparties',
+                          'repeatedCounterpartyExcluded',
+                        ],
+                        properties: {
+                          total: { type: 'integer', minimum: 0 },
+                          paidOnTime: { type: 'integer', minimum: 0 },
+                          late: { type: 'integer', minimum: 0 },
+                          splitResolved: { type: 'integer', minimum: 0 },
+                          distinctCounterparties: { type: 'integer', minimum: 0 },
+                          repeatedCounterpartyExcluded: { type: 'integer', minimum: 0 },
+                        },
+                      },
+                      diagnostics: {
+                        type: 'object',
+                        additionalProperties: false,
+                        required: [
+                          'inputRecords',
+                          'acceptedRecords',
+                          'rejectedRecords',
+                          'duplicateRecordsIgnored',
+                          'rejectionReasons',
+                        ],
+                        properties: {
+                          inputRecords: { type: 'integer', minimum: 0 },
+                          acceptedRecords: { type: 'integer', minimum: 0 },
+                          rejectedRecords: { type: 'integer', minimum: 0 },
+                          duplicateRecordsIgnored: { type: 'integer', minimum: 0 },
+                          rejectionReasons: {
+                            type: 'object',
+                            additionalProperties: false,
+                            properties: {
+                              invalid_record: { type: 'integer', minimum: 0 },
+                              subject_mismatch: { type: 'integer', minimum: 0 },
+                              unverified_evidence: { type: 'integer', minimum: 0 },
+                              evidence_kind_mismatch: { type: 'integer', minimum: 0 },
+                              self_dealing: { type: 'integer', minimum: 0 },
+                              category_terms_mismatch: { type: 'integer', minimum: 0 },
+                              duplicate_conflict: { type: 'integer', minimum: 0 },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            '400': { description: 'Malformed Stellar address' },
+            '404': { description: 'Profile is missing, private, or not published' },
+            '503': { description: 'Paid-history aggregate unavailable' },
           },
         },
       },
@@ -790,8 +1018,18 @@ export function buildOpenApiSpec(): OpenApiSpec {
       '/reputation/export/certificate': {
         post: {
           summary: 'Export Reputation Certificate (Verifiable Credential)',
-          description: 'Generates a KMS-signed Verifiable Credential token for a DID.',
+          description:
+            'Generates a KMS-signed Verifiable Credential containing verified reputation data. PACT-088: Credentials now derive from verified facts only (on-chain trust score + PACT-005 paid-history evaluation). Requires authentication and ownership of the address.',
           tags: ['Reputation'],
+          parameters: [
+            {
+              name: 'X-Pactum-Actor-Address',
+              in: 'header',
+              required: true,
+              description: 'Authenticated Stellar address of the caller (must match body address)',
+              schema: { type: 'string' },
+            },
+          ],
           requestBody: {
             required: true,
             content: {
@@ -799,29 +1037,152 @@ export function buildOpenApiSpec(): OpenApiSpec {
                 schema: {
                   type: 'object',
                   properties: {
-                    did: { type: 'string', example: 'did:pactum:GABC123...' },
-                    trustScore: { type: 'number', minimum: 0, maximum: 100 },
+                    address: {
+                      type: 'string',
+                      pattern: '^G[A-Z2-7]{55}$',
+                      example: 'GABC123...',
+                      description: 'Stellar address to generate certificate for',
+                    },
                   },
-                  required: ['did', 'trustScore'],
+                  required: ['address'],
                 },
               },
             },
           },
           responses: {
             '200': {
-              description: 'Certificate generated successfully',
+              description: 'Certificate generated successfully with verified data',
               content: {
                 'application/json': {
                   schema: {
                     type: 'object',
                     properties: {
                       message: { type: 'string' },
-                      certificate: { type: 'string' },
+                      certificate: {
+                        type: 'string',
+                        description: 'JWT-encoded W3C Verifiable Credential',
+                      },
+                      verifiedData: {
+                        type: 'object',
+                        properties: {
+                          address: { type: 'string' },
+                          trustScore: {
+                            type: 'number',
+                            nullable: true,
+                            description: 'On-chain trust score (null if archived or unavailable)',
+                          },
+                          paidHistoryEligible: { type: 'boolean' },
+                          policyVersion: { type: 'string' },
+                        },
+                      },
                     },
                   },
                 },
               },
             },
+            '400': { description: 'Invalid Stellar address format' },
+            '401': { description: 'Missing authentication header' },
+            '403': { description: 'Caller does not own the requested address' },
+            '500': { description: 'Failed to generate certificate' },
+          },
+        },
+      },
+      '/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions',
+          description:
+            'Deterministically compares two pinned pact versions, reporting canonical terms hash equality, field-level material changes (amount, asset, deadline), and party changes. Only pact participants may compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              description: 'Pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              description: 'Earlier version number (alias: from)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              description: 'Later version number (alias: to)',
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+            '400': { description: 'Malformed version query parameters' },
+            '401': { description: 'Missing authentication' },
+            '403': { description: 'Caller is not a pact participant' },
+            '404': { description: 'Pact or pinned version not found' },
+            '409': { description: 'Stored terms hash integrity mismatch' },
+          },
+        },
+      },
+      '/api/pacts/{pactId}/versions/compare': {
+        get: {
+          summary: 'Compare Two Pact Versions (API Alias)',
+          description: 'Alias of /pacts/{pactId}/versions/compare.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
+              required: true,
+              schema: { type: 'string' },
+            },
+            {
+              name: 'fromVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+            {
+              name: 'toVersion',
+              in: 'query',
+              required: true,
+              schema: { type: 'integer', minimum: 1 },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Deterministic version comparison result',
+              content: {
+                'application/json': {
+                  schema: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+      },
+      '/pacts/disputes/cases': {
+        get: {
+          summary: 'List Eligible Resolver Dispute Cases',
+          description:
+            'Returns active disputes assigned to the authenticated resolver. Conflict-of-interest cases are excluded and access is audited without exposing private pact terms.',
+          tags: ['Payment Pacts'],
+          responses: {
+            '200': { description: 'Eligible resolver cases' },
+            '401': { description: 'Authentication required' },
+            '403': { description: 'Designated resolver role required' },
+            '500': { description: 'Resolver case query failed' },
           },
         },
       },
@@ -866,7 +1227,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
         get: {
           summary: 'Get Visibility-Controlled Profile Summary',
           description:
-            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls.',
+            'Returns app-hosted profile visibility settings subject to private/counterparties_only/public access controls. Public aggregate paid-history is available separately only while visibility is public, allowPublicProfile is true, and allowReputationIndexing is true; private pact details are never included.',
           tags: ['Profile Access'],
           parameters: [
             {
@@ -893,7 +1254,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
         patch: {
           summary: 'Update App-Hosted Profile Visibility Controls',
           description:
-            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion).',
+            'Updates visibility, displayName, and indexing preferences for the authenticated owner with optional optimistic concurrency control (expectedVersion). Setting visibility to public opts the profile into publishing aggregate paid-history unless allowPublicProfile or allowReputationIndexing is explicitly false; setting visibility private or either flag false unpublishes it.',
           tags: ['Profile Access'],
           parameters: [
             {
@@ -936,7 +1297,16 @@ export function buildOpenApiSpec(): OpenApiSpec {
               description: 'Updated profile visibility settings',
               content: {
                 'application/json': {
-                  schema: { type: 'object' },
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      publicChainVisibilityNotice: {
+                        type: 'string',
+                        description:
+                          'Disabling public profile visibility or reputation indexing hides the app-hosted aggregate but cannot erase public-chain settlement records; selected receipt links must be revoked separately.',
+                      },
+                    },
+                  },
                 },
               },
             },
@@ -1155,12 +1525,12 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
       },
       '/api/v1/pacts/{pactId}/deliveries': {
-        post: {
-          summary: 'Submit Delivery Revision (Seller)',
+        get: {
+          summary: 'List Delivery Revisions (Buyer or Seller)',
           description:
-            'Records an immutable delivery revision for a funded payment pact. Requires Seller role via X-Actor-Address and an Idempotency-Key.',
+            'Returns every delivery revision of the pact, oldest first, with its linked evidence metadata, its previous-revision reference, the approvals and the current approval state. Only the pact buyer or seller may read it. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
           tags: ['Payment Pacts'],
-          security: [{ ActorAddress: [] }],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
           parameters: [
             {
               name: 'pactId',
@@ -1172,8 +1542,54 @@ export function buildOpenApiSpec(): OpenApiSpec {
             {
               name: 'X-Actor-Address',
               in: 'header',
+              required: false,
+              description: 'Stellar public key (G...) of the buyer or seller acting',
+              schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
+            },
+          ],
+          responses: {
+            '200': {
+              description: 'Delivery history',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/DeliveryHistoryResponse' },
+                },
+              },
+            },
+            '401': {
+              description: 'Missing or invalid authentication',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '403': {
+              description: 'Caller is not the pact buyer or seller (FORBIDDEN)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+            '404': {
+              description: 'Pact not found (PACT_NOT_FOUND)',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/ApiError' } } },
+            },
+          },
+        },
+        post: {
+          summary: 'Submit Delivery Revision (Seller)',
+          description:
+            'Records an immutable delivery revision for a funded, active payment pact. Requires the seller role and an Idempotency-Key. Link uploaded evidence with `evidenceIds` (each must be evidence the seller uploaded to this pact); the revision then lists that evidence and its `evidenceDigest` is the sha256 of the canonical `pact-079.delivery-evidence.v1` manifest. The legacy inline `evidence` string is still accepted. Each revision keeps a reference to the revision before it. A stale `expectedRevision` is rejected with 409 REVISION_CONFLICT carrying `currentRevision` and `nextRevision`. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
+          tags: ['Payment Pacts'],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
+          parameters: [
+            {
+              name: 'pactId',
+              in: 'path',
               required: true,
-              description: 'Authenticated Stellar public key (G...) of the pact seller',
+              description: 'Unique payment pact identifier',
+              schema: { type: 'string' },
+            },
+            {
+              name: 'X-Actor-Address',
+              in: 'header',
+              required: false,
+              description:
+                'Stellar public key (G...) of the pact seller. Required without a bearer session; optional with one.',
               schema: { type: 'string', pattern: '^G[A-Z2-7]{55}$' },
             },
             {
@@ -1242,7 +1658,7 @@ export function buildOpenApiSpec(): OpenApiSpec {
             },
             '409': {
               description:
-                'State, concurrency, or idempotency conflict (REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, PACT_NOT_FUNDED, PACT_ALREADY_SETTLED)',
+                'State, concurrency, or idempotency conflict (REVISION_CONFLICT, IDEMPOTENCY_KEY_REUSED, PACT_NOT_FUNDED, PACT_ALREADY_SETTLED, PACT_FROZEN, REVISION_LIMIT_EXCEEDED)',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ApiError' },
@@ -1250,7 +1666,17 @@ export function buildOpenApiSpec(): OpenApiSpec {
               },
             },
             '422': {
-              description: 'Content or digest validation failure (DIGEST_MISMATCH, DELIVERY_EMPTY)',
+              description:
+                'Content, digest or evidence validation failure (DIGEST_MISMATCH, DELIVERY_EMPTY, EVIDENCE_REFERENCE_INVALID with details.reason not_found or not_uploaded_by_seller)',
+              content: {
+                'application/json': {
+                  schema: { $ref: '#/components/schemas/ApiError' },
+                },
+              },
+            },
+            '503': {
+              description:
+                'Evidence linking is unavailable (SERVICE_UNAVAILABLE); nothing was recorded, retry later',
               content: {
                 'application/json': {
                   schema: { $ref: '#/components/schemas/ApiError' },
@@ -1264,9 +1690,9 @@ export function buildOpenApiSpec(): OpenApiSpec {
         post: {
           summary: 'Approve Delivery Revision (Buyer)',
           description:
-            'Binds buyer approval to an exact delivery revision and contentDigest. Requires Buyer role via X-Actor-Address.',
+            'Binds buyer approval to an exact delivery revision and contentDigest. Requires the buyer role. When the server is configured with sessions, a bearer token is required and X-Actor-Address, if sent, must be an address that session controls.',
           tags: ['Payment Pacts'],
-          security: [{ ActorAddress: [] }],
+          security: [{ BearerAuth: [] }, { ActorAddress: [] }],
           parameters: [
             {
               name: 'pactId',
@@ -1518,13 +1944,14 @@ export function buildOpenApiSpec(): OpenApiSpec {
           type: 'apiKey',
           in: 'header',
           name: 'X-Actor-Address',
-          description: 'Stellar public key (G...) identifying the acting Buyer or Seller',
+          description:
+            'Stellar public key (G...) identifying the acting Buyer or Seller. On servers configured with sessions it only selects one of the addresses the bearer session controls.',
         },
         BearerAuth: {
           type: 'http',
           scheme: 'bearer',
           bearerFormat: 'Pactum session token',
-          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>',
+          description: 'Session token issued by /auth and sent as Authorization: Bearer <token>. Required for delivery routes when sessions are configured.',
         },
       },
       schemas: {
@@ -1607,11 +2034,20 @@ export function buildOpenApiSpec(): OpenApiSpec {
         },
         SubmitDeliveryRequest: {
           type: 'object',
-          required: ['expectedRevision', 'content', 'evidence'],
+          description: 'Send exactly one of `evidenceIds` (uploaded evidence) or `evidence` (legacy inline payload).',
+          required: ['expectedRevision', 'content'],
           properties: {
             expectedRevision: { type: 'integer', minimum: 1 },
             content: { type: 'string', minLength: 1 },
-            evidence: { type: 'string' },
+            evidence: { type: 'string', description: 'Legacy inline evidence payload.' },
+            evidenceIds: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 20,
+              uniqueItems: true,
+              description: 'Ids of evidence the seller uploaded to this pact (PACT-075).',
+              items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$' },
+            },
             idempotencyKey: { type: 'string', minLength: 1, maxLength: 128 },
             declaredContentDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
             declaredEvidenceDigest: { type: 'string', pattern: '^[0-9a-f]{64}$' },
@@ -1651,6 +2087,51 @@ export function buildOpenApiSpec(): OpenApiSpec {
             previousContentDigest: { type: 'string', nullable: true },
             idempotencyKey: { type: 'string' },
             submittedAt: { type: 'integer' },
+            evidence: {
+              type: 'array',
+              description: 'Uploaded evidence linked to this revision. Empty for legacy inline evidence.',
+              items: { $ref: '#/components/schemas/DeliveryEvidenceRef' },
+            },
+          },
+        },
+        DeliveryEvidenceRef: {
+          type: 'object',
+          required: ['evidenceId', 'version', 'sha256', 'contentType', 'sizeBytes'],
+          properties: {
+            evidenceId: { type: 'string' },
+            version: { type: 'integer', minimum: 1 },
+            sha256: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+            contentType: { type: 'string' },
+            sizeBytes: { type: 'integer', minimum: 1 },
+          },
+        },
+        DeliveryApprovalState: {
+          type: 'object',
+          required: ['status', 'latestRevision', 'approvedRevision'],
+          properties: {
+            status: {
+              type: 'string',
+              enum: ['no_delivery', 'awaiting_approval', 'approved', 'approval_stale'],
+            },
+            latestRevision: { type: 'integer', nullable: true },
+            approvedRevision: { type: 'integer', nullable: true },
+          },
+        },
+        DeliveryHistoryResponse: {
+          type: 'object',
+          required: ['correlationId', 'pactId', 'approvalState', 'revisions', 'approvals'],
+          properties: {
+            correlationId: { type: 'string' },
+            pactId: { type: 'string' },
+            approvalState: { $ref: '#/components/schemas/DeliveryApprovalState' },
+            revisions: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryRevision' },
+            },
+            approvals: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/DeliveryApproval' },
+            },
           },
         },
         DeliverySubmissionResponse: {

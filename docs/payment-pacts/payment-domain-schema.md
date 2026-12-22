@@ -1,6 +1,6 @@
 # Payment-domain relational schema (PACT-069)
 
-Migration `019_payment_domain_relational_schema.sql` adds the relational
+Migration `022_payment_domain_relational_schema.sql` adds the relational
 ownership model for payment snapshots, parties, escrow bindings, transaction
 attempts, and typed audit references. It does not rewrite `pacts`, legacy
 commitment counters, or historical migrations.

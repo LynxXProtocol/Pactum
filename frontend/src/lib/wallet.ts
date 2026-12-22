@@ -8,8 +8,12 @@ import {
 import { isStellarAddress } from './stellar';
 import { LedgerAdapter } from './wallet-adapters/ledger-adapter';
 import {
+  SUPPORTED_TESTNET_PASSPHRASES,
+  WalletSessionCoordinator,
   detectWalletEnvironment,
   explainWalletMethod,
+  isSupportedWalletNetwork,
+  normalizeWalletNetwork,
   type WalletEnvironment,
   type WalletMethod,
   type WalletMethodExplanation,
@@ -17,25 +21,69 @@ import {
 } from '../../../packages/wallet/src/index.ts';
 
 export {
+  DEFAULT_PRIVATE_QUERY_PREFIXES,
+  PUBLIC_NETWORK_PASSPHRASE,
+  STANDALONE_NETWORK_PASSPHRASE,
+  SUPPORTED_TESTNET_NETWORK_NAMES,
+  SUPPORTED_TESTNET_PASSPHRASES,
+  TESTNET_NETWORK_PASSPHRASE,
   WALLET_PROVIDERS,
+  WalletSessionCoordinator,
+  WalletSessionError,
   WalletSigningError,
   explainWalletMethod,
   getSigningFallbacks,
   getWalletCapabilities,
+  invalidatePrivateQueries,
   isProviderAvailableInEnvironment,
+  isSupportedWalletNetwork,
+  isWalletSessionError,
+  normalizeWalletNetwork,
+  redactWalletAddress,
+  type AuthSessionInput,
+  type PrivateQueryCacheAdapter,
+  type SessionAssertionOptions,
   type WalletCapabilities,
   type WalletEnvironment,
   type WalletMethod,
   type WalletMethodExplanation,
+  type WalletSessionBinding,
+  type WalletSessionChangeEvent,
+  type WalletSessionChangeReason,
+  type WalletSessionCoordinatorOptions,
+  type WalletSessionErrorCode,
+  type WalletSessionListener,
+  type WalletSessionSnapshot,
+  type WalletSessionStatus,
+  type WalletSyncInput,
 } from '../../../packages/wallet/src/index.ts';
 
 export type WalletProvider = WalletProviderId;
 
 export const PACTUM_NETWORK_PASSPHRASE =
   (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
-  Networks.TESTNET;
+  Networks?.TESTNET ||
+  'Test SDF Network ; September 2015';
 export const PACTUM_NETWORK_NAME = 'TESTNET';
 export const FREIGHTER_HOMEPAGE = 'https://www.freighter.app/';
+
+const ALLOWED_NETWORK_PASSPHRASES: readonly string[] = SUPPORTED_TESTNET_PASSPHRASES.includes(
+  PACTUM_NETWORK_PASSPHRASE,
+)
+  ? SUPPORTED_TESTNET_PASSPHRASES
+  : [...SUPPORTED_TESTNET_PASSPHRASES, PACTUM_NETWORK_PASSPHRASE];
+
+/**
+ * Host-owned singleton session coordinator (PACT-064).
+ *
+ * Shared by WalletContext, transaction submission helpers, and federated
+ * remotes (via host/WalletContext) so every consumer observes one monotonic
+ * epoch and fails closed when account/network/provider changes.
+ */
+export const walletSession = new WalletSessionCoordinator({
+  allowedPassphrases: ALLOWED_NETWORK_PASSPHRASES,
+  defaultNetworkPassphrase: PACTUM_NETWORK_PASSPHRASE,
+});
 
 /** Browser environment plus this deployment's optional providers. */
 export function getWalletEnvironment(): WalletEnvironment {
@@ -70,8 +118,30 @@ export class WalletConnectionError extends Error {
 export interface WalletConnectionResult {
   address: string;
   provider: WalletProvider;
+  network?: string;
+  networkPassphrase?: string;
 }
 
+export interface ObservedWalletState {
+  address: string | null;
+  network: string | null;
+  networkPassphrase: string | null;
+  locked?: boolean;
+  error?: string;
+}
+
+export {
+  PASSKEY_SMART_ACCOUNT_SPEC,
+  checkPasskeyOnboardingSupport,
+  clearStoredPasskeySession,
+  isPasskeyContractAddress,
+  loadStoredPasskeySession,
+  onboardPasskeySmartAccount,
+  verifyPasskeySmartAccountCompatibility,
+  type PasskeyOnboardingSupport,
+  type PasskeySmartAccountSession,
+  type SmartAccountCompatibilityReport,
+} from './passkeySmartAccount';
 export { freighterGetAddress as getFreighterAddress, freighterGetNetwork as getFreighterNetwork };
 export {
   MAX_OPERATIONS_PER_TX,
@@ -113,27 +183,141 @@ export async function isFreighterConnected(): Promise<boolean> {
 }
 
 function assertTestnetNetwork(network: string | undefined, passphrase: string | undefined): void {
-  if (!network) return;
-  const normalized = network.toUpperCase();
-  const allowedPassphrase = PACTUM_NETWORK_PASSPHRASE;
-  const onAllowedNetwork =
-    normalized === 'TESTNET' ||
-    normalized === 'TEST' ||
-    normalized === 'STANDALONE' ||
-    normalized === 'LOCAL' ||
-    (passphrase != null &&
-      (passphrase === allowedPassphrase ||
-        passphrase === Networks.TESTNET ||
-        passphrase === Networks.STANDALONE ||
-        passphrase === 'Standalone Network ; February 2017'));
-
-  if (!onAllowedNetwork) {
+  if (!isSupportedWalletNetwork(network, passphrase, ALLOWED_NETWORK_PASSPHRASES)) {
+    const label = network || passphrase || 'an unsupported network';
     throw new WalletConnectionError(
       'NETWORK_MISMATCH',
-      `Freighter is connected to ${network}. Pactum requires Stellar Testnet or Standalone sandbox. ` +
+      `Freighter is connected to ${label}. Pactum requires Stellar Testnet or Standalone sandbox. ` +
         'Please switch your wallet network to Testnet (Settings → Network) and try again.',
     );
   }
+}
+
+/**
+ * Reads the current Freighter account and network snapshot without prompting.
+ * Never throws on transient extension failures so watchers fail closed safely.
+ */
+export async function readFreighterWalletState(): Promise<ObservedWalletState> {
+  if (!isFreighterInstalled()) {
+    return { address: null, network: null, networkPassphrase: null, error: 'NOT_INSTALLED' };
+  }
+
+  try {
+    const connected = await isFreighterConnected();
+    if (!connected) {
+      return { address: null, network: null, networkPassphrase: null, locked: true };
+    }
+
+    const [addrRes, netRes] = await Promise.all([
+      freighterGetAddress().catch((err) => ({ address: '', error: err })),
+      freighterGetNetwork().catch((err) => ({ network: '', networkPassphrase: '', error: err })),
+    ]);
+
+    const rawAddress = addrRes && !addrRes.error && addrRes.address ? addrRes.address.trim() : '';
+    if (!rawAddress) {
+      return {
+        address: null,
+        network: null,
+        networkPassphrase: null,
+        locked: true,
+        error: addrRes?.error ? String(addrRes.error) : undefined,
+      };
+    }
+
+    if (!isStellarAddress(rawAddress)) {
+      return {
+        address: null,
+        network: null,
+        networkPassphrase: null,
+        error: 'INVALID_ADDRESS',
+      };
+    }
+
+    const rawNetwork = netRes && !netRes.error && netRes.network ? netRes.network : undefined;
+    const rawPassphrase =
+      netRes && !netRes.error && netRes.networkPassphrase ? netRes.networkPassphrase : undefined;
+    const normalized = normalizeWalletNetwork(rawNetwork, rawPassphrase);
+
+    return {
+      address: rawAddress,
+      network: normalized.network,
+      networkPassphrase: normalized.networkPassphrase,
+    };
+  } catch (err) {
+    return {
+      address: null,
+      network: null,
+      networkPassphrase: null,
+      error: err instanceof Error ? err.message : 'Unable to read Freighter state.',
+    };
+  }
+}
+
+export interface WatchWalletChangesOptions {
+  intervalMs?: number;
+  readState?: () => Promise<ObservedWalletState>;
+  onState: (state: ObservedWalletState) => void;
+  onError?: (error: unknown) => void;
+}
+
+/**
+ * Watches for live account, network, lock, and disconnect changes on the
+ * browser wallet (interval + window focus + visibilitychange). Cleans up all
+ * timers and listeners via the returned unsubscribe function.
+ */
+export function watchWalletChanges(options: WatchWalletChangesOptions): () => void {
+  const intervalMs = options.intervalMs ?? 2_500;
+  const readState = options.readState ?? readFreighterWalletState;
+  let disposed = false;
+  let checking = false;
+
+  const check = async () => {
+    if (disposed || checking) return;
+    checking = true;
+    try {
+      const state = await readState();
+      if (!disposed) {
+        options.onState(state);
+      }
+    } catch (err) {
+      if (!disposed) {
+        options.onError?.(err);
+      }
+    } finally {
+      checking = false;
+    }
+  };
+
+  const timer = setInterval(() => {
+    void check();
+  }, intervalMs);
+
+  const handleVisibility = () => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      void check();
+    }
+  };
+  const handleFocus = () => {
+    void check();
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', handleFocus);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibility);
+  }
+
+  return () => {
+    disposed = true;
+    clearInterval(timer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', handleFocus);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    }
+  };
 }
 
 /**
@@ -196,18 +380,28 @@ export async function connectWithFreighter(): Promise<WalletConnectionResult> {
     );
   }
 
-  // Enforce Testnet (best-effort: if the API is unavailable, log and continue)
+  // Enforce Testnet (fail closed when Freighter reports an unsupported network)
+  let network: string | undefined;
+  let networkPassphrase: string | undefined;
   try {
     const netRes = await freighterGetNetwork();
     if (netRes && !netRes.error) {
       assertTestnetNetwork(netRes.network, netRes.networkPassphrase);
+      const normalized = normalizeWalletNetwork(netRes.network, netRes.networkPassphrase);
+      network = normalized.network ?? undefined;
+      networkPassphrase = normalized.networkPassphrase ?? undefined;
     }
   } catch (err) {
     if (err instanceof WalletConnectionError) throw err;
     console.warn('[wallet] Unable to verify Freighter network; continuing:', err);
   }
 
-  return { address, provider: 'freighter' };
+  return {
+    address,
+    provider: 'freighter',
+    network: network ?? PACTUM_NETWORK_NAME,
+    networkPassphrase: networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE,
+  };
 }
 
 /**
@@ -269,6 +463,20 @@ export async function connectWithLedger(): Promise<WalletConnectionResult> {
   }
 }
 
+export async function connectWithPasskey(): Promise<WalletConnectionResult> {
+  try {
+    const { onboardPasskeySmartAccount } = await import('./passkeySmartAccount');
+    const session = await onboardPasskeySmartAccount();
+    return { address: session.address, provider: 'passkey' };
+  } catch (err) {
+    if (err instanceof WalletConnectionError) throw err;
+    throw new WalletConnectionError(
+      'CONNECTION_REJECTED',
+      err instanceof Error ? err.message : 'Passkey smart-account onboarding is unsupported or was cancelled.',
+    );
+  }
+}
+
 export async function connectWallet(provider: WalletProvider): Promise<WalletConnectionResult> {
   if (provider === 'albedo') return connectWithAlbedo();
   if (provider === 'ledger') return connectWithLedger();
@@ -276,6 +484,7 @@ export async function connectWallet(provider: WalletProvider): Promise<WalletCon
     const { connectWithWeb3Auth } = await import('./web3auth');
     return connectWithWeb3Auth();
   }
+  if (provider === 'passkey') return connectWithPasskey();
   return connectWithFreighter();
 }
 

@@ -12,6 +12,7 @@ import {
   PactDisputeService,
   PactError,
   PactForbiddenError,
+  PactRecord,
   PactTerms,
   PactValidationError,
   PostgresPactDisputeStore,
@@ -503,9 +504,16 @@ describe('Dispute evidence and resolver command APIs (PACT-081 / #432)', () => {
       store: new InMemoryAuthStore(),
       sessionSecret: 'test-secret-for-pact-dispute-http-suite-32bytes',
     });
+    const audits: Array<{ outcome: string; caseCount: number; conflictCount: number }> = [];
     const disputeService = new PactDisputeService({
       pactStore,
       disputeStore: new InMemoryPactDisputeStore(),
+      onAccessAudit: (entry) =>
+        audits.push({
+          outcome: entry.outcome,
+          caseCount: entry.caseCount,
+          conflictCount: entry.conflictCount,
+        }),
     });
     const { pact, seller, buyer, resolver, sellerKp, buyerKp, resolverKp, outsiderKp } =
       await createAcceptedPact(pactStore);
@@ -542,6 +550,39 @@ describe('Dispute evidence and resolver command APIs (PACT-081 / #432)', () => {
         body: JSON.stringify({ reason: 'Quality discrepancy' }),
       });
       assert.equal(openRes.status, 201);
+
+      // Resolver can list only its active eligible case; private terms never appear.
+      const casesRes = await fetch(`${baseUrl}/pacts/disputes/cases`, {
+        headers: { Authorization: `Bearer ${resolverToken}` },
+      });
+      assert.equal(casesRes.status, 200);
+      const casesBody = (await casesRes.json()) as {
+        cases: Array<{
+          pactId: string;
+          resolverAddress: string;
+          termsHash: string;
+          acceptedVersion: number;
+          rationaleCount: number;
+        }>;
+      };
+      assert.equal(casesBody.cases.length, 1);
+      assert.equal(casesBody.cases[0].pactId, pact.id);
+      assert.equal(casesBody.cases[0].resolverAddress, resolver);
+      assert.equal(casesBody.cases[0].termsHash, pact.termsHash);
+      assert.equal(casesBody.cases[0].acceptedVersion, pact.acceptedVersion);
+      assert.equal(casesBody.cases[0].rationaleCount, 0);
+      assert.ok(!JSON.stringify(casesBody).includes(BASE_TERMS.description));
+      assert.equal(audits.at(-1)?.outcome, 'success');
+      assert.equal(audits.at(-1)?.caseCount, 1);
+
+      // Buyer and outsider are denied and the denial is audited.
+      for (const token of [buyerToken, outsiderToken]) {
+        const deniedRes = await fetch(`${baseUrl}/pacts/disputes/cases`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        assert.equal(deniedRes.status, 403);
+      }
+      assert.equal(audits.at(-1)?.outcome, 'denied');
 
       // Seller uploads evidence -> 201
       const evRes = await fetch(`${baseUrl}/pacts/${pact.id}/disputes/evidence`, {
@@ -617,6 +658,41 @@ describe('Dispute evidence and resolver command APIs (PACT-081 / #432)', () => {
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
+  });
+
+  test('excludes resolver conflict-of-interest cases and audits the conflict', async () => {
+    const pactStore = new InMemoryPactStore();
+    const disputeStore = new InMemoryPactDisputeStore();
+    const { pact, buyer } = await createAcceptedPact(pactStore);
+    const baseService = new PactDisputeService({ pactStore, disputeStore });
+    await baseService.openDispute({
+      pactId: pact.id,
+      actorAddress: buyer,
+      actorAddresses: [buyer],
+      reason: 'Conflict fixture',
+      idempotencyKey: 'conflict-open',
+    });
+
+    class ConflictPactStore extends InMemoryPactStore {
+      override async listPactsForAddresses(): Promise<PactRecord[]> {
+        return [{ ...pact, resolver: buyer }];
+      }
+    }
+
+    const audits: Array<{ outcome: string; conflictCount: number }> = [];
+    const service = new PactDisputeService({
+      pactStore: new ConflictPactStore(),
+      disputeStore,
+      onAccessAudit: (entry) =>
+        audits.push({ outcome: entry.outcome, conflictCount: entry.conflictCount }),
+    });
+
+    const cases = await service.listResolverCases({
+      actorAddress: buyer,
+      actorAddresses: [buyer],
+    });
+    assert.deepEqual(cases, []);
+    assert.deepEqual(audits, [{ outcome: 'success', conflictCount: 1 }]);
   });
 
   test('maps Postgres unique-violation on duplicate allocation to 409 ALREADY_RESOLVED', async () => {

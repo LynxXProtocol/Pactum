@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { Pool } from 'pg';
 
 const migration = readFileSync(
-  join(__dirname, 'migrations', '019_payment_domain_relational_schema.sql'),
+  join(__dirname, 'migrations', '022_payment_domain_relational_schema.sql'),
   'utf8',
 );
 
