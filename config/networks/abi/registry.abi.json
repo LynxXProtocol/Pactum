@@ -6,8 +6,8 @@
   "abiVersion": "1.0.0",
   "sorobanSdkVersion": "22.0.0",
   "source": "contracts/registry/src/lib.rs",
-  "abiHash": "sha256:378f85db572f5dc8f438ced6f80a29cd333a48b327f755ca62ec7bf134339629",
-  "methodCount": 67,
+  "abiHash": "sha256:541dc54a199692b8e646c6fd57b06eb9e277497e6f0f8b2ac2a64062218b4add",
+  "methodCount": 69,
   "typeCount": 17,
   "errorCount": 124,
   "methods": [
@@ -218,6 +218,26 @@
         }
       ],
       "returns": "()"
+    },
+    {
+      "name": "extend_commitment_ttl",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "extend_commitments_ttl",
+      "params": [
+        {
+          "name": "ids",
+          "type": "Vec<u64>"
+        }
+      ],
+      "returns": "u32"
     },
     {
       "name": "finalize_paid_v2",

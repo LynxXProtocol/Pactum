@@ -88,3 +88,15 @@ export {
   PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt,
   type PaidHistoryProfileV1, type PublicCompletionReceiptV1, type PaidHistoryErrorCode,
 } from './paidHistory.js';
+
+export {
+  evaluatePaidHistoryForConsumer,
+  inspectPaidHistoryForConsumer,
+  inspectPublicReceiptForConsumer,
+  TESTNET_REPUTATION_FIXTURES,
+  type ReputationConsumerDecision,
+  type ReputationConsumerPolicy,
+  type ReputationConsumerStatus,
+  type ReputationEvidenceType,
+  type ReputationSampleSize,
+} from './payments/reputation-example.js';

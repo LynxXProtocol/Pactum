@@ -22,7 +22,7 @@ Have an idea for a new feature or improvement? We'd love to hear it! Open an iss
 1. Fork the repository and create your branch from `main`.
 2. Make your changes and ensure tests pass.
 3. Update the documentation if your changes affect the user experience or architecture.
-4. Issue that pull request!
+4. Open your pull request using [`.github/pull_request_template.md`](./.github/pull_request_template.md) (see [`docs/payment-pacts/contributor-pr-template.md`](./docs/payment-pacts/contributor-pr-template.md) for required vs. conditional evidence rules and representative frontend/backend/contract examples).
 
 ### Payment Pacts API Compatibility Policy
 
@@ -33,8 +33,8 @@ error code or paid-history policy rule, read
 - Do not silently change existing public behavior.
 - Additive changes are allowed in `v1`; breaking changes need a new major version or
   policy version and at least 180 days of deprecation notice.
-- Update the docs and fixtures in `docs/payment-pacts/` in the same pull request.
-- Run the validation commands in [`docs/payment-pacts/README.md`](./docs/payment-pacts/README.md).
+- Update the docs and fixtures in `docs/payment-pacts/` (including [`docs/payment-pacts/settlement-failure-recovery-matrix.md`](./docs/payment-pacts/settlement-failure-recovery-matrix.md) when adding or changing settlement error codes) in the same pull request.
+- Run the validation commands in [`docs/payment-pacts/README.md`](./docs/payment-pacts/README.md) and `node scripts/ci/check-settlement-recovery-matrix.mjs check`.
 
 ## Development Setup
 

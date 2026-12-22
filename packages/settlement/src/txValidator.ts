@@ -1037,7 +1037,7 @@ export function decodeUnsignedTransactionEnvelope(envelopeXdr: string): DecodedT
       rawTxBytes: reader.sliceFrom(txStart, txEnd),
     };
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.name === 'SettlementError') {
+    if (error && typeof error === 'object' && 'code' in error && 'name' in error && error.name === 'SettlementError') {
       throw error;
     }
     fail('MALFORMED_TRANSACTION', 'Provider transaction envelope could not be decoded.');
@@ -1203,7 +1203,7 @@ function scValsEqual(a: DecodedScVal, b: DecodedScVal): boolean {
     case 'vec': {
       const bv = (b as typeof a).values;
       if (a.values === null || bv === null) return a.values === bv;
-      return a.values.length === bv.length && a.values.every((item, idx) => scValsEqual(item, bv[idx]));
+      return a.values.length === bv.length && a.values.every((item, idx) => scValsEqual(item, bv[idx]!));
     }
     case 'map': {
       const be = (b as typeof a).entries;
@@ -1211,7 +1211,7 @@ function scValsEqual(a: DecodedScVal, b: DecodedScVal): boolean {
       return (
         a.entries.length === be.length &&
         a.entries.every(
-          (entry, idx) => scValsEqual(entry.key, be[idx].key) && scValsEqual(entry.val, be[idx].val),
+          (entry, idx) => scValsEqual(entry.key, be[idx]!.key) && scValsEqual(entry.val, be[idx]!.val),
         )
       );
     }
@@ -1302,7 +1302,7 @@ export function validateUnsignedProviderTransaction(
       { ...pactDetails, operationCount: decoded.operations.length },
     );
   }
-  const op = decoded.operations[0];
+  const op = decoded.operations[0]!;
   if (op.body.kind === 'unsupported') {
     fail(
       'EXTRA_OPERATIONS',
@@ -1554,7 +1554,7 @@ export function validateUnsignedProviderTransaction(
         );
       }
       for (let i = 0; i < expOp.expectedArgs.length; i += 1) {
-        if (!scValsEqual(op.body.args[i], expOp.expectedArgs[i])) {
+        if (!scValsEqual(op.body.args[i]!, expOp.expectedArgs[i]!)) {
           fail(
             'MALFORMED_TRANSACTION',
             `Contract argument at index ${i} does not match expected value.`,
@@ -1748,6 +1748,7 @@ export function createXdrSettlementEnvelopeVerifier(options: {
  */
 export function createXdrReleaseEnvelopeVerifier(options: {
   getNowSeconds: () => number;
+  maxFeeStroops: bigint;
   allowedAuthTargets?: (tx: {
     contractAddress: string;
     method: string;
@@ -1771,8 +1772,7 @@ export function createXdrReleaseEnvelopeVerifier(options: {
         nowSeconds: options.getNowSeconds(),
         maxTimeoutSeconds: options.maxTimeoutSeconds,
         currentLedger: options.currentLedger?.(),
-        maxFeeStroops: tx.maxNetworkFeeStroops,
-        expectedTransactionHash: tx.transactionHash,
+        maxFeeStroops: options.maxFeeStroops,
         allowedAuthSigners: [authorization.buyer],
         allowedAuthTargets: options.allowedAuthTargets
           ? options.allowedAuthTargets({ contractAddress: tx.contractAddress, method: tx.method })

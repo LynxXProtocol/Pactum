@@ -1,0 +1,106 @@
+{
+  "version": "payment-schema-snapshot.v1",
+  "capturedAtMigration": "014_user_notification_preferences.sql",
+  "legacyMigrations": [
+    {
+      "file": "001_timescale_setup.sql",
+      "sha256": "72dc725e88be426cc1b7fb8002d43726db9c994198bf475381c8fad8f4c8c746"
+    },
+    {
+      "file": "002_materialized_views.sql",
+      "sha256": "604159d68c8c271bfcbccb9c2dd516f5807104876affb936ec3f9634354cd5dc"
+    },
+    {
+      "file": "003_deterministic_indexer.sql",
+      "sha256": "28f3984edfb1a29a1078e0d055248fdaee15585e20485c99e6d8f53d6eb00229"
+    },
+    {
+      "file": "004_reputation_snapshots.sql",
+      "sha256": "d7ada492cc8de5b977f036e3ccdb734d87f2e303998fe6f160c02cb26061d04c"
+    },
+    {
+      "file": "005_commitment_index.sql",
+      "sha256": "53049296b4bd3300c08c682ac13dbc053aed05dd2b5b6aebd801b6d87a736640"
+    },
+    {
+      "file": "006_he_reputation.sql",
+      "sha256": "e23152c564cf4a39ef95b70f48da1978691f1f63ed8aea1f580da4b314db7515"
+    },
+    {
+      "file": "007_encrypted_payloads.sql",
+      "sha256": "c454e22d9bd8a68f86bbf96c845aebe3f526261d8ff1a6e2fcc04ddd2236d60e"
+    },
+    {
+      "file": "008_horizon_sse_cursors.sql",
+      "sha256": "4f9524e7d50292999a4097a15ff9c5f45ca90a2d66b939cb4ac3dfc2800430a6"
+    },
+    {
+      "file": "009_commitments_cursor_indexes.sql",
+      "sha256": "c63073a5ca6fffdb70116be5621a072022861d4fb5769d4bc479f6118d749d00"
+    },
+    {
+      "file": "010_continuous_aggregates.sql",
+      "sha256": "1ac889d5f07e224e3b44765475cf53bc5fdde228f79fe2e6ecf376e81f2c1632"
+    },
+    {
+      "file": "011_attestor_reliability.sql",
+      "sha256": "8569602b96eb1d109d8e6a18ff0212628534d2473313223699a1eff3bd7fd84c"
+    },
+    {
+      "file": "012_auth_and_pacts.sql",
+      "sha256": "066c2c19614986075930696a7026f75d809ea4f631fac7ba339a69788ae9d5e3"
+    },
+    {
+      "file": "012_profile_data_controls.sql",
+      "sha256": "7ae8575860058fe07c646aaaa70be1896273e68542d1a9cbf21807f8f32a6192"
+    },
+    {
+      "file": "012_transaction_intents.sql",
+      "sha256": "851d67313c03e4867845015df647ef6ae409e4f2dd53007efdbb84d98072096c"
+    },
+    {
+      "file": "013_evidence.sql",
+      "sha256": "3d71ee408b0fb7e092c287726f0da3361d4b4b0ca4aac910cb4775f967e7d307"
+    },
+    {
+      "file": "013_paid_history_facts_and_corrections.sql",
+      "sha256": "385413726af65db52d3bc418ae53723ed75a3d91c73c11322b07228942099cdd"
+    },
+    {
+      "file": "014_user_notification_preferences.sql",
+      "sha256": "70a042f15614e387466f3fa901524580a7b9d8ee36a677bca44cd33dc1b3c89c"
+    }
+  ],
+  "legacyTables": [
+    "account_links",
+    "attestor_assignments",
+    "attestor_dispute_outcomes",
+    "attestor_registry",
+    "attestor_votes",
+    "auth_challenges",
+    "commitment_index",
+    "commitment_outcomes",
+    "encrypted_payloads",
+    "he_range_proof_log",
+    "he_reputation_scores",
+    "indexed_ledgers",
+    "indexer_checkpoint",
+    "indexer_cursors",
+    "network_daily_stats",
+    "pact_app_metadata",
+    "pact_evidence",
+    "pact_invitations",
+    "pact_transaction_intents",
+    "pact_transaction_outcomes",
+    "pact_versions",
+    "pacts",
+    "paid_history_corrections",
+    "paid_history_facts",
+    "profile_deletion_audit",
+    "reputation_snapshots",
+    "revoked_sessions",
+    "trust_score_snapshots",
+    "user_notification_preferences",
+    "user_profile_settings"
+  ]
+}

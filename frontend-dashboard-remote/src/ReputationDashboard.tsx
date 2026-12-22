@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import UserProfile from './components/UserProfile';
+import RepeatClientPacts from './components/RepeatClientPacts';
 import { fetchCommitments, exportCommitments } from './lib/api';
 import type { Commitment, Reputation, ExportFormat } from './lib/api';
 import { fetchVerifiedReputation, type ReputationIntegrity } from './lib/verifiedReputation';
 import { ShieldCheck, Clock, AlertTriangle, Layers } from 'lucide-react';
+import { computeDeterministicReputation } from '../../packages/domain/src/reputation';
 // Consumed from the host over Module Federation, not a local relative import: the host owns and
 // exposes the single WalletContext module instance so every remote reads the exact same Provider
 // state instead of bundling (and silently desyncing from) its own copy. See
@@ -25,6 +27,7 @@ export interface ReputationDashboardProps {
   initialAddress?: string;
   onNavigateAddress?: (address: string) => void;
   onLaunchCreate?: () => void;
+  onPactSignIn?: () => Promise<void>;
 }
 
 const PRESETS = [
@@ -51,6 +54,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   initialAddress = 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C',
   onNavigateAddress,
   onLaunchCreate,
+  onPactSignIn,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialAddress);
   const [activeAddress, setActiveAddress] = useState(initialAddress);
@@ -252,7 +256,13 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const calculatedPending = reputation
     ? reputation.total - (reputation.fulfilled + reputation.late + reputation.breached)
     : 0;
-  const fulfillmentRate = totalCount > 0 ? Math.round((fulfilledCount / totalCount) * 100) : 0;
+  const deterministicReputation = computeDeterministicReputation({
+    fulfilled: Math.max(0, Math.trunc(fulfilledCount)),
+    late: Math.max(0, Math.trunc(lateCount)),
+    breached: Math.max(0, Math.trunc(breachedCount)),
+  });
+  const sampleSize = deterministicReputation.sampleSize;
+  const fulfillmentRate = deterministicReputation.ratesPercent.onTimePercent;
   const strokeDashoffset = 226 - (226 * fulfillmentRate) / 100;
 
   const handleExport = async (format: ExportFormat) => {
@@ -330,6 +340,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
       >
         {wallet.isConnected ? `Wallet: ${wallet.address}` : 'Wallet: not connected'}
       </div>
+
+      <RepeatClientPacts onSignIn={onPactSignIn} />
 
       {/* ── Search Bar Section ── */}
       <div
@@ -543,7 +555,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 letterSpacing: '0.06em',
               }}
             >
-              Reliability Score
+              On-Time Rate (Legacy Counters, n={sampleSize})
             </div>
             <div
               style={{
@@ -553,7 +565,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   fulfillmentRate >= 70 ? '#16a34a' : fulfillmentRate >= 40 ? '#d97706' : '#dc2626',
               }}
             >
-              {totalCount > 0 ? `${fulfillmentRate}%` : 'N/A'}
+              {sampleSize > 0 ? `${fulfillmentRate}%` : 'N/A'}
             </div>
           </div>
           <div
