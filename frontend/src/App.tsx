@@ -6,6 +6,8 @@ import './App.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
 import PaymentPactFlows from './components/PaymentPactFlows';
+import StatusAndMoneyReference from './components/StatusAndMoneyReference';
+import { LegacyStatusBadge } from './components/StatusBadge';
 import RemoteErrorBoundary from './components/RemoteErrorBoundary';
 import FreighterInstallModal from './components/FreighterInstallModal';
 import WalletConnectButton from './components/WalletConnectButton';
@@ -149,10 +151,7 @@ function CommitmentItem({
           className="commitment-status"
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}
         >
-          <span className={`badge ${commitment.status.toLowerCase()}`}>
-            <span className="badge-dot"></span>
-            {commitment.status}
-          </span>
+          <LegacyStatusBadge status={commitment.status} />
           {commitment.encrypted && (
             <button
               type="button"
@@ -505,6 +504,9 @@ export default function App() {
       }
       if (path === '/design/payment-pacts') {
         setActivePage('mobile-flows');
+      }
+      if (path === '/design/status-and-money') {
+        setActivePage('status-money');
       }
     };
 
@@ -1019,6 +1021,30 @@ export default function App() {
               Mobile Flows
             </button>
 
+            <button
+              className={`nav-item ${activePage === 'status-money' ? 'active' : ''}`}
+              id="nav-status-money"
+              onClick={() => {
+                setActivePage('status-money');
+                setIsMobileMenuOpen(false);
+              }}
+            >
+              <span className="nav-icon">
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="2" y="3" width="12" height="10" rx="2" />
+                  <path d="M5 8h6M8 5.5v5" />
+                </svg>
+              </span>
+              Status &amp; Money
+            </button>
+
             <span className="nav-section-label">System</span>
 
             <button
@@ -1212,7 +1238,9 @@ export default function App() {
                                               ? 'Initialize'
                                               : activePage === 'mobile-flows'
                                                 ? 'Payment Pacts Flows'
-                                                : activePage === 'mesh'
+                                                : activePage === 'status-money'
+                                                  ? 'Status & Money'
+                                                  : activePage === 'mesh'
                                                   ? 'BFT Mesh Network'
                                                   : activePage === 'initialize'
                                                     ? 'Initialize'
@@ -1355,9 +1383,7 @@ export default function App() {
                         <div className="commitment-due">Due in 8d</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge pending">
-                          <span className="badge-dot"></span>Pending
-                        </span>
+                        <LegacyStatusBadge status="Pending" />
                       </div>
                     </div>
 
@@ -1374,9 +1400,7 @@ export default function App() {
                         <div className="commitment-due">Due 2d ago</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge fulfilled">
-                          <span className="badge-dot"></span>Fulfilled
-                        </span>
+                        <LegacyStatusBadge status="Fulfilled" />
                       </div>
                     </div>
 
@@ -1393,9 +1417,7 @@ export default function App() {
                         <div className="commitment-due">Due Jul 26</div>
                       </div>
                       <div className="commitment-status">
-                        <span className="badge breached">
-                          <span className="badge-dot"></span>Breached
-                        </span>
+                        <LegacyStatusBadge status="Breached" />
                       </div>
                     </div>
                   </div>
@@ -1408,10 +1430,7 @@ export default function App() {
                 <div className="card">
                   <div className="card-header">
                     <div className="card-title">Contract</div>
-                    <span className="badge fulfilled">
-                      <span className="badge-dot"></span>
-                      Deployed
-                    </span>
+                    <LegacyStatusBadge status="Fulfilled" label="Deployed" />
                   </div>
                   <div className="card-body" style={{ paddingTop: '14px' }}>
                     <div className="detail-panel">
@@ -1942,9 +1961,7 @@ export default function App() {
                 <div className="card-body" style={{ paddingTop: '14px' }}>
                   <div className="detail-panel">
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge fulfilled" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Fulfilled
-                      </span>
+                      <LegacyStatusBadge status="Fulfilled" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -1954,9 +1971,7 @@ export default function App() {
                       </span>
                     </div>
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge late" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Late
-                      </span>
+                      <LegacyStatusBadge status="Late" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -1965,9 +1980,7 @@ export default function App() {
                       </span>
                     </div>
                     <div className="detail-row" style={{ flexDirection: 'column', gap: '6px' }}>
-                      <span className="badge breached" style={{ alignSelf: 'flex-start' }}>
-                        <span className="badge-dot"></span>Breached
-                      </span>
+                      <LegacyStatusBadge status="Breached" style={{ alignSelf: 'flex-start' }} />
                       <span
                         className="detail-val"
                         style={{ fontSize: '13px', color: 'var(--text-secondary)' }}
@@ -2376,6 +2389,16 @@ export default function App() {
           </section>
 
           {/* ──────────────────────────────────────────────
+         PAGE: Shared Status Badges & Money Formatting (PACT-022 / #364)
+         ────────────────────────────────────────────── */}
+          <section
+            className={`page ${activePage === 'status-money' ? 'active' : ''}`}
+            id="page-status-money"
+          >
+            <StatusAndMoneyReference />
+          </section>
+
+          {/* ──────────────────────────────────────────────
          PAGE: Seller Profile (PACT-123 / #455)
          ────────────────────────────────────────────── */}
           <section
@@ -2605,9 +2628,7 @@ export default function App() {
                   <div className="card" id="lookup-result-card">
                     <div className="card-header">
                       <div className="card-title">Commitment Details</div>
-                      <span className="badge" id="lookup-status-badge">
-                        {lookupResult.status}
-                      </span>
+                      <LegacyStatusBadge id="lookup-status-badge" status={lookupResult.status} />
                     </div>
                     <div className="card-body" style={{ paddingTop: '14px' }}>
                       <div className="detail-panel" id="lookup-details">
@@ -2742,9 +2763,7 @@ export default function App() {
                     <div className="detail-row">
                       <span className="detail-key">Status</span>
                       <span className="detail-val">
-                        <span className="badge fulfilled">
-                          <span className="badge-dot"></span>Already Initialized
-                        </span>
+                        <LegacyStatusBadge status="Fulfilled" label="Already Initialized" />
                       </span>
                     </div>
                   </div>
