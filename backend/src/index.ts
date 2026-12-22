@@ -1,4 +1,5 @@
 import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
+import { createPaymentReceiptsRouter } from './routes/pacts/paymentReceipts';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -289,6 +290,20 @@ const publicReceiptsRouter = createPublicReceiptsRouter(
 );
 app.use('/pacts/public-receipts', publicReceiptsRouter);
 app.use('/api/pacts/public-receipts', publicReceiptsRouter);
+
+// Versioned payment receipts (PACT-082 / #433). Settlement snapshots are
+// injected: this tree has no settlement persistence yet, so the source is
+// wired here rather than derived. Unsettled pacts answer 409.
+const paymentSettlementSource = {
+  loadSettlement: async (_pactId: string) => null,
+};
+const paymentReceiptsRouter = createPaymentReceiptsRouter(
+  sharedAuthService,
+  sharedPactStore,
+  paymentSettlementSource,
+);
+app.use('/pacts', paymentReceiptsRouter);
+app.use('/api/pacts', paymentReceiptsRouter);
 
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the
