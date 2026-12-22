@@ -39,7 +39,7 @@
 ## Compatibility and interface assumptions
 
 - **PACT-017:** reuses the existing `GET /commitments/:id` response in
-  `frontend/src/lib/api.ts`. `fetchCommitmentById` now accepts an optional `AbortSignal`;
+  `frontend/src/lib/api.ts`. `fetchCommitmentById` accepts the canonical string pact id;
   existing callers are unchanged. A `404`/`null` response clears the cached copy.
 - **PACT-060 / PACT-074 / PACT-085 / PACT-101:** no new protocol, settlement or cache service is
   introduced. Those dependencies keep their ownership boundaries; this change only defines the

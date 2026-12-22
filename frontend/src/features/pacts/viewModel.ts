@@ -32,7 +32,7 @@ export interface SafePactParty {
 }
 
 export interface SafePactSummary {
-  id: number;
+  id: PactRecord['id'];
   status: PactRecord['status'];
   outcome: PactRecord['outcome'];
   dueAt: number;

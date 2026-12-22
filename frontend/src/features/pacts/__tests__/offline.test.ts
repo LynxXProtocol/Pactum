@@ -22,7 +22,7 @@ const COUNTERPARTY = 'GCJUKU7Q2X3Y4Z5A6B7C8D9E2F3G4H5J6K7L8M9N2P3Q4R5S6T7U8V9W2X
 const NOW = 2_000_000_000_000;
 
 const fixtureCommitment: Commitment = {
-  id: 42,
+  id: '42',
   issuer: ISSUER,
   counterparty: COUNTERPARTY,
   terms_hash: 'private-terms-hash-fixture',
@@ -33,7 +33,7 @@ const fixtureCommitment: Commitment = {
 };
 
 const safeRecord: PactRecord = {
-  id: 42,
+  id: '42',
   issuer: ISSUER,
   counterparty: COUNTERPARTY,
   due_at: 1_999_999_999,
@@ -233,7 +233,7 @@ describe('live action gate', () => {
       storage,
     });
 
-    expect(fetcher).toHaveBeenCalledWith(42);
+    expect(fetcher).toHaveBeenCalledWith('42');
     expect(decision.allowed).toBe(true);
     const cached = readCachedPact('42', storage);
     expect(cached?.record).toEqual(safeRecord);
@@ -272,7 +272,7 @@ describe('live action gate', () => {
     const mismatch = await revalidatePactBeforeAction({
       action: 'sign',
       pactId: '42',
-      fetcher: async () => ({ ...fixtureCommitment, id: 7 }),
+      fetcher: async () => ({ ...fixtureCommitment, id: '7' }),
       isOnline: () => true,
       now: () => NOW,
       storage,
