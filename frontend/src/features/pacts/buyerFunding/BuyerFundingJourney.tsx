@@ -1,11 +1,13 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { formatTokenAmount } from '../canonicalIntent';
+import { useMobileViewport, useMobileWalletReturn } from '../useMobileTouchSupport';
 import { deriveCostBreakdown } from './offer';
 import type { BuyerJourneyStatus, JourneyNotice } from './machine';
 import { useBuyerFundingJourney } from './useBuyerFundingJourney';
@@ -298,6 +300,7 @@ function IntentDialog({
   const titleId = useId();
   const consentId = useId();
   const isFund = intent.action === 'FUND_ESCROW';
+  const viewport = useMobileViewport();
 
   const panelRef = useRef<HTMLDivElement>(null);
 
@@ -338,7 +341,15 @@ function IntentDialog({
   }
 
   return (
-    <div className="bfj-backdrop">
+    <div
+      className="bfj-backdrop"
+      data-keyboard-open={viewport.keyboardOpen ? 'true' : 'false'}
+      style={
+        viewport.keyboardInsetPx > 0
+          ? { paddingBottom: `${viewport.keyboardInsetPx + 12}px` }
+          : undefined
+      }
+    >
       <div
         ref={panelRef}
         className="bfj-dialog"
@@ -347,71 +358,75 @@ function IntentDialog({
         aria-labelledby={titleId}
         onKeyDown={trapFocus}
       >
-        <h3 id={titleId} ref={headingRef} tabIndex={-1}>
-          {isFund ? 'Confirm payment into escrow' : 'Confirm acceptance of terms'}
-        </h3>
-        <p>
-          {isFund
-            ? `Your wallet will ask you to send ${money(BigInt(intent.buyerDebitMinor), offer)} plus a network fee of up to ${xlmFee(BigInt(intent.networkFeeMaxStroops))}. The escrow holds ${money(BigInt(intent.amountMinor), offer)} until delivery is approved, refunded or resolved.`
-            : 'Your wallet will ask you to sign this acceptance. No funds move when you accept.'}
-        </p>
-        <dl className="bfj-dl bfj-dl--intent" aria-label="What you are signing">
-          <dt>Action</dt>
-          <dd>{isFund ? 'Fund escrow' : 'Accept terms'}</dd>
-          <dt>Agreement</dt>
-          <dd>
-            {intent.pactId} · revision {intent.offerRevision} · {intent.network}
-          </dd>
-          <dt>Terms fingerprint</dt>
-          <dd>
-            <code className="bfj-code">{intent.termsDigest}</code>
-          </dd>
-          <dt>Escrow deposit</dt>
-          <dd>{money(BigInt(intent.amountMinor), offer)}</dd>
-          <dt>Total from your wallet</dt>
-          <dd>{money(BigInt(intent.buyerDebitMinor), offer)}</dd>
-          <dt>Escrow</dt>
-          <dd>
-            {intent.escrowAddress ? (
-              <code className="bfj-code">{intent.escrowAddress}</code>
-            ) : (
-              'Not set up yet'
-            )}
-          </dd>
-          <dt>Policy</dt>
-          <dd>
-            {intent.policyId} v{intent.policyVersion}
-          </dd>
-          <dt>Intent fingerprint</dt>
-          <dd>
-            <code className="bfj-code">{intent.intentDigest}</code>
-          </dd>
-        </dl>
-        <label className="bfj-consent" htmlFor={consentId}>
-          <input
-            id={consentId}
-            type="checkbox"
-            checked={agreed}
-            onChange={(event) => setAgreed(event.target.checked)}
-          />
-          <span>
+        <div className="bfj-dialog-body">
+          <h3 id={titleId} ref={headingRef} tabIndex={-1}>
+            {isFund ? 'Confirm payment into escrow' : 'Confirm acceptance of terms'}
+          </h3>
+          <p>
             {isFund
-              ? 'I understand this payment goes into escrow and is not sent to the seller until the agreement says so.'
-              : 'I have read these terms, amounts, the resolver and the cancellation policy, and I accept them.'}
-          </span>
-        </label>
-        <div className="bfj-actions">
-          <button
-            type="button"
-            className="bfj-button bfj-button--primary"
-            disabled={!agreed || busy}
-            onClick={onConfirm}
-          >
-            {isFund ? 'Sign and pay' : 'Sign and accept'}
-          </button>
-          <button type="button" className="bfj-button" disabled={busy} onClick={onCancel}>
-            Cancel
-          </button>
+              ? `Your wallet will ask you to send ${money(BigInt(intent.buyerDebitMinor), offer)} plus a network fee of up to ${xlmFee(BigInt(intent.networkFeeMaxStroops))}. The escrow holds ${money(BigInt(intent.amountMinor), offer)} until delivery is approved, refunded or resolved.`
+              : 'Your wallet will ask you to sign this acceptance. No funds move when you accept.'}
+          </p>
+          <dl className="bfj-dl bfj-dl--intent" aria-label="What you are signing">
+            <dt>Action</dt>
+            <dd>{isFund ? 'Fund escrow' : 'Accept terms'}</dd>
+            <dt>Agreement</dt>
+            <dd>
+              {intent.pactId} · revision {intent.offerRevision} · {intent.network}
+            </dd>
+            <dt>Terms fingerprint</dt>
+            <dd>
+              <code className="bfj-code">{intent.termsDigest}</code>
+            </dd>
+            <dt>Escrow deposit</dt>
+            <dd>{money(BigInt(intent.amountMinor), offer)}</dd>
+            <dt>Total from your wallet</dt>
+            <dd>{money(BigInt(intent.buyerDebitMinor), offer)}</dd>
+            <dt>Escrow</dt>
+            <dd>
+              {intent.escrowAddress ? (
+                <code className="bfj-code">{intent.escrowAddress}</code>
+              ) : (
+                'Not set up yet'
+              )}
+            </dd>
+            <dt>Policy</dt>
+            <dd>
+              {intent.policyId} v{intent.policyVersion}
+            </dd>
+            <dt>Intent fingerprint</dt>
+            <dd>
+              <code className="bfj-code">{intent.intentDigest}</code>
+            </dd>
+          </dl>
+        </div>
+        <div className="bfj-dialog-footer">
+          <label className="bfj-consent" htmlFor={consentId}>
+            <input
+              id={consentId}
+              type="checkbox"
+              checked={agreed}
+              onChange={(event) => setAgreed(event.target.checked)}
+            />
+            <span>
+              {isFund
+                ? 'I understand this payment goes into escrow and is not sent to the seller until the agreement says so.'
+                : 'I have read these terms, amounts, the resolver and the cancellation policy, and I accept them.'}
+            </span>
+          </label>
+          <div className="bfj-actions">
+            <button
+              type="button"
+              className="bfj-button bfj-button--primary"
+              disabled={!agreed || busy}
+              onClick={onConfirm}
+            >
+              {isFund ? 'Sign and pay' : 'Sign and accept'}
+            </button>
+            <button type="button" className="bfj-button" disabled={busy} onClick={onCancel}>
+              Cancel
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -436,11 +451,42 @@ export function BuyerFundingJourney({
   maxStalenessMs,
   statusPollMs,
 }: BuyerFundingJourneyProps) {
+  const lastStatusCheckOkRef = useRef<boolean>(true);
+  const lastOfferFetchOkRef = useRef<boolean>(true);
+
+  const observedGateway = useMemo<BuyerFundingGateway>(
+    () => ({
+      fetchOffer: async (pactId, signal) => {
+        try {
+          const result = await gateway.fetchOffer(pactId, signal);
+          lastOfferFetchOkRef.current = true;
+          return result;
+        } catch (err) {
+          lastOfferFetchOkRef.current = false;
+          throw err;
+        }
+      },
+      acceptTerms: (req) => gateway.acceptTerms(req),
+      fundEscrow: (req) => gateway.fundEscrow(req),
+      getFundingStatus: async (req) => {
+        try {
+          const result = await gateway.getFundingStatus(req);
+          lastStatusCheckOkRef.current = true;
+          return result;
+        } catch (err) {
+          lastStatusCheckOkRef.current = false;
+          throw err;
+        }
+      },
+    }),
+    [gateway],
+  );
+
   const journey = useBuyerFundingJourney({
     link,
     walletAddress,
     walletNetwork,
-    gateway,
+    gateway: observedGateway,
     now,
     maxStalenessMs,
     statusPollMs,
@@ -455,6 +501,30 @@ export function BuyerFundingJourney({
   const current = stepIndex(status, offer);
   const blockText = state.blockReason ? BLOCK_TEXT[state.blockReason] : undefined;
   const busy = status === 'accepting' || status === 'funding_signing';
+  // Only reconcile post-submission unsettled states on wallet return; preserve
+  // in-flight `accepting` / `funding_signing` operations so their settlement
+  // and outstandingFunding key are never cleared prematurely by a refresh.
+  const activePendingAction =
+    status === 'funding_submitted' || status === 'funding_unknown' ? status : null;
+  const hasOutstandingFunding = state.outstandingFunding !== null;
+
+  const { walletReturn, dismissWalletReturn } = useMobileWalletReturn({
+    activePendingAction,
+    walletConnected: Boolean(walletAddress),
+    onReturnReconcile: async () => {
+      if (hasOutstandingFunding) {
+        lastStatusCheckOkRef.current = false;
+        await journey.checkFundingStatus();
+        return lastStatusCheckOkRef.current;
+      }
+      lastOfferFetchOkRef.current = false;
+      await journey.refresh();
+      return lastOfferFetchOkRef.current;
+    },
+    now,
+    staleAfterMs: maxStalenessMs,
+  });
+
   const rootRef = useRef<HTMLElement>(null);
   const fallbackFocus = () =>
     rootRef.current?.querySelector<HTMLElement>('.bfj-actions--footer button') ??
@@ -527,6 +597,39 @@ export function BuyerFundingJourney({
       </div>
 
       {notice ? <NoticeBanner notice={notice} onDismiss={journey.dismissNotice} /> : null}
+
+      {walletReturn.message ? (
+        <div
+          className={`bfj-notice bfj-notice--${walletReturn.status === 'returned_reconciling' ? 'info' : 'warning'}`}
+          role={walletReturn.status === 'returned_reconciling' ? 'status' : 'alert'}
+          data-wallet-return-status={walletReturn.status}
+        >
+          <p>{walletReturn.message}</p>
+          <div className="bfj-actions">
+            {walletReturn.status === 'returned_disconnected' && onConnectWallet ? (
+              <button
+                type="button"
+                className="bfj-button bfj-button--primary"
+                onClick={onConnectWallet}
+              >
+                Reconnect wallet
+              </button>
+            ) : null}
+            {walletReturn.status === 'returned_stale' || walletReturn.status === 'failed' ? (
+              <button
+                type="button"
+                className="bfj-button bfj-button--primary"
+                onClick={() => void journey.refresh()}
+              >
+                Refresh now
+              </button>
+            ) : null}
+            <button type="button" className="bfj-link-button" onClick={dismissWalletReturn}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {status === 'loading' && !offer ? <div className="bfj-skeleton" aria-hidden="true" /> : null}
 

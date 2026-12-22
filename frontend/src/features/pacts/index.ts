@@ -160,6 +160,29 @@ export * from './sellerProfileFixtures';
 export * from './sellerProfilePresentation';
 export * from './sellerProfileWorkflow';
 
+export {
+  DEFAULT_WALLET_RETURN_STALE_MS,
+  MOBILE_KEYBOARD_THRESHOLD_PX,
+  MOBILE_MIN_TOUCH_TARGET_PX,
+  MOBILE_NARROW_BREAKPOINT_PX,
+  beginMobileWalletHandoff,
+  completeMobileWalletReconcile,
+  computeViewportMetrics,
+  createInitialWalletReturnState,
+  normalizeMobileFileSelection,
+  resolveMobileWalletReturn,
+  toSafeMobileDiagnostic,
+  type MobileViewportMetrics,
+  type SafeMobileDiagnosticEvent,
+  type WalletReturnSnapshot,
+  type WalletReturnStatus,
+} from './mobileTouchSupport';
+export {
+  useMobileViewport,
+  useMobileWalletReturn,
+  type UseMobileWalletReturnOptions,
+  type UseMobileWalletReturnResult,
+} from './useMobileTouchSupport';
 export { RoleAwareHomeInbox, type RoleAwareHomeInboxProps } from './RoleAwareHomeInbox';
 export { PasskeyOnboardingPanel, type PasskeyOnboardingPanelProps } from './PasskeyOnboardingPanel';
 export {

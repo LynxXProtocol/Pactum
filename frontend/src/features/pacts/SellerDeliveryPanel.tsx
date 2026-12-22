@@ -19,6 +19,8 @@ import {
   toUploadableFile,
   type DeliveryViewState,
 } from './deliveryWorkflow';
+import { MOBILE_MIN_TOUCH_TARGET_PX, normalizeMobileFileSelection } from './mobileTouchSupport';
+import { useMobileViewport } from './useMobileTouchSupport';
 
 export interface SellerDeliveryPanelProps {
   pactId: string;
@@ -55,7 +57,8 @@ const cardStyle = {
 };
 
 const buttonStyle = {
-  padding: '9px 14px',
+  padding: '10px 14px',
+  minHeight: `${MOBILE_MIN_TOUCH_TARGET_PX}px`,
   borderRadius: '9px',
   border: '1px solid var(--border, #cbd5e1)',
   background: 'var(--surface, #ffffff)',
@@ -63,6 +66,7 @@ const buttonStyle = {
   fontWeight: 700,
   fontSize: '13px',
   cursor: 'pointer',
+  touchAction: 'manipulation' as const,
 };
 
 const primaryButtonStyle = {
@@ -127,6 +131,8 @@ export function SellerDeliveryView({
   onOpenEvidence,
   localError,
 }: SellerDeliveryViewProps) {
+  const viewport = useMobileViewport();
+
   if (state.phase === 'wallet_disconnected') {
     return (
       <Wrapper>
@@ -326,9 +332,9 @@ export function SellerDeliveryView({
             accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.zip,application/pdf,image/png,image/jpeg,image/webp,text/plain,application/zip"
             disabled={upload.status === 'uploading'}
             onChange={(event: ChangeEvent<HTMLInputElement>) =>
-              onFileChange?.(event.target.files?.[0] ?? null)
+              onFileChange?.(normalizeMobileFileSelection(event.currentTarget))
             }
-            style={{ maxWidth: '100%' }}
+            style={{ maxWidth: '100%', minHeight: `${MOBILE_MIN_TOUCH_TARGET_PX}px`, fontSize: '16px' }}
           />
           <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary, #64748b)' }}>
             Max 25 MB. Files are private: they are never exposed through a public link.
@@ -529,23 +535,29 @@ export function SellerDeliveryView({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delivery-confirm-title"
+          data-keyboard-open={viewport.keyboardOpen ? 'true' : 'false'}
           style={{
             position: 'fixed',
             inset: 0,
             zIndex: 1000,
             background: 'rgba(2, 6, 23, 0.6)',
             display: 'flex',
-            alignItems: 'center',
+            alignItems: viewport.isNarrowScreen ? 'flex-end' : 'center',
             justifyContent: 'center',
-            padding: '16px',
+            padding: viewport.isNarrowScreen ? '8px' : '16px',
+            paddingBottom:
+              viewport.keyboardInsetPx > 0
+                ? `${viewport.keyboardInsetPx + 12}px`
+                : 'max(16px, env(safe-area-inset-bottom, 0px))',
           }}
         >
           <div
             style={{
               ...cardStyle,
               width: 'min(440px, 100%)',
-              maxHeight: '90vh',
+              maxHeight: 'calc(100dvh - 24px)',
               overflowY: 'auto',
+              overscrollBehavior: 'contain',
               boxShadow: '0 24px 60px rgba(0,0,0,0.25)',
             }}
           >
