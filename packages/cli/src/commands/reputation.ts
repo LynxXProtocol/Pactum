@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { StrKey } from '@stellar/stellar-sdk';
-import { PactumClient } from '@pactum/sdk';
+import { PactumClient, PaidHistoryClient, PaidHistoryError, getPublicReceiptExplorerLinks } from '@pactum/sdk';
 import { getStoredCredentials } from '../config.js';
 import {
   LEGACY_SCORE_MODELS,
@@ -35,12 +35,13 @@ export function createReputationCommand(): Command {
 
   repCmd
     .command('get')
-    .description('Fetches and prints the reputation score for a Stellar address')
+    .description('Fetches reputation (legacy on-chain counters by default) or paid-history profile')
     .argument('[address]', 'Stellar public address (starts with G, 56 characters)')
     .option('-n, --network <network>', 'Stellar network (testnet, standalone, mainnet)')
     .option('--rpc-url <url>', 'Custom Soroban RPC URL')
     .option('--contract-id <id>', 'Custom Pactum Registry Contract ID')
-    .option('--api-url <url>', 'Backend API URL for cached/extended metrics')
+    .option('--api-url <url>', 'Backend API URL for paid-history and legacy fallback')
+    .option('--history <type>', 'History type: legacy (default) or paid')
     .option('--json', 'Output results as JSON')
     .action(
       async (
@@ -50,6 +51,7 @@ export function createReputationCommand(): Command {
           rpcUrl?: string;
           contractId?: string;
           apiUrl?: string;
+          history?: string;
           json?: boolean;
         },
       ) => {
@@ -88,132 +90,208 @@ export function createReputationCommand(): Command {
         }
 
         const network = options.network ?? creds.network ?? 'testnet';
+        const historyType = (options.history ?? 'legacy').toLowerCase();
+        const apiBase = (options.apiUrl || process.env.PACTUM_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+        if (historyType !== 'paid' && historyType !== 'legacy') {
+          const errorMsg = `Invalid --history "${options.history}". Use "paid" or "legacy".`;
+          if (options.json) { console.error(JSON.stringify({ error: errorMsg }, null, 2)); }
+          else { console.error(chalk.red(`\n✖ Error: ${errorMsg}\n`)); }
+          process.exitCode = 1;
+          return;
+        }
+
+        if (historyType === 'legacy') {
+          try {
+            const client = new PactumClient({
+              network: network as any,
+              rpcUrl: options.rpcUrl,
+              contractId: options.contractId,
+            });
+
+            const reputation = await client.getReputation(address);
+            const fulfilled = Number(reputation.fulfilledCount);
+            const late = Number(reputation.lateCount);
+            const breached = Number(reputation.breachedCount);
+            const deterministic = computeDeterministicReputation({ fulfilled, late, breached });
+            const total = deterministic.sampleSize;
+            const score = calculateTrustScore(fulfilled, late, breached);
+            const legacyScore = labelLegacyScore(
+              LEGACY_SCORE_MODELS.CLI_OUTCOMES,
+              score,
+              deterministic.sampleSize,
+            );
+
+            if (options.json) {
+              console.log(JSON.stringify({
+                address,
+                network,
+                policyVersion: deterministic.policyVersion,
+                sampleSize: deterministic.sampleSize,
+                ratesBasisPoints: deterministic.ratesBasisPoints,
+                ratesPercent: deterministic.ratesPercent,
+                score,
+                legacyScore,
+                reputation: { fulfilled, late, breached, total },
+                historyType: 'legacy',
+                source: 'on-chain',
+              }, null, 2));
+              return;
+            }
+
+            console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Legacy Reputation (on-chain)\n'));
+            console.log(chalk.yellow('  Legacy view: raw outcome counters/legacy score. Not paid-history eligibility (pact-005.v1).'));
+            console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
+            console.log(`  ${chalk.gray('Network:')}          ${chalk.magenta(network)}`);
+            console.log(`  ${chalk.gray('History Type:')}     ${chalk.cyan('legacy (on-chain counters)')}`);
+            console.log(`  ${chalk.gray('Policy Version:')}   ${chalk.cyan(deterministic.policyVersion)}`);
+            console.log(`  ${chalk.gray('Sample Size:')}      ${chalk.bold(deterministic.sampleSize)} commitments`);
+            console.log(`  ${chalk.gray('On-Time Rate:')}     ${chalk.bold(`${deterministic.ratesPercent.onTimePercent}%`)} (${deterministic.ratesBasisPoints.onTimeRateBps} bps)`);
+            console.log(`  ${chalk.gray('Legacy Score:')}     ${formatTrustScoreBadge(score)} ${chalk.dim(`[${legacyScore.model}]`)}\n`);
+            console.log(chalk.bold('  Fulfillment Breakdown:'));
+            console.log(`    ${chalk.green('✔ Fulfilled:')}    ${chalk.bold(fulfilled)} commitments`);
+            console.log(`    ${chalk.yellow('▲ Late:')}         ${chalk.bold(late)} commitments`);
+            console.log(`    ${chalk.red('✖ Breached:')}     ${chalk.bold(breached)} commitments`);
+            console.log(`    ${chalk.gray('━ Total Volume:')}  ${chalk.bold(total)} historical commitments\n`);
+          } catch (error: any) {
+            try {
+              const res = await fetch(`${apiBase}/reputation/${address}`);
+              if (res.ok) {
+                const data = (await res.json()) as any;
+                const fulfilled = Number(data.fulfilled ?? 0);
+                const late = Number(data.late ?? 0);
+                const breached = Number(data.breached ?? 0);
+                const total = fulfilled + late + breached;
+                const score = calculateTrustScore(fulfilled, late, breached);
+                if (options.json) {
+                  console.log(JSON.stringify({ address, network, historyType: 'legacy', source: 'backend-api', score, reputation: { ...data, fulfilled, late, breached, total } }, null, 2));
+                  return;
+                }
+                console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Legacy Reputation (API fallback)\n'));
+                console.log(chalk.yellow('  Legacy view: not paid-history eligibility (pact-005.v1).'));
+                console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
+                console.log(`  ${chalk.gray('History Type:')}     ${chalk.cyan('legacy (backend counters)')}`);
+                console.log(`  ${chalk.gray('Legacy Score:')}     ${formatTrustScoreBadge(score)}\n`);
+                console.log(chalk.bold('  Fulfillment Breakdown:'));
+                console.log(`    ${chalk.green('✔ Fulfilled:')}    ${chalk.bold(fulfilled)} commitments`);
+                console.log(`    ${chalk.yellow('▲ Late:')}         ${chalk.bold(late)} commitments`);
+                console.log(`    ${chalk.red('✖ Breached:')}     ${chalk.bold(breached)} commitments`);
+                console.log(`    ${chalk.gray('━ Total Volume:')}  ${chalk.bold(total)} historical commitments\n`);
+                return;
+              }
+            } catch { /* ignore fallback */ }
+            const msg = error?.message || String(error);
+            if (options.json) { console.error(JSON.stringify({ error: msg, historyType: 'legacy' }, null, 2)); }
+            else { console.error(chalk.red(`\n✖ Failed to fetch legacy reputation: ${msg}\n`)); }
+            process.exitCode = 1;
+          }
+          return;
+        }
 
         try {
-          // 1. Fetch on-chain reputation data via @pactum/sdk
-          const client = new PactumClient({
-            network: network as any,
-            rpcUrl: options.rpcUrl,
-            contractId: options.contractId,
-          });
-
-          const reputation = await client.getReputation(address);
-          const fulfilled = Number(reputation.fulfilledCount);
-          const late = Number(reputation.lateCount);
-          const breached = Number(reputation.breachedCount);
-          const deterministic = computeDeterministicReputation({ fulfilled, late, breached });
-          const total = deterministic.sampleSize;
-          const score = calculateTrustScore(fulfilled, late, breached);
-          const legacyScore = labelLegacyScore(
-            LEGACY_SCORE_MODELS.CLI_OUTCOMES,
-            score,
-            deterministic.sampleSize,
-          );
-
+          const history = new PaidHistoryClient(apiBase);
+          const profile = await history.getPaidHistory(address);
           if (options.json) {
-            console.log(
-              JSON.stringify(
-                {
-                  address,
-                  network,
-                  policyVersion: deterministic.policyVersion,
-                  sampleSize: deterministic.sampleSize,
-                  ratesBasisPoints: deterministic.ratesBasisPoints,
-                  ratesPercent: deterministic.ratesPercent,
-                  score,
-                  legacyScore,
-                  reputation: {
-                    fulfilled,
-                    late,
-                    breached,
-                    total,
-                  },
-                },
-                null,
-                2,
-              ),
-            );
+            console.log(JSON.stringify({ address, network, historyType: 'paid-history', source: 'backend-api', ...profile }, null, 2));
             return;
           }
 
-          console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Reputation Scorecard\n'));
+          console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Paid History (pact-005.v1)\n'));
           console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
           console.log(`  ${chalk.gray('Network:')}          ${chalk.magenta(network)}`);
-          console.log(`  ${chalk.gray('Policy Version:')}   ${chalk.cyan(deterministic.policyVersion)}`);
-          console.log(`  ${chalk.gray('Sample Size:')}      ${chalk.bold(deterministic.sampleSize)} commitments`);
-          console.log(
-            `  ${chalk.gray('On-Time Rate:')}     ${chalk.bold(`${deterministic.ratesPercent.onTimePercent}%`)} (${deterministic.ratesBasisPoints.onTimeRateBps} bps)`,
-          );
-          console.log(`  ${chalk.gray('Legacy Score:')}     ${formatTrustScoreBadge(score)} ${chalk.dim(`[${legacyScore.model}]`)}\n`);
-
-          console.log(chalk.bold('  Fulfillment Breakdown:'));
-          console.log(`    ${chalk.green('✔ Fulfilled:')}    ${chalk.bold(fulfilled)} commitments`);
-          console.log(`    ${chalk.yellow('▲ Late:')}         ${chalk.bold(late)} commitments`);
-          console.log(`    ${chalk.red('✖ Breached:')}     ${chalk.bold(breached)} commitments`);
-          console.log(
-            `    ${chalk.gray('━ Total Volume:')}  ${chalk.bold(total)} historical commitments\n`,
-          );
-        } catch (error: any) {
-          // Fallback: Try backend API if Soroban RPC is unreachable / offline
-          try {
-            const apiBase = options.apiUrl || process.env.PACTUM_API_URL || 'http://localhost:3000';
-            const res = await fetch(`${apiBase}/reputation/${address}`);
-            if (res.ok) {
-              const data = (await res.json()) as any;
-              const fulfilled = Number(data.fulfilled ?? 0);
-              const late = Number(data.late ?? 0);
-              const breached = Number(data.breached ?? 0);
-              const total = fulfilled + late + breached;
-              const score = calculateTrustScore(fulfilled, late, breached);
-
-              if (options.json) {
-                console.log(
-                  JSON.stringify(
-                    {
-                      address,
-                      network,
-                      score,
-                      reputation: { ...data, fulfilled, late, breached, total },
-                      source: 'backend-api',
-                    },
-                    null,
-                    2,
-                  ),
-                );
-                return;
-              }
-
-              console.log(chalk.bold.cyan('\n  Pactum Trust Layer — Reputation Scorecard (API)\n'));
-              console.log(`  ${chalk.gray('Target Address:')}   ${chalk.bold.white(address)}`);
-              console.log(`  ${chalk.gray('Trust Score:')}      ${formatTrustScoreBadge(score)}\n`);
-              console.log(chalk.bold('  Fulfillment Breakdown:'));
-              console.log(
-                `    ${chalk.green('✔ Fulfilled:')}    ${chalk.bold(fulfilled)} commitments`,
-              );
-              console.log(`    ${chalk.yellow('▲ Late:')}         ${chalk.bold(late)} commitments`);
-              console.log(
-                `    ${chalk.red('✖ Breached:')}     ${chalk.bold(breached)} commitments`,
-              );
-              console.log(
-                `    ${chalk.gray('━ Total Volume:')}  ${chalk.bold(total)} historical commitments\n`,
-              );
-              return;
-            }
-          } catch {
-            // Ignore fallback error and report original error below
+          console.log(`  ${chalk.gray('History Type:')}     ${chalk.cyan('paid-history (verified settlement outcomes)')}`);
+          console.log(`  ${chalk.gray('Policy Version:')}   ${chalk.cyan(profile.policyVersion)}`);
+          const eligibility = profile.eligible ? chalk.green('Eligible') : chalk.yellow('Not eligible');
+          console.log(`  ${chalk.gray('Eligibility:')}      ${eligibility}`);
+          if (profile.reasonCodes.length > 0) {
+            console.log(`  ${chalk.gray('Reason Codes:')}     ${chalk.yellow(profile.reasonCodes.join(', '))}`);
           }
-
+          console.log(`  ${chalk.gray('Legacy Counter:')}   ${chalk.dim('not computed for paid-history; use --history legacy for old on-chain counters')}\n`);
+          console.log(chalk.bold('  Qualifying (counted):'));
+          console.log(`    ${chalk.green('✔ Paid on time:')}  ${chalk.bold(profile.qualifying.paidOnTime)}`);
+          console.log(`    ${chalk.yellow('▲ Paid late:')}     ${chalk.bold(profile.qualifying.late)}`);
+          console.log(`    ${chalk.cyan('◑ Split resolved:')} ${chalk.bold(profile.qualifying.splitResolved)}`);
+          console.log(`    ${chalk.gray('━ Total counted:')} ${chalk.bold(profile.qualifying.total)} (distinct counterparties: ${profile.qualifying.distinctCounterparties})`);
+          console.log(chalk.bold('\n  Categories (outcomes, not work quality):'));
+          console.log(`    Paid: ${profile.categories.paid}  Late: ${profile.categories.late}  Split: ${profile.categories.splitResolved}  Refunded: ${profile.categories.refunded}  Disputed: ${profile.categories.disputed}  Cancelled: ${profile.categories.cancelled}  Legacy: ${profile.categories.legacy}`);
+          console.log(chalk.bold('\n  Diagnostics:'));
+          console.log(`    Input: ${profile.diagnostics.inputRecords}  Accepted: ${profile.diagnostics.acceptedRecords}  Rejected: ${profile.diagnostics.rejectedRecords}  Duplicates ignored: ${profile.diagnostics.duplicateRecordsIgnored}\n`);
+        } catch (error: any) {
+          const paidError = error instanceof PaidHistoryError ? error : null;
           const msg = error?.message || String(error);
           if (options.json) {
-            console.error(JSON.stringify({ error: msg }, null, 2));
+            console.error(JSON.stringify({ error: msg, historyType: 'paid-history', code: paidError?.code ?? null, status: paidError?.status ?? null }, null, 2));
             process.exitCode = 1;
             return;
           }
-          console.error(chalk.red(`\n✖ Failed to fetch reputation: ${msg}\n`));
+          console.error(chalk.red(`\n✖ Failed to fetch paid history: ${msg}`));
+          if (paidError?.code === 'NOT_FOUND') {
+            console.error(chalk.gray('  No paid-history profile found for this address (or service returned not found).'));
+          } else if (paidError?.code === 'PRIVATE') {
+            console.error(chalk.gray('  Paid history is private/requires authorization for this request.'));
+          } else if (paidError?.code === 'UNAVAILABLE') {
+            console.error(chalk.gray(`  Check API URL (${apiBase}) and service availability.`));
+          } else {
+            console.error(chalk.gray(`  Check API URL (${apiBase}) or use --history legacy for on-chain counters.`));
+          }
+          console.error('');
           process.exitCode = 1;
         }
       },
     );
 
+  repCmd
+    .command('receipt')
+    .description('Inspect a consented public completion receipt by token')
+    .argument('<token>', 'Public receipt token (43 chars)')
+    .option('--api-url <url>', 'Backend API URL for receipt lookup')
+    .option('--json', 'Output results as JSON')
+    .action(async (token: string, options: { apiUrl?: string; json?: boolean }) => {
+      const apiBase = (options.apiUrl || process.env.PACTUM_API_URL || 'http://localhost:3000').replace(/\/$/, '');
+      try {
+        const history = new PaidHistoryClient(apiBase);
+        const receipt = await history.getPublicReceipt(token.trim());
+        const links = getPublicReceiptExplorerLinks(receipt);
+        if (options.json) {
+          console.log(JSON.stringify({
+            historyType: 'public-receipt',
+            receiptType: receipt.version,
+            network: receipt.network,
+            outcome: receipt.outcome,
+            contractId: receipt.contractId,
+            transactionHash: receipt.transactionHash,
+            explorer: links,
+          }, null, 2));
+          return;
+        }
+        console.log(chalk.bold.cyan('\n  Pactum — Public Completion Receipt\n'));
+        console.log(`  ${chalk.gray('History Type:')}     ${chalk.cyan('public-receipt (consented settlement evidence)')}`);
+        console.log(`  ${chalk.gray('Receipt Version:')}  ${chalk.cyan(receipt.version)}`);
+        console.log(`  ${chalk.gray('Network:')}          ${chalk.magenta(receipt.network)}`);
+        console.log(`  ${chalk.gray('Outcome:')}          ${chalk.bold(receipt.outcome)}`);
+        console.log(`  ${chalk.gray('Contract:')}         ${chalk.white(receipt.contractId)}`);
+        console.log(`  ${chalk.gray('Transaction:')}      ${chalk.white(receipt.transactionHash)}`);
+        console.log(`  ${chalk.gray('Contract Link:')}    ${chalk.blue(links.contract)}`);
+        console.log(`  ${chalk.gray('Tx Link:')}          ${chalk.blue(links.transaction)}\n`);
+      } catch (error: any) {
+        const paidError = error instanceof PaidHistoryError ? error : null;
+        const msg = error?.message || String(error);
+        if (options.json) {
+          console.error(JSON.stringify({ error: msg, historyType: 'public-receipt', code: paidError?.code ?? null, status: paidError?.status ?? null }, null, 2));
+          process.exitCode = 1;
+          return;
+        }
+        console.error(chalk.red(`\n✖ Failed to fetch receipt: ${msg}`));
+        if (paidError?.code === 'INVALID_REQUEST') {
+          console.error(chalk.gray('  Receipt token must be a valid 43-character token.'));
+        } else if (paidError?.code === 'NOT_FOUND') {
+          console.error(chalk.gray('  Receipt not found, revoked, or expired.'));
+        } else {
+          console.error(chalk.gray(`  Check API URL (${apiBase}) and token.`));
+        }
+        console.error('');
+        process.exitCode = 1;
+      }
+    });
   return repCmd;
 }

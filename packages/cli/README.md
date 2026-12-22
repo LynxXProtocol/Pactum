@@ -7,7 +7,8 @@
 ## 📦 Features
 
 - 🔐 **Secure Local Keychain (`auth`)**: Securely stores Stellar private keys in `~/.pactum/config.json` with strict POSIX `0600` file permissions.
-- 🏆 **On-Chain Reputation (`reputation get`)**: Inspect real-time Soroban trust scores and commitment fulfillment history (fulfilled, late, breached).
+- 🏆 **Reputation (`reputation get`)**: Inspect legacy on-chain outcome counters/score (`--history legacy`, default) or paid-history eligibility/profile (`--history paid`, `pact-005.v1`) without computing a misleading legacy score for paid profiles.
+- 🧾 **Receipt Inspection (`reputation receipt`)**: Inspect a consented public completion receipt and print verifiable Stellar explorer links with network/history type.
 - 📋 **Formatted Commitments Table (`commitments list`)**: Print beautiful ASCII tables of recent commitments, counterparties, statuses, and due dates directly in your terminal.
 - ⚡ **Direct SDK Integration**: Built on top of `@pactum/sdk` and Soroban RPC.
 - 🤖 **Machine-Readable JSON**: Pass `--json` to any command for integration into CI/CD, scripts, and Discord/Telegram bots.
@@ -50,40 +51,33 @@ pactum auth SXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
 ---
 
-### 2. Fetch Reputation Score
+### 2. Fetch Reputation / Paid History
 
-Query on-chain reputation stats for any Stellar account:
+Query legacy on-chain reputation (default, backward compatible) or the paid-history profile:
 
 ```bash
-# Query specific address
+# Legacy on-chain counters/score (default)
 pactum reputation get GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
-# Query currently authenticated account
-pactum reputation get
+# Paid-history profile (no legacy score is synthesized)
+pactum reputation get GXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX --history paid --api-url http://localhost:3000
+
+# Inspect a consented public receipt (verifiable links)
+pactum reputation receipt <receipt-token> --api-url http://localhost:3000
 ```
 
 **Options:**
 
-- `-n, --network <network>`: Target network (`testnet`, `standalone`, `mainnet`).
-- `--rpc-url <url>`: Custom Soroban RPC endpoint.
-- `--contract-id <id>`: Custom Pactum registry contract address.
+- `--history <type>`: `legacy` (default) or `paid`.
+- `-n, --network <network>`: Target network (`testnet`, `futurenet`, `mainnet`).
+- `--rpc-url <url>`: Custom Soroban RPC endpoint (legacy mode).
+- `--contract-id <id>`: Custom Pactum registry contract address (legacy mode).
+- `--api-url <url>`: Backend API base URL (paid history/receipt lookup, legacy fallback).
 - `--json`: Output as raw JSON.
 
-**Output Example:**
+**Paid-history JSON fields (API-aligned):** `historyType`, `policyVersion`, `eligible`, `reasonCodes`, `requirements`, `categories` (includes `legacy`), `qualifying`, `diagnostics`. No `score`/`legacyScore` is emitted for `--history paid`.
 
-```text
-  Pactum Trust Layer — Reputation Scorecard
-
-  Target Address:   GB4UFB7S4CZ6YJ4G77HHZX4C3R7L64UK7Q
-  Network:          testnet
-  Trust Score:       92 / 100 (High Trust)
-
-  Fulfillment Breakdown:
-    ✔ Fulfilled:    12 commitments
-    ▲ Late:         1 commitments
-    ✖ Breached:     0 commitments
-    ━ Total Volume: 13 historical commitments
-```
+**Receipt JSON fields:** `historyType` (`public-receipt`), `receiptType` (`pact-public-receipt.v1`), `network`, `outcome`, `contractId`, `transactionHash`, `explorer.transaction`, `explorer.contract`.
 
 ---
 

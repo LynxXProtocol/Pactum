@@ -83,3 +83,13 @@ export {
   PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt,
   type PaidHistoryProfileV1, type PublicCompletionReceiptV1, type PaidHistoryErrorCode,
 } from './paidHistory.js';
+
+export {
+  describePaidHistoryType,
+  describeReceiptHistoryType,
+  getPublicReceiptExplorerLinks,
+  getPublicReceiptExplorerUrl,
+  type PaidHistoryType,
+  type PublicReceiptExplorerLinks,
+  type PublicReceiptKind,
+} from './payments/index.js';

@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { PaidHistoryClient, PaidHistoryError, parsePublicCompletionReceipt } from '../src/paidHistory';
+import { describePaidHistoryType, describeReceiptHistoryType, getPublicReceiptExplorerLinks } from '../src/payments/receipt.js';
 
 const subject = 'G' + 'A'.repeat(55);
 const profile = {
@@ -33,4 +34,15 @@ test('public receipts reject malformed or unsupported evidence', () => {
   const receipt = { version: 'pact-public-receipt.v1', network: 'testnet', contractId: 'C' + 'A'.repeat(55),
     outcome: 'paid', transactionHash: 'a'.repeat(64) };
   assert.deepEqual(parsePublicCompletionReceipt({ ...receipt, terms: 'private' }), receipt);
+});
+
+test('builds verifiable receipt explorer links and distinguishes history/receipt types', () => {
+  const receipt = { version: 'pact-public-receipt.v1', network: 'testnet', contractId: 'C' + 'A'.repeat(55),
+    outcome: 'paid', transactionHash: 'a'.repeat(64) };
+  assert.deepEqual(getPublicReceiptExplorerLinks(receipt), {
+    transaction: `https://stellar.expert/explorer/testnet/tx/${receipt.transactionHash}`,
+    contract: `https://stellar.expert/explorer/testnet/contract/${receipt.contractId}`,
+  });
+  assert.equal(describePaidHistoryType(), 'paid-history');
+  assert.equal(describeReceiptHistoryType(receipt), 'pact-public-receipt.v1:paid');
 });
