@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { publicReceiptEvidence } from './publicReceipts';
+import { PUBLIC_CHAIN_VISIBILITY_NOTICE, publicReceiptEvidence } from './publicReceipts';
 import type { RebuiltPaidHistoryFact } from '../../reputation/paid-history';
 
 const fact: RebuiltPaidHistoryFact = {
@@ -108,6 +108,7 @@ test('consent, concurrent publication, owner revocation and corrected evidence',
     const first = await a.json() as any, second = await b.json() as any;
     assert.equal(first.token, second.token);
     assert.equal(first.sharePath, '/receipt/' + first.token);
+    assert.equal(first.publicChainVisibilityNotice, PUBLIC_CHAIN_VISIBILITY_NOTICE);
     const url = base + '/' + first.token;
     const publicResult = await fetch(url);
     assert.equal(publicResult.headers.get('cache-control'), 'no-store');
@@ -116,7 +117,9 @@ test('consent, concurrent publication, owner revocation and corrected evidence',
     current = { ...fact, excluded: true };
     assert.equal((await fetch(url)).status, 404);
     current = fact;
-    assert.equal((await fetch(url, { method: 'DELETE', headers: { authorization: 'Bearer owner' } })).status, 204);
+    const revoked = await fetch(url, { method: 'DELETE', headers: { authorization: 'Bearer owner' } });
+    assert.equal(revoked.status, 204);
+    assert.equal(revoked.headers.get('x-pactum-public-chain-notice'), PUBLIC_CHAIN_VISIBILITY_NOTICE);
     assert.equal((await fetch(url)).status, 404);
   } finally { await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve())); }
 });
