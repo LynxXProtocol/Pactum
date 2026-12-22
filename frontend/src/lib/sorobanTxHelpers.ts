@@ -18,6 +18,11 @@ import {
 } from './soroban';
 import { decodeSimulationError } from './xdrDecode';
 import { authorizeProtectedAction } from './walletAuthority';
+import { fetchCommitmentById } from './api';
+import {
+  revalidatePactBeforeAction,
+  type PactLiveAction,
+} from '../features/pacts/liveRevalidation';
 import {
   tagMoneyActionError,
   type MoneyActionStage,
@@ -32,6 +37,21 @@ import {
   type MoneyActionIntent,
   type TransactionPreview,
 } from './transactionPreview';
+
+/**
+ * Fail closed before signing or reporting settlement when the live pact record cannot be
+ * verified. Cached or offline data never authorizes these actions.
+ */
+async function assertLivePactRevalidation(action: PactLiveAction, id: number): Promise<void> {
+  const decision = await revalidatePactBeforeAction({
+    action,
+    pactId: String(id),
+    fetcher: (pactId) => fetchCommitmentById(pactId),
+  });
+  if (!decision.allowed) {
+    throw new Error(decision.message);
+  }
+}
 
 /** Maps Soroban method names to preview money actions (PACT-105). */
 const METHOD_ACTIONS: Readonly<Record<string, MoneyAction>> = {
@@ -186,6 +206,9 @@ async function submitGenericSorobanTxUnlocked({
   }
 
   async function runSorobanTx(): Promise<{ hash: string; status: 'SUCCESS' }> {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      throw new Error('You are offline. Live data is required before signing or submitting a transaction.');
+    }
     assertTxSession('preflight');
     onStatusUpdate?.('Initializing Soroban RPC connection pool...');
     const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
@@ -520,10 +543,13 @@ export async function submitAttest(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('report-settlement', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'attest',
     args,
@@ -542,10 +568,13 @@ export async function submitDispute(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('sign', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvString(reason),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'dispute',
     args,
@@ -570,10 +599,13 @@ export async function submitResolve(
   onStatusUpdate: ((msg: string) => void) | undefined,
   previewOptions: TransactionPreviewOptions,
 ) {
-  const args = await beforeSubmission(() => [
+  const args = await beforeSubmission(async () => {
+    await assertLivePactRevalidation('sign', id);
+    return [
     xdr.ScVal.scvU64(xdr.Uint64.fromString(id.toString())),
     xdr.ScVal.scvSymbol(outcome),
-  ]);
+    ];
+  });
   return submitGenericSorobanTx({
     methodName: 'resolve_dispute',
     args,
