@@ -11,7 +11,7 @@
     "copy:migrations": "node -e \"require('fs').cpSync('src/db/migrations','dist/db/migrations',{recursive:true})\"",
     "pretest": "node ../scripts/ci/check-numeric-ids.mjs && cd .. && npm run build --workspace=packages/domain && npm run build --workspace=packages/settlement",
     "check:migrations": "node ../scripts/ci/check-numeric-ids.mjs --migrations-only",
-    "test": "npm run test:indexer && npm run test:relayer && npm run test:crypto && npm run test:attestor && npm run test:health && npm run test:payments && npm run test:pacts && node -r ts-node/register --test src/routes/notifications/preferences.test.ts src/routes/reputation.certificate.test.ts && npm run test:sponsorship",
+    "test": "npm run test:indexer && npm run test:relayer && npm run test:crypto && npm run test:attestor && npm run test:health && npm run test:payments && npm run test:pacts && node -r ts-node/register --test src/routes/notifications/preferences.test.ts src/routes/reputation.certificate.test.ts src/jobs/outbox/outbox.test.ts src/jobs/outbox/deadlineReminders.test.ts && npm run test:sponsorship",
     "test:health": "tsc -p tsconfig.health-test.json && find dist-health-test/src/health -type f -name '*.test.js' -exec node --test {} +",
     "test:payments": "tsc -p tsconfig.payments-test.json && find dist-payments-test/src/payments dist-payments-test/src/ws -type f -name '*.test.js' -exec node --test {} +",
     "test:indexer": "tsc -p tsconfig.indexer-test.json && find dist-indexer-test/src -type f -name '*.test.js' -exec node --test {} +",

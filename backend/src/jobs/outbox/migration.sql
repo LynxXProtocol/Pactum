@@ -1,4 +1,5 @@
 -- Durable Transactional Job Outbox Schema (Issue #500 / PACT-076)
+-- PACT-084 (#435): scheduled deadline reminders and cancellable obsolete jobs.
 -- Commits outbox jobs atomically alongside domain state transitions with
 -- tenant-scoped deduplication, lease fencing, exponential backoff, and DLQ inspection.
 
@@ -10,7 +11,7 @@ CREATE TABLE IF NOT EXISTS job_outbox (
   settlement_id     TEXT,
   payload_json      JSONB NOT NULL,
   status            TEXT NOT NULL DEFAULT 'pending'
-                    CHECK (status IN ('pending', 'leased', 'completed', 'dead_letter')),
+                    CHECK (status IN ('pending', 'leased', 'completed', 'dead_letter', 'cancelled')),
   attempts          INT NOT NULL DEFAULT 0,
   max_attempts      INT NOT NULL DEFAULT 5,
   next_attempt_at   TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -29,6 +30,9 @@ CREATE INDEX IF NOT EXISTS idx_job_outbox_claimable
 
 CREATE INDEX IF NOT EXISTS idx_job_outbox_tenant_status
   ON job_outbox (tenant_id, status, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_job_outbox_type_claimable
+  ON job_outbox (job_type, status, next_attempt_at, lease_expires_at);
 
 CREATE TABLE IF NOT EXISTS job_outbox_audit (
   id           TEXT PRIMARY KEY,
