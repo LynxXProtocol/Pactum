@@ -37,6 +37,8 @@ import {
   type MoneyAction,
 } from '../lib/transactionPreview';
 import { TransactionPreviewSummary } from '../features/pacts/components/TransactionPreviewDialog';
+import { StatusBadge } from './StatusBadge';
+import { resolveMobileFlowPaymentState } from '../lib/statusPresentation';
 
 /** Decimal fixture amount -> exact atomic amount (7 decimals), no floats. */
 function toAtomicAmount(decimal: string): string {
@@ -98,11 +100,14 @@ function statusTone(status: Pact['status']): string {
 }
 
 function StatusChip({ status }: { status: Pact['status'] }) {
+  const { paymentState } = resolveMobileFlowPaymentState(status);
   return (
-    <span className={`pact-chip tone-${statusTone(status)}`}>
-      <span className="pact-chip-dot" aria-hidden="true" />
-      {status}
-    </span>
+    <StatusBadge
+      status={paymentState}
+      label={status}
+      size="sm"
+      className={`pact-chip tone-${statusTone(status)}`}
+    />
   );
 }
 

@@ -1,4 +1,8 @@
-import { createPublicReceiptsRouter, PostgresReceiptLinkStore } from './routes/pacts/publicReceipts';
+import {
+  createPublicReceiptsRouter,
+  PostgresReceiptLinkStore,
+} from './routes/pacts/publicReceipts';
+import { createPaymentReceiptsRouter } from './routes/pacts/paymentReceipts';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -36,11 +40,7 @@ import {
   PostgresPaidHistoryProjectorStore,
 } from './reputation/paid-history';
 import { createRedisClientFromEnv, ReputationCache } from './cache/reputationCache';
-import {
-  checkReadiness,
-  toReadinessResponse,
-  ReadinessOptions,
-} from './health/readiness';
+import { checkReadiness, toReadinessResponse, ReadinessOptions } from './health/readiness';
 import { createOpenApiRouter } from './openapi/openapi';
 import { errorHandler } from './middleware/errorHandler';
 import { redactReceiptPath } from './middleware/receiptPath';
@@ -48,6 +48,10 @@ import { requestLogger } from './middleware/requestLogger';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { createSupportRouter } from './payments/supportRoutes';
 import { SupportLookupService } from './payments/supportLookup';
+import { createProtectedActionsRouter } from './payments/protectedActionsRoutes';
+import { requireAuth } from './auth/middleware';
+import feeSponsorshipRouter from './routes/sponsorship';
+import { createRateLimitStore } from './payments/rateLimit';
 import { logger } from './logger/logger';
 import { InMemoryPactStore, InMemoryPolicyStore, PaymentPactService } from './payments/service';
 import { PostgresDeliveryRevisionStore } from './payments/deliveryStore';
@@ -205,7 +209,9 @@ app.use((req, res, next) => {
   const start = Date.now();
   res.on('finish', () => {
     const duration = (Date.now() - start) / 1000;
-    httpRequestDuration.labels(req.method, redactReceiptPath(req.path), res.statusCode.toString()).observe(duration);
+    httpRequestDuration
+      .labels(req.method, redactReceiptPath(req.path), res.statusCode.toString())
+      .observe(duration);
   });
   next();
 });
@@ -252,6 +258,9 @@ redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {
   ttlSeconds: Number(process.env.REPUTATION_CACHE_TTL_SECONDS ?? 300),
 });
+// Distributed rate-limit store (PACT-083). Uses Redis when available and
+// degrades to process-local limits with explicit degraded headers when not.
+const actionRateLimitStore = createRateLimitStore(redis);
 
 // ── Paid-history read model: versioned cache + freshness (PACT-126 / #458) ──
 // The cache key embeds the policy version, every projected final fact deletes the
@@ -283,6 +292,20 @@ const publicReceiptsRouter = createPublicReceiptsRouter(
 );
 app.use('/pacts/public-receipts', publicReceiptsRouter);
 app.use('/api/pacts/public-receipts', publicReceiptsRouter);
+
+// Versioned payment receipts (PACT-082 / #433). Settlement snapshots are
+// injected: this tree has no settlement persistence yet, so the source is
+// wired here rather than derived. Unsettled pacts answer 409.
+const paymentSettlementSource = {
+  loadSettlement: async (_pactId: string) => null,
+};
+const paymentReceiptsRouter = createPaymentReceiptsRouter(
+  sharedAuthService,
+  sharedPactStore,
+  paymentSettlementSource,
+);
+app.use('/pacts', paymentReceiptsRouter);
+app.use('/api/pacts', paymentReceiptsRouter);
 
 // ── Readiness probe (PACT-024) ─────────────────────────────────────────────
 // `/health` stays a liveness probe (the process is up). `/ready` is the
@@ -351,6 +374,7 @@ app.use('/reputation', reputationRouterInstance);
 // Also mounted here because that is where the placeholder handler used to live.
 app.use('/api/reputation', reputationRouterInstance);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/sponsorship', requireAuth(sharedAuthService), feeSponsorshipRouter);
 app.use('/api-docs', createOpenApiRouter());
 
 const relayerService = new RelayerService({
@@ -386,6 +410,17 @@ app.use(
   }),
 );
 
+// -- Action-specific distributed rate limits (PACT-083) -----------------------
+// Protects invitations, uploads, and sponsorship actions from abuse. Each action
+// is limited by validated actor identity AND network source. Redis backs the
+// counters when available; on Redis/cache failure the limiter degrades to a
+// process-local limit and marks responses with X-RateLimit-Degraded: local.
+app.use(
+  '/api/v1/actions',
+  requireAuth(sharedAuthService),
+  createProtectedActionsRouter({ store: actionRateLimitStore }),
+);
+
 // ── Attestor reputation & discovery engine (Issue #63) ─────────────────────
 const attestorRepository = new PostgresAttestorRepository(pool);
 const attestorCache = new AttestorCache(redis, attestorRepository, {
@@ -404,10 +439,7 @@ const paymentPactService = new PaymentPactService({
   deliveries: new PostgresDeliveryRevisionStore(pool),
   evidence: new PostgresEvidenceMetadataReader(pool),
 });
-app.use(
-  '/api/v1/pacts',
-  createPaymentsRouter(paymentPactService, { auth: sharedAuthService }),
-);
+app.use('/api/v1/pacts', createPaymentsRouter(paymentPactService, { auth: sharedAuthService }));
 
 // Metrics endpoint for Prometheus scraping
 app.get('/metrics', async (req: Request, res: Response) => {

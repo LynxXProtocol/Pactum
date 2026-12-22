@@ -459,6 +459,60 @@ export async function fetchArbitrator(
   return String(scValToNative(simulation.result.retval));
 }
 
+/**
+ * Reads a commitment's current status (`Pending`, `Disputed`, `Fulfilled`,
+ * `Late` or `Breached`) straight from the registry contract with a read-only
+ * simulation. Nothing is signed or sent, and no backend sign-in is needed, so
+ * a resolver can check whether a dispute is final (PACT-111): the backend's
+ * commitment record only admits the buyer and the seller.
+ */
+export async function fetchCommitmentStatusFromRpc(
+  commitmentId: number | bigint,
+  rpcUrls?: string[],
+  rpcUrl?: string,
+  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+): Promise<string> {
+  const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl));
+  const contract = new Contract(contractId);
+  const source = new Account(Keypair.random().publicKey(), '0');
+  const transaction = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase })
+    .addOperation(
+      contract.call('get_commitment', nativeToScVal(BigInt(commitmentId), { type: 'u64' })),
+    )
+    .setTimeout(30)
+    .build();
+
+  const simulation = await pool.simulateTransaction(transaction);
+  if (rpc.Api.isSimulationError(simulation)) {
+    const diagBlobs = extractDiagnosticEventBlobs(simulation);
+    const decoded = decodeSimulationError(simulation.error, diagBlobs, 'get_commitment');
+    throw new SorobanSimulationError(
+      decoded.message ?? `Failed to read commitment: ${simulation.error}`,
+      simulation.error,
+      diagBlobs,
+      'get_commitment',
+    );
+  }
+  if (!simulation.result) {
+    throw new Error('Direct Soroban query returned no commitment');
+  }
+  return commitmentStatusFromNative(scValToNative(simulation.result.retval));
+}
+
+/**
+ * The status of a decoded `Commitment`. A unit enum variant decodes as
+ * `['Disputed']`; a plain string is accepted too.
+ */
+export function commitmentStatusFromNative(commitment: unknown): string {
+  const status = (commitment as { status?: unknown } | null)?.status;
+  const name = Array.isArray(status) ? status[0] : status;
+  if (typeof name !== 'string' || name.length === 0) {
+    throw new Error('Commitment record has no readable status');
+  }
+  return name;
+}
+
 export async function fetchReputationFromRpc(
   address: string,
   options: ReputationQueryOptions = {},
