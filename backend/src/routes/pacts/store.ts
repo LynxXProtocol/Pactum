@@ -1169,7 +1169,7 @@ export class InMemoryPactStore implements PactStore {
       if (existing.fingerprint !== fingerprint) {
         throw new PactConflictError('IDEMPOTENCY_CONFLICT', 'Idempotency key was already used with a different command payload');
       }
-      return structuredClone(existing.result);
+      return { ...structuredClone(existing.result), duplicate: true };
     }
     const intent: PactApproveReleaseIntent = {
       pactId: pact.id,
