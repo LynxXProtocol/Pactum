@@ -8,8 +8,8 @@
 //! See `docs/api-event-compatibility.md` for the full mapping.
 
 use crate::commitments::CommitmentStatus;
-use crate::reputation::ReputationV2;
-use soroban_sdk::{contracttype, symbol_short, Address, BytesN, Env, Symbol, Vec};
+use crate::reputation::{PaidOutcomeKind, ReputationV2};
+use soroban_sdk::{contracttype, symbol_short, Address, BytesN, Env, IntoVal, Symbol, TryIntoVal, Vec};
 
 /// Version tag for settlement lifecycle events. Bump only when the payload
 /// shape changes in a backward-incompatible way; decoders must reject any
@@ -81,27 +81,27 @@ pub fn encode_settlement_lifecycle(
         panic!("unsupported settlement event version");
     }
     let mut out: Vec<soroban_sdk::Val> = Vec::new(env);
-    out.push_back(event.version.into());
-    out.push_back(event.pact_id.into());
-    out.push_back(event.operation_id.into());
-    out.push_back((event.kind as u32).into());
-    out.push_back(event.amount.into());
+    out.push_back(event.version.into_val(env));
+    out.push_back(event.pact_id.into_val(env));
+    out.push_back(event.operation_id.into_val(env));
+    out.push_back((event.kind as u32).into_val(env));
+    out.push_back(event.amount.into_val(env));
     match &event.asset {
         Some(asset) => {
-            out.push_back(1u32.into());
-            out.push_back(asset.clone().into());
+            out.push_back(1u32.into_val(env));
+            out.push_back(asset.clone().into_val(env));
         }
         None => {
-            out.push_back(0u32.into());
+            out.push_back(0u32.into_val(env));
         }
     }
     match &event.network {
         Some(network) => {
-            out.push_back(1u32.into());
-            out.push_back(network.clone().into());
+            out.push_back(1u32.into_val(env));
+            out.push_back(network.clone().into_val(env));
         }
         None => {
-            out.push_back(0u32.into());
+            out.push_back(0u32.into_val(env));
         }
     }
     out
@@ -123,7 +123,7 @@ pub fn decode_settlement_lifecycle(
     let version: u32 = payload
         .get(0)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into()
+        .try_into_val(env)
         .map_err(|_| symbol_short!("badpayld"))?;
     if version != SETTLEMENT_EVENT_VERSION {
         return Err(symbol_short!("badver"));
@@ -131,17 +131,17 @@ pub fn decode_settlement_lifecycle(
     let pact_id: u64 = payload
         .get(1)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into()
+        .try_into_val(env)
         .map_err(|_| symbol_short!("badpayld"))?;
     let operation_id: u64 = payload
         .get(2)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into()
+        .try_into_val(env)
         .map_err(|_| symbol_short!("badpayld"))?;
     let kind_raw: u32 = payload
         .get(3)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into()
+        .try_into_val(env)
         .map_err(|_| symbol_short!("badpayld"))?;
     let kind = match kind_raw {
         0 => SettlementLifecycleKind::Created,
@@ -155,7 +155,7 @@ pub fn decode_settlement_lifecycle(
     let amount: i128 = payload
         .get(4)
         .ok_or(symbol_short!("badpayld"))?
-        .try_into()
+        .try_into_val(env)
         .map_err(|_| symbol_short!("badpayld"))?;
 
     let mut idx: u32 = 5;
@@ -163,13 +163,13 @@ pub fn decode_settlement_lifecycle(
         let flag: u32 = payload
             .get(idx)
             .ok_or(symbol_short!("badpayld"))?
-            .try_into()
+            .try_into_val(env)
             .map_err(|_| symbol_short!("badpayld"))?;
         idx += 1;
         if flag == 1 {
             let val = payload.get(idx).ok_or(symbol_short!("badpayld"))?;
             idx += 1;
-            Some(Address::try_from(val).map_err(|_| symbol_short!("badpayld"))?)
+            Some(val.try_into_val(env).map_err(|_| symbol_short!("badpayld"))?)
         } else if flag == 0 {
             None
         } else {
@@ -183,13 +183,12 @@ pub fn decode_settlement_lifecycle(
         let flag: u32 = payload
             .get(idx)
             .ok_or(symbol_short!("badpayld"))?
-            .try_into()
+            .try_into_val(env)
             .map_err(|_| symbol_short!("badpayld"))?;
         idx += 1;
         if flag == 1 {
             let val = payload.get(idx).ok_or(symbol_short!("badpayld"))?;
-            idx += 1;
-            Some(BytesN::<32>::try_from(val).map_err(|_| symbol_short!("badpayld"))?)
+            Some(val.try_into_val(env).map_err(|_| symbol_short!("badpayld"))?)
         } else if flag == 0 {
             None
         } else {
@@ -199,7 +198,6 @@ pub fn decode_settlement_lifecycle(
         None
     };
 
-    let _ = env;
     Ok(SettlementLifecycleEvent {
         version,
         pact_id,
@@ -451,4 +449,74 @@ pub fn escrow_binding_verified(env: &Env, pact_id: u64, escrow: &Address, terms_
         (symbol_short!("esc_bind"), pact_id, escrow.clone()),
         terms_hash.clone(),
     );
+}
+
+/// Publishes an event when the authorized pact bridge address changes.
+pub fn pact_bridge_changed(env: &Env, old: Option<&Address>, bridge: &Address) {
+    env.events().publish(
+        (symbol_short!("pactbrdg"),),
+        (old.cloned(), bridge.clone()),
+    );
+}
+
+/// Publishes an event when a payment-backed outcome is finalized.
+pub fn paid_outcome_finalized(
+    env: &Env,
+    commitment_id: u64,
+    seller: &Address,
+    kind: PaidOutcomeKind,
+    paid_amount: i128,
+    refund_amount: i128,
+    settlement_digest: &BytesN<32>,
+) {
+    env.events().publish(
+        (symbol_short!("paidout"), commitment_id, seller.clone()),
+        (kind as u32, paid_amount, refund_amount, settlement_digest.clone()),
+    );
+}
+
+/// Publishes an event when a provider upgrade attempt is rejected due to
+/// implementation identity drift.
+pub fn provider_implementation_rejected(
+    env: &Env,
+    provider: &Address,
+    observed_hash: &BytesN<32>,
+    pinned: &BytesN<32>,
+) {
+    env.events().publish(
+        (symbol_short!("provrej"), provider.clone()),
+        (observed_hash.clone(), pinned.clone()),
+    );
+}
+
+/// Publishes an event when the pause guardian changes.
+pub fn pause_guardian_changed(env: &Env, old: Option<&Address>, new: Option<&Address>) {
+    env.events().publish(
+        (symbol_short!("pausgrd"),),
+        (old.cloned(), new.cloned()),
+    );
+}
+
+/// Publishes an event when new risk intake is paused.
+pub fn intake_paused(env: &Env, caller: &Address) {
+    env.events()
+        .publish((symbol_short!("intkpaus"), caller.clone()), ());
+}
+
+/// Publishes an event when new risk intake is resumed.
+pub fn intake_unpaused(env: &Env, caller: &Address) {
+    env.events()
+        .publish((symbol_short!("intkres"), caller.clone()), ());
+}
+
+/// Publishes an event when money-exit paths are paused.
+pub fn exit_paused(env: &Env, admin: &Address) {
+    env.events()
+        .publish((symbol_short!("exitpaus"), admin.clone()), ());
+}
+
+/// Publishes an event when money-exit paths are resumed.
+pub fn exit_unpaused(env: &Env, admin: &Address) {
+    env.events()
+        .publish((symbol_short!("exitres"), admin.clone()), ());
 }

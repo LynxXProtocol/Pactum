@@ -1,7 +1,7 @@
 use soroban_sdk::contracterror;
 
 /// Custom errors for the Pactum registry contract.
-#[contracterror]
+#[contracterror(export = false)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {

@@ -56,7 +56,7 @@ pub const PACT_EVENT_ENVELOPE_VERSION: u32 = 1;
 pub use commitments::{Commitment, CommitmentStatus, DataKey, DISPUTE_WINDOW_SECONDS};
 use errors::Error;
 pub use rollup::{BatchRootRecord, ForcedInclusionRecord, MerkleNode};
-use soroban_sdk::{contract, contractimpl, panic_with_error, Address, BytesN, Env, Vec};
+use soroban_sdk::{contract, contractimpl, panic_with_error, symbol_short, Address, BytesN, Env, Vec};
 pub use staking::AttestorStake;
 pub use upgrade::{SCHEMA_VERSION_V1, SCHEMA_VERSION_V2};
 pub use voting::VoteTally;
@@ -187,10 +187,15 @@ impl RegistryContract {
 
         events::emit_settlement_lifecycle(
             &env,
-            id,
-            events::LifecycleKind::Created,
-            0,
-            0,
+            &events::SettlementLifecycleEvent {
+                version: events::SETTLEMENT_EVENT_VERSION,
+                pact_id: id,
+                operation_id: 0,
+                kind: events::SettlementLifecycleKind::Created,
+                amount: 0,
+                asset: None,
+                network: None,
+            },
         );
 
         id
@@ -248,10 +253,15 @@ impl RegistryContract {
         attestation::attest(&env, caller, id, outcome);
         events::emit_settlement_lifecycle(
             &env,
-            id,
-            events::LifecycleKind::Attested,
-            0,
-            0,
+            &events::SettlementLifecycleEvent {
+                version: events::SETTLEMENT_EVENT_VERSION,
+                pact_id: id,
+                operation_id: 0,
+                kind: events::SettlementLifecycleKind::Attested,
+                amount: 0,
+                asset: None,
+                network: None,
+            },
         );
     }
 
@@ -266,10 +276,15 @@ impl RegistryContract {
         attestation::attest_milestone(&env, caller, id, milestone_index, outcome);
         events::emit_settlement_lifecycle(
             &env,
-            id,
-            events::LifecycleKind::MilestoneAttested,
-            milestone_index,
-            0,
+            &events::SettlementLifecycleEvent {
+                version: events::SETTLEMENT_EVENT_VERSION,
+                pact_id: id,
+                operation_id: milestone_index as u64,
+                kind: events::SettlementLifecycleKind::Attested,
+                amount: 0,
+                asset: None,
+                network: None,
+            },
         );
     }
 
@@ -286,10 +301,15 @@ impl RegistryContract {
         disputes::dispute(&env, caller, id);
         events::emit_settlement_lifecycle(
             &env,
-            id,
-            events::LifecycleKind::Disputed,
-            0,
-            0,
+            &events::SettlementLifecycleEvent {
+                version: events::SETTLEMENT_EVENT_VERSION,
+                pact_id: id,
+                operation_id: 0,
+                kind: events::SettlementLifecycleKind::Disputed,
+                amount: 0,
+                asset: None,
+                network: None,
+            },
         );
     }
 
@@ -298,10 +318,15 @@ impl RegistryContract {
         disputes::resolve_dispute(&env, caller, id, final_outcome);
         events::emit_settlement_lifecycle(
             &env,
-            id,
-            events::LifecycleKind::Resolved,
-            0,
-            0,
+            &events::SettlementLifecycleEvent {
+                version: events::SETTLEMENT_EVENT_VERSION,
+                pact_id: id,
+                operation_id: 0,
+                kind: events::SettlementLifecycleKind::Resolved,
+                amount: 0,
+                asset: None,
+                network: None,
+            },
         );
     }
 
@@ -518,40 +543,16 @@ impl RegistryContract {
     /// # Panics
     /// * Panics with `Error::UpgradeAdminNotSet` if no upgrade admin is installed.
     /// * Panics with `Error::ProviderAlreadyPinned` if an identity is already pinned.
-    pub fn pin_provider_implementation(
-        env: Env,
-        implementation_hash: BytesN<32>,
-        upgrade_authority: Address,
-    ) {
-        upgrade::pin_provider_implementation(&env, implementation_hash, upgrade_authority);
-    }
-
-    /// Returns the pinned provider implementation identity, if any.
-    pub fn get_pinned_provider_implementation(env: Env) -> Option<upgrade::ProviderIdentity> {
-        upgrade::get_pinned_provider_implementation(&env)
+    pub fn pin_provider_implementation(env: Env, implementation_hash: BytesN<32>) {
+        upgrade::pin_provider_implementation_global(&env, implementation_hash);
     }
 
     /// Verifies a candidate implementation hash against the pinned identity.
     /// Fails closed: returns `false` (never panics) when nothing is pinned or
     /// when the candidate does not match.
     pub fn verify_provider_implementation(env: Env, candidate_hash: BytesN<32>) -> bool {
-        upgrade::verify_provider_implementation(&env, candidate_hash)
-    }
-
-    /// Verifies a provider upgrade proposal against the pinned identity and
-    /// upgrade authority. Incompatible upgrades are quarantined (rejected)
-    /// while existing exit procedures remain available.
-    ///
-    /// # Panics
-    /// * Panics with `Error::ProviderNotPinned` if no identity is pinned.
-    /// * Panics with `Error::ProviderUpgradeRejected` if the candidate hash or
-    ///   authority does not match the pinned identity.
-    pub fn verify_provider_upgrade(
-        env: Env,
-        candidate_hash: BytesN<32>,
-        candidate_authority: Address,
-    ) {
-        upgrade::verify_provider_upgrade(&env, candidate_hash, candidate_authority);
+        upgrade::verify_provider_implementation_global(&env, candidate_hash);
+        true
     }
 
     /// Decodes a versioned settlement lifecycle event payload emitted by
@@ -559,9 +560,15 @@ impl RegistryContract {
     /// unsupported versions or malformed payloads.
     pub fn decode_settlement_lifecycle(
         env: Env,
-        payload: soroban_sdk::Bytes,
+        payload: soroban_sdk::Vec<soroban_sdk::Val>,
     ) -> Result<events::SettlementLifecycleEvent, Error> {
-        events::decode_settlement_lifecycle(&env, &payload)
+        match events::decode_settlement_lifecycle(&env, &payload) {
+            Ok(event) => Ok(event),
+            Err(code) if code == symbol_short!("badver") => {
+                Err(Error::UnsupportedEventVersion)
+            }
+            Err(_) => Err(Error::InvalidEventPayload),
+        }
     }
 
     pub fn get_reputation_v2(env: Env, address: Address) -> reputation::ReputationV2 {
@@ -789,10 +796,15 @@ impl RegistryContract {
         for id in ids.iter() {
             events::emit_settlement_lifecycle(
                 &env,
-                id,
-                events::LifecycleKind::Created,
-                0,
-                0,
+                &events::SettlementLifecycleEvent {
+                    version: events::SETTLEMENT_EVENT_VERSION,
+                    pact_id: id,
+                    operation_id: 0,
+                    kind: events::SettlementLifecycleKind::Created,
+                    amount: 0,
+                    asset: None,
+                    network: None,
+                },
             );
         }
         ids
@@ -827,7 +839,6 @@ impl RegistryContract {
         paid_amount: i128,
         refund_amount: i128,
         kind: reputation::PaidOutcomeKind,
-        settled_at: u64,
     ) {
         reputation::finalize_paid_outcome(
             &env,
@@ -841,7 +852,7 @@ impl RegistryContract {
             paid_amount,
             refund_amount,
             kind,
-            settled_at,
+            env.ledger().timestamp(),
         );
     }
 

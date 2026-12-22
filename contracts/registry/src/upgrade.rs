@@ -41,7 +41,7 @@
 
 use crate::errors::Error;
 use crate::events;
-use soroban_sdk::{contracttype, panic_with_error, Address, BytesN, Env};
+use soroban_sdk::{contracttype, panic_with_error, symbol_short, Address, BytesN, Env};
 
 /// Schema version of the Phase B (pre-Attestor) reputation layout.
 pub const SCHEMA_VERSION_V1: u32 = 1;
@@ -278,7 +278,7 @@ pub fn pin_provider_implementation(
         .set(&UpgradeKey::ProviderUpgradePower(provider.clone()), &admin);
     extend_instance_ttl(env);
 
-    events::provider_implementation_pinned(env, &provider, &implementation_hash, &admin);
+    events::provider_implementation_pinned(env, &provider, &implementation_hash);
 }
 
 /// Verifies that `provider`'s observed implementation hash matches its pinned
@@ -341,8 +341,7 @@ pub fn verify_provider_upgrade(
             env,
             &provider,
             &new_wasm_hash,
-            current,
-            new_schema_version,
+            symbol_short!("incompat"),
         );
         panic_with_error!(env, Error::UnsupportedProviderUpgrade);
     }
@@ -361,8 +360,7 @@ pub fn verify_provider_upgrade(
             env,
             &provider,
             &new_wasm_hash,
-            current,
-            new_schema_version,
+            symbol_short!("incompat"),
         );
         panic_with_error!(env, Error::UnsupportedProviderUpgrade);
     }
@@ -380,4 +378,16 @@ pub(crate) fn extend_instance_ttl(env: &Env) {
         crate::commitments::TTL_THRESHOLD_LEDGERS,
         crate::commitments::TTL_EXTEND_LEDGERS,
     );
+}
+
+/// Global (contract-level) provider implementation identity helpers used by the
+/// public registry entrypoints and their tests.
+pub fn pin_provider_implementation_global(env: &Env, implementation_hash: BytesN<32>) {
+    let provider = env.current_contract_address();
+    pin_provider_implementation(env, provider, implementation_hash);
+}
+
+pub fn verify_provider_implementation_global(env: &Env, observed_hash: BytesN<32>) {
+    let provider = env.current_contract_address();
+    verify_provider_implementation(env, provider, observed_hash);
 }
