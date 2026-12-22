@@ -73,6 +73,9 @@ use crate::events;
 use crate::upgrade::{schema_version, MAX_MIGRATION_BATCH, SCHEMA_VERSION_V2};
 use soroban_sdk::{contracttype, panic_with_error, Address, BytesN, Env, Vec};
 
+/// Identifier for the legacy issuer-only outcome counters schema (not `pact-005.v1`).
+pub const LEGACY_OUTCOME_COUNTERS_MODEL: &str = "legacy-issuer-outcomes-v2";
+
 /// Represents the aggregate reputation of an address as an issuer (V1 / Phase B).
 ///
 /// Note: Reputation only reflects an address's role as `issuer` (the party who

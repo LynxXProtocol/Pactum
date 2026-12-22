@@ -32,6 +32,9 @@ repeated in each row.
 | 13  | `GET`  | `/api/v1/proofs/trust-score/:address` | `/proofs/trust-score/:address`, `/api/proofs/trust-score/:address` | `v1`                   | `200`   | `400`, `429`, `500`               | Zero-trust state proof; optional `ledgerSeq` must be a uint32 positive integer.                                                          | `backend/src/routes/proofs.ts:13`         |
 | 14  | `GET`  | `/api/v1/proofs/batch`                | `/proofs/batch`, `/api/proofs/batch`                               | `v1`                   | `200`   | `404`, `429`                      | Return the latest flushed aggregated batch proof.                                                                                        | `backend/src/routes/proofs.ts:59`         |
 | 15  | `POST` | `/api/v1/proofs/batch`                | `/proofs/batch`, `/api/proofs/batch`                               | `v1`                   | `200`   | `400`, `429`, `500`               | Generate a batched proof for `{addresses?, ledgerSeq?}`.                                                                                 | `backend/src/routes/proofs.ts:73`         |
+| 16 | `GET` | `/api/v1/pacts/:pactId/deliveries` | — | `v1` | `200` | `400`, `401`, `403`, `404`, `500` | Buyer or seller reads every delivery revision (oldest first) with its linked evidence metadata, previous-revision reference, approvals and approval state. | `backend/src/routes/payments.ts:119` |
+| 17 | `POST` | `/api/v1/pacts/:pactId/deliveries` | — | `v1` | `201`, `200` (idempotent replay) | `400`, `401`, `403`, `404`, `409`, `422`, `500`, `503` | Seller records the next immutable delivery revision of a funded, active pact, linking uploaded evidence by id. Requires `Idempotency-Key`. | `backend/src/routes/payments.ts:142` |
+| 18 | `POST` | `/api/v1/pacts/:pactId/deliveries/:revision/approve` | — | `v1` | `200` | `400`, `401`, `403`, `404`, `409`, `422`, `500` | Buyer approves the latest revision bound to its exact `contentDigest`. | `backend/src/routes/payments.ts:178` |
 
 ### Route details that clients depend on
 
@@ -45,6 +48,7 @@ repeated in each row.
 - `POST /reputation/export/certificate`, `POST /commitments` and
   `POST /commitments/encrypted` are write endpoints; clients should use the strict
   rate limits and handle `429` with `Retry-After`.
+- Delivery routes (16–18) require a bearer session when sessions are configured. The session must control the seller for submission or buyer for approval. A supplied `X-Actor-Address` must belong to the session.
 - `GET /ready` and `GET /health` are system probes and are covered by
   `docs/api-reference.md` / the OpenAPI document, not by this Payment Pacts list.
 

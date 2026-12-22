@@ -18,6 +18,12 @@ import type { WalletProvider } from './wallet';
 import { decodeSimulationError, isSorobanXdrError } from './xdrDecode';
 import type { DecodedXdrError } from './xdrDecode';
 import { SorobanRpcPool } from './sorobanRpcPool';
+import { explainTransactionEnvelope } from './wallet-adapters/transaction-explanation';
+import {
+  buildTransactionPreview,
+  requireTransactionPreviewApproval,
+  type TransactionPreview,
+} from './transactionPreview';
 
 /**
  * Default pool of Soroban RPC endpoints, ordered by preference.
@@ -41,6 +47,7 @@ const SIGNING_STATUS: Record<WalletProvider, string> = {
   albedo: 'Awaiting signature in Albedo wallet...',
   ledger: 'Awaiting signature on Ledger device (confirm on-screen)...',
   web3auth: 'Signing with your social-login Stellar key...',
+  passkey: 'Awaiting biometric passkey confirmation...',
 };
 
 /**
@@ -276,6 +283,11 @@ export interface CreateCommitmentParams {
   networkPassphrase?: string;
   onStatusUpdate?: (statusMessage: string) => void;
   walletProvider?: WalletProvider;
+  /**
+   * PACT-105: UI confirmation gate shown before wallet approval. Required —
+   * signing is blocked without a preview confirmation handler (fail closed).
+   */
+  onPreview: (preview: TransactionPreview) => Promise<boolean>;
 }
 
 export interface CreateCommitmentResult {
@@ -447,6 +459,60 @@ export async function fetchArbitrator(
   return String(scValToNative(simulation.result.retval));
 }
 
+/**
+ * Reads a commitment's current status (`Pending`, `Disputed`, `Fulfilled`,
+ * `Late` or `Breached`) straight from the registry contract with a read-only
+ * simulation. Nothing is signed or sent, and no backend sign-in is needed, so
+ * a resolver can check whether a dispute is final (PACT-111): the backend's
+ * commitment record only admits the buyer and the seller.
+ */
+export async function fetchCommitmentStatusFromRpc(
+  commitmentId: number | bigint,
+  rpcUrls?: string[],
+  rpcUrl?: string,
+  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+): Promise<string> {
+  const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl));
+  const contract = new Contract(contractId);
+  const source = new Account(Keypair.random().publicKey(), '0');
+  const transaction = new TransactionBuilder(source, { fee: BASE_FEE, networkPassphrase })
+    .addOperation(
+      contract.call('get_commitment', nativeToScVal(BigInt(commitmentId), { type: 'u64' })),
+    )
+    .setTimeout(30)
+    .build();
+
+  const simulation = await pool.simulateTransaction(transaction);
+  if (rpc.Api.isSimulationError(simulation)) {
+    const diagBlobs = extractDiagnosticEventBlobs(simulation);
+    const decoded = decodeSimulationError(simulation.error, diagBlobs, 'get_commitment');
+    throw new SorobanSimulationError(
+      decoded.message ?? `Failed to read commitment: ${simulation.error}`,
+      simulation.error,
+      diagBlobs,
+      'get_commitment',
+    );
+  }
+  if (!simulation.result) {
+    throw new Error('Direct Soroban query returned no commitment');
+  }
+  return commitmentStatusFromNative(scValToNative(simulation.result.retval));
+}
+
+/**
+ * The status of a decoded `Commitment`. A unit enum variant decodes as
+ * `['Disputed']`; a plain string is accepted too.
+ */
+export function commitmentStatusFromNative(commitment: unknown): string {
+  const status = (commitment as { status?: unknown } | null)?.status;
+  const name = Array.isArray(status) ? status[0] : status;
+  if (typeof name !== 'string' || name.length === 0) {
+    throw new Error('Commitment record has no readable status');
+  }
+  return name;
+}
+
 export async function fetchReputationFromRpc(
   address: string,
   options: ReputationQueryOptions = {},
@@ -536,6 +602,7 @@ export async function submitCreateCommitment({
   networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   onStatusUpdate,
   walletProvider = 'freighter',
+  onPreview,
 }: CreateCommitmentParams): Promise<CreateCommitmentResult> {
   // 1. Parameter Validation
   if (!issuerAddress || !issuerAddress.startsWith('G')) {
@@ -656,6 +723,30 @@ export async function submitCreateCommitment({
   // NOTE: preflightSimulate is called earlier in the UI layer before
   // reaching this point. This prepareTransaction call is still required
   // to get the final prepared XDR with correct footprint for signing.
+
+  // PACT-105: preview the exact prepared transaction (signer, network,
+  // counterparty destination, no token transfer, warnings) and block any
+  // intent mismatch or unsupported operation before wallet approval.
+  const explanation = explainTransactionEnvelope(unsignedXdr, {
+    networkPassphrase,
+    signerAddress: issuerAddress,
+    expectedContractIds: [contractId],
+  });
+  const preview = buildTransactionPreview({
+    intent: {
+      action: 'create',
+      signerAddress: issuerAddress,
+      networkPassphrase,
+      destination: counterpartyAddress,
+      destinationLabel: 'Counterparty',
+      contractId,
+      functionName: 'create_commitment',
+      preparedAtMs: Date.now(),
+    },
+    explanation,
+  });
+  onStatusUpdate?.('Review the transaction preview to continue...');
+  await requireTransactionPreviewApproval(preview, onPreview);
 
   // 5. Prompt the connected wallet for a signature
   onStatusUpdate?.(SIGNING_STATUS[walletProvider]);

@@ -1,19 +1,33 @@
-# Pactum Trust Layer — API Reference
+# Scoped testnet fee sponsorship
 
-The live OpenAPI 3.0.3 specification is served by the backend at `/api-docs` (Swagger UI) and `/api-docs/json` (raw JSON).
+The backend exposes a testnet-only fee-bump endpoint at `POST /api/sponsorship`.
+It accepts a signed Stellar transaction envelope and sponsors only one direct
+contract invocation against the configured Pactum contract. The allowed
+methods are `create_commitment`, `attest`, and `dispute`; the first address
+argument must equal the transaction source.
 
-## Payment Pacts API (`/api/v1/pacts`)
+```json
+{
+  "transactionXdr": "<base64 signed transaction envelope>"
+}
+```
 
-Generated, contract-validated request/response and error examples for both **Seller** and **Buyer** roles live in [`docs/payment-pacts/`](./payment-pacts/README.md):
+The endpoint verifies the source signature, testnet network, transaction
+sequence, expiry, operation, and fee ceilings before wrapping the unchanged
+inner transaction in a fee-bump transaction. The response is `202 Accepted`
+with `{ "innerHash", "transactionHash", "status": "pending" }` while Stellar
+processes it. Poll `GET /api/sponsorship/{innerHash}` to resume status checks;
+reposting the same signed envelope is idempotent and resubmits only the same
+fee-bump transaction. A submission rejected by the network returns `422`.
 
-- [Payment Pacts API Overview](./payment-pacts/README.md)
-- [Generated Request, Response & Error Examples](./payment-pacts/examples.md)
-- [Machine-Readable Example Fixtures](./payment-pacts/examples.json)
-- [OpenAPI 3.0.3 Snapshot](./payment-pacts/openapi.json)
-
-## Cross-Cutting Conventions
-
-- **Authentication:** Mutating Payment Pacts endpoints require `X-Actor-Address` set to the acting party's Stellar public key (`G...`). Missing authentication returns `401 UNAUTHORIZED`; wrong-role callers receive `403 SELLER_ROLE_REQUIRED` or `403 BUYER_ROLE_REQUIRED`.
-- **Idempotency:** `POST /api/v1/pacts/:pactId/deliveries` requires an `Idempotency-Key` header (or `idempotencyKey` body field). Replaying the same key and payload returns `200 OK` with `"duplicate": true`; reusing a key for a different payload returns `409 IDEMPOTENCY_KEY_REUSED`.
-- **Correlation IDs:** Every HTTP response includes `X-Correlation-Id` (echoing a valid incoming `X-Correlation-Id` / `X-Request-Id` or generating a UUIDv4) and propagates it through logs, background jobs, and transaction attempts.
-- **Unified Errors:** All errors follow `{ "error": { "code", "message", "status", "correlationId", "details"? } }`. Private agreement terms, secret keys, and stack traces are never exposed.
+Sponsorship is disabled unless `FEE_SPONSOR_PRIVATE_KEY` is configured on the
+backend. The sponsor key is never returned to clients. Configure the
+`FEE_SPONSOR_*` fee, expiry, and daily quota settings on the server; the fee
+ceiling includes the fee-bump overhead. Apply the
+backend database migrations before enabling it. This interface currently
+assumes the existing registry contract interface in
+`contracts/registry/src/lib.rs`; it does not sponsor asset transfers, contract
+deployment, multi-operation transactions, or public-network transactions.
+The PACT-004, PACT-030, and PACT-060 dependencies remain interface prerequisites;
+this implementation relies on the current registry method signatures and does
+not duplicate their ownership boundaries.

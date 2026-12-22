@@ -14,6 +14,7 @@ import {
   PostgresProfileAccessRepository,
   ProfileAccessError,
   ProfileAccessService,
+  PUBLIC_PROFILE_PUBLICATION_NOTICE,
   type ActorContext,
   type ProfileAccessRepository,
 } from './profileAccessService';
@@ -129,6 +130,7 @@ export function createProfileAccessRouter(
         version: updated.version,
         appDataDeletedAt: updated.dataDeletedAt,
         updatedAt: updated.updatedAt,
+        publicChainVisibilityNotice: PUBLIC_PROFILE_PUBLICATION_NOTICE,
       });
     } catch (err) {
       handleProfileError(err, res, 'update_access', address);
