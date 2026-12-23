@@ -14,3 +14,12 @@ export {
   type ReputationEvidenceType,
   type ReputationSampleSize,
 } from './reputation-example.js';
+
+export {
+  describePaidHistoryType,
+  describeReceiptHistoryType,
+  getPublicReceiptExplorerLinks,
+  getPublicReceiptExplorerUrl,
+} from './receipt.js';
+export type { PaidHistoryType, PublicReceiptExplorerLinks, PublicReceiptKind } from './receipt.js';
+

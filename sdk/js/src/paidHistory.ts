@@ -1,4 +1,11 @@
 /** Public Payment Pacts history. Counts describe settlement outcomes, never work quality. */
+export interface PaidHistoryFreshnessV1 {
+  status: 'fresh' | 'stale' | 'unknown';
+  reason?: string;
+  reasons?: string[];
+  checkedAt?: string;
+}
+
 export interface PaidHistoryProfileV1 {
   policyVersion: 'pact-005.v1';
   subject: string;
@@ -21,6 +28,7 @@ export interface PaidHistoryProfileV1 {
     inputRecords: number; acceptedRecords: number; rejectedRecords: number;
     duplicateRecordsIgnored: number; rejectionReasons: Record<string, number>;
   };
+  freshness?: PaidHistoryFreshnessV1;
 }
 
 export interface PublicCompletionReceiptV1 {
@@ -68,6 +76,18 @@ export function parsePaidHistoryProfile(value: unknown, subject: string): PaidHi
   }
   // Construct an allowlisted result even when the server adds private fields.
   const p = value as unknown as PaidHistoryProfileV1;
+  const rawFreshness = value.freshness;
+  let freshness: PaidHistoryFreshnessV1 | undefined;
+  if (record(rawFreshness) &&
+      (rawFreshness.status === 'fresh' || rawFreshness.status === 'stale' || rawFreshness.status === 'unknown')) {
+    freshness = {
+      status: rawFreshness.status,
+      ...(typeof rawFreshness.reason === 'string' ? { reason: rawFreshness.reason } : {}),
+      ...(Array.isArray(rawFreshness.reasons) && rawFreshness.reasons.every(r => typeof r === 'string')
+        ? { reasons: [...rawFreshness.reasons] as string[] } : {}),
+      ...(typeof rawFreshness.checkedAt === 'string' ? { checkedAt: rawFreshness.checkedAt } : {}),
+    };
+  }
   return {
     policyVersion: p.policyVersion, subject: p.subject, eligible: p.eligible, reasonCodes: [...p.reasonCodes],
     requirements: {
@@ -83,6 +103,7 @@ export function parsePaidHistoryProfile(value: unknown, subject: string): PaidHi
     diagnostics: { inputRecords: p.diagnostics.inputRecords, acceptedRecords: p.diagnostics.acceptedRecords,
       rejectedRecords: p.diagnostics.rejectedRecords, duplicateRecordsIgnored: p.diagnostics.duplicateRecordsIgnored,
       rejectionReasons: { ...p.diagnostics.rejectionReasons } },
+    ...(freshness ? { freshness: { ...freshness } } : {}),
   };
 }
 
