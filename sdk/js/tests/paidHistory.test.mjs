@@ -14,7 +14,7 @@ const profile = {
 test('reads empty history and strips unrecognized fields', async () => {
   let url;
   const client = new PaidHistoryClient('https://example.test', async input => {
-    url = input; return Response.json({ ...profile, privateTerms: 'secret', freshness: { status: 'stale', reason: 'indexer_lag' } });
+    url = input; return Response.json({ ...profile, privateTerms: 'secret', freshness: { status: 'stale', reason: 'indexer_lag', privateTerms: 'secret' } });
   });
   const result = await client.getPaidHistory(subject);
   assert.equal(url, 'https://example.test/reputation/' + subject + '/paid-history');

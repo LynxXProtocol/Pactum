@@ -4,7 +4,6 @@ export interface PaidHistoryFreshnessV1 {
   reason?: string;
   reasons?: string[];
   checkedAt?: string;
-  [key: string]: unknown;
 }
 
 export interface PaidHistoryProfileV1 {
@@ -77,7 +76,18 @@ export function parsePaidHistoryProfile(value: unknown, subject: string): PaidHi
   }
   // Construct an allowlisted result even when the server adds private fields.
   const p = value as unknown as PaidHistoryProfileV1;
-  const freshness = record((value as any).freshness) ? ((value as any).freshness as PaidHistoryFreshnessV1) : undefined;
+  const rawFreshness = value.freshness;
+  let freshness: PaidHistoryFreshnessV1 | undefined;
+  if (record(rawFreshness) &&
+      (rawFreshness.status === 'fresh' || rawFreshness.status === 'stale' || rawFreshness.status === 'unknown')) {
+    freshness = {
+      status: rawFreshness.status,
+      ...(typeof rawFreshness.reason === 'string' ? { reason: rawFreshness.reason } : {}),
+      ...(Array.isArray(rawFreshness.reasons) && rawFreshness.reasons.every(r => typeof r === 'string')
+        ? { reasons: [...rawFreshness.reasons] as string[] } : {}),
+      ...(typeof rawFreshness.checkedAt === 'string' ? { checkedAt: rawFreshness.checkedAt } : {}),
+    };
+  }
   return {
     policyVersion: p.policyVersion, subject: p.subject, eligible: p.eligible, reasonCodes: [...p.reasonCodes],
     requirements: {
