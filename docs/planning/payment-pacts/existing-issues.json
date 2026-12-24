@@ -1,0 +1,355 @@
+{
+  "captured_date": "2026-12-15",
+  "repository": "LynxXProtocol/Pactum",
+  "source": "gh issue list --state open",
+  "issues": [
+    {
+      "body": "## User problem\nSome wallets and apps share transactions as Stellar transaction URIs instead of raw XDR.\n\n## Scope\n- Accept a web+stellar transaction URI that contains an XDR transaction parameter.\n- Extract the XDR locally, show the raw input, and send it through the existing review flow.\n- Require the reviewer to choose or confirm the network; do not infer it from the URI.\n- Give clear errors for malformed, missing, or oversized XDR values.\n\n## Out of scope\n- Calling URI callback endpoints, opening wallets, signing, submitting, or accepting arbitrary URL actions.\n\n## Acceptance criteria\n- A valid supported URI loads exactly the same review as pasting its XDR.\n- Unsupported URI parameters are explained rather than silently acted on.\n- No request is made to the URI host or callback destination.\n\n## Dependencies\n- #300 and #348",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVA",
+          "name": "area: transaction-decoding",
+          "description": "Parse and explain Stellar transaction envelopes",
+          "color": "2563EB"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoXg",
+          "name": "area: input",
+          "description": "Local transaction input and validation",
+          "color": "0891B2"
+        }
+      ],
+      "number": 355,
+      "title": "feat: accept Stellar transaction URIs as local review input",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/355"
+    },
+    {
+      "body": "## User problem\nA first-time visitor needs safe examples before pasting a real transaction.\n\n## Scope\n- Provide a small local gallery of clearly labelled, non-sensitive XDR examples.\n- Include native payment, issued-asset payment, path payment, and change-trust examples.\n- Selecting an example fills the same review flow used for pasted XDR.\n- Explain what each example demonstrates and that it is sample data.\n\n## Out of scope\n- Fetching live transactions, network calls, wallet data, or a backend.\n\n## Acceptance criteria\n- Every example decodes through the normal review model.\n- Examples are stored in the frontend source and work with the network disconnected.\n- Each example identifies the operation type it is meant to teach.\n\n## Dependencies\n- #300 and #348",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoYA",
+          "name": "area: demo",
+          "description": "Examples and public demonstration flow",
+          "color": "16A34A"
+        }
+      ],
+      "number": 354,
+      "title": "feat: provide a local sample transaction gallery for the review demo",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/354"
+    },
+    {
+      "body": "## User problem\nPeople often receive a transaction as a file or copied text and need a safe, obvious way to inspect it.\n\n## Scope\n- Add local text-file import alongside paste input.\n- Validate input is present, within a documented size limit, and decodable before rendering a review.\n- Show actionable errors for invalid base64, unsupported envelopes, and empty files.\n- Keep pasted and imported XDR only in browser memory for the current session.\n\n## Out of scope\n- Uploading files to a server, storing transaction data, drag-and-drop cloud integrations, or signing.\n\n## Acceptance criteria\n- A valid local .xdr or text file opens in the same review flow as pasted XDR.\n- Invalid or oversized input produces a clear error without crashing the page.\n- Browser-network tests confirm importing a file makes no upload request.\n\n## Dependencies\n- #300 and #348",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoXg",
+          "name": "area: input",
+          "description": "Local transaction input and validation",
+          "color": "0891B2"
+        }
+      ],
+      "number": 353,
+      "title": "feat: add local XDR file import and input safeguards",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/353"
+    },
+    {
+      "body": "## User problem\n\nA fee-bump transaction can have a different account paying the network fee than the account that sends the payment. A review tool that only shows the inner transaction can mislead the person approving it.\n\n## Scope\n\n- Detect fee-bump envelopes before decoding the inner transaction.\n- Show the fee-paying account, outer fee, and the full inner transaction review.\n- Explain in plain language that the fee payer is not necessarily the payment sender.\n- Preserve the same unsupported-operation behavior as the normal transaction decoder.\n\n## Out of scope\n\n- Sponsoring fees, signing, submitting, or modifying fee-bump transactions.\n- Verifying that the fee payer authorized the transaction against live account data.\n\n## Acceptance criteria\n\n- [ ] A valid fee-bump envelope renders the fee payer and outer fee.\n- [ ] The inner transaction is decoded through the shared review model.\n- [ ] A normal transaction does not display fee-bump fields.\n- [ ] Fixtures and tests cover valid and malformed fee-bump envelopes.\n\n## Technical notes\n\nDepends on #300. Keep all processing local and do not send XDR to a service.\n\n## Definition of done\n\n- [ ] Decoder and review tests pass.\n- [ ] The UI clearly distinguishes fee payer from payment sender.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU18Bw",
+          "name": "High",
+          "description": "",
+          "color": "4ed966"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVA",
+          "name": "area: transaction-decoding",
+          "description": "Parse and explain Stellar transaction envelopes",
+          "color": "2563EB"
+        }
+      ],
+      "number": 352,
+      "title": "feat: review Stellar fee-bump transactions and identify the fee payer",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/352"
+    },
+    {
+      "body": "## User problem\n\nA person evaluating Stellar Clear needs to understand how to try it, what data stays local, and where the review ends instead of assuming it is a wallet or a security guarantee.\n\n## Scope\n\n- Publish a short demo path using non-sensitive sample XDR.\n- Explain local decoding, optional future network lookups, and what data is not stored or transmitted in the MVP.\n- Document supported operations, warning meanings, and unsupported-operation behavior.\n- State that Stellar Clear does not sign, submit, custody, or guarantee transactions.\n\n## Out of scope\n\n- Marketing claims about safety, investment suitability, or issuer legitimacy.\n- A production support or incident-response program.\n- New feature work.\n\n## Acceptance criteria\n\n- [ ] A new user can complete the demo without a wallet or secret key.\n- [ ] The privacy model names every MVP input and any network request.\n- [ ] Known limitations and unsupported operations are visible.\n- [ ] Documentation uses the approved Stellar Clear language.\n\n## Technical notes\n\nDepends on #350. Keep the primary product plan in docs/stellar-clear-product-plan.md and link to it.\n\n## Definition of done\n\n- [ ] Documentation is linked from the README.\n- [ ] A reviewer can reproduce the demo from a fresh checkout.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwAXEGQ",
+          "name": "documentation",
+          "description": "Improvements or additions to documentation",
+          "color": "0075ca"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoYA",
+          "name": "area: demo",
+          "description": "Examples and public demonstration flow",
+          "color": "16A34A"
+        }
+      ],
+      "number": 351,
+      "title": "docs: publish Stellar Clear demo, privacy model, and known limitations",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/351"
+    },
+    {
+      "body": "## User problem\n\nThe product cannot be trusted if decoding and warnings are only tested against one happy-path transaction or depend on a live network.\n\n## Scope\n\n- Create deterministic, non-sensitive XDR fixtures for each supported operation.\n- Include fixtures for valid payment, path-payment strict-send, path-payment strict-receive, change-trust, multi-operation, malformed, expired, and unsupported envelopes.\n- Add decoder tests and review-page flow tests for success, warning, and failure states.\n- Document how fixtures were created and what each one proves.\n\n## Out of scope\n\n- Live Mainnet transactions in tests.\n- Wallet signing tests or end-to-end transaction submission.\n- Tests for legacy registry behavior.\n\n## Acceptance criteria\n\n- [ ] Every supported operation has at least one deterministic fixture.\n- [ ] Every warning and parser failure has a fixture and assertion.\n- [ ] Tests do not require a wallet, secret key, or live RPC endpoint.\n- [ ] Fixtures contain no user account data that was not intentionally created for testing.\n\n## Technical notes\n\nDepends on #300, #348, and #349. Prefer SDK-generated test envelopes and local fixtures over copied production transactions.\n\n## Definition of done\n\n- [ ] The focused test suite is documented and runs in CI.\n- [ ] A contributor can add a supported operation with a fixture and test pattern.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU18Bw",
+          "name": "High",
+          "description": "",
+          "color": "4ed966"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU9khg",
+          "name": "testing",
+          "description": "",
+          "color": "86e50e"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoUw",
+          "name": "area: trust-safety",
+          "description": "Warnings, uncertainty, and safe review language",
+          "color": "DC2626"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVA",
+          "name": "area: transaction-decoding",
+          "description": "Parse and explain Stellar transaction envelopes",
+          "color": "2563EB"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVw",
+          "name": "area: review-ui",
+          "description": "Human-readable transaction review experience",
+          "color": "9333EA"
+        }
+      ],
+      "number": 350,
+      "title": "test: create Stellar Clear transaction fixtures and review-flow coverage",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/350"
+    },
+    {
+      "body": "## User problem\n\nA transaction may decode correctly while still containing information a person should review carefully, such as an unknown issuer, an expired envelope, or an unavailable memo requirement.\n\n## Scope\n\n- Define a versioned and documented recognized-asset issuer source.\n- Show recognized issuer or issuer not recognized by Stellar Clear; never label an asset safe.\n- Warn when a transaction is expired, lacks enough timing information, targets a different selected network, or contains unsupported operations.\n- Add memo guidance that clearly distinguishes a known requirement from an unverified requirement.\n- Return structured warnings that the review page can render consistently.\n\n## Out of scope\n\n- A claim that any recipient, issuer, or transaction is legitimate.\n- Automatic transaction blocking, signing, or submission.\n- A custodial exchange directory or full recipient-risk service.\n\n## Acceptance criteria\n\n- [ ] Every warning has a stable identifier, severity, headline, explanation, and source of truth.\n- [ ] Unknown assets use the approved uncertainty language.\n- [ ] Expired, malformed, unsupported, and network-mismatch states are covered.\n- [ ] Memo messaging never overstates what was verified.\n- [ ] Fixtures prove each warning is rendered with understandable text.\n\n## Technical notes\n\nDepends on #300 and #348. Follow the trust-and-language rules in docs/stellar-clear-product-plan.md.\n\n## Definition of done\n\n- [ ] Unit and UI tests cover every warning state.\n- [ ] Security review confirms no warning is phrased as financial advice or a safety guarantee.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU18Bw",
+          "name": "High",
+          "description": "",
+          "color": "4ed966"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoUw",
+          "name": "area: trust-safety",
+          "description": "Warnings, uncertainty, and safe review language",
+          "color": "DC2626"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADIysEtw",
+          "name": "Stellar Wave",
+          "description": "Issues in the Stellar wave program",
+          "color": "5555ff"
+        }
+      ],
+      "number": 349,
+      "title": "feat: add transparent network, expiry, memo, and issuer warnings",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/349"
+    },
+    {
+      "body": "## User problem\n\nA person needs a simple answer to what a transaction will do before they approve it in a wallet. Raw XDR and SDK objects are not understandable enough.\n\n## Scope\n\n- Build one standalone page where a user pastes transaction XDR and explicitly chooses Mainnet or Testnet.\n- Render the typed review model as sender, recipient, send amount, receive amount when applicable, asset, issuer, fee, memo, expiry, and operations.\n- Provide clear empty, loading, decoded, warning, malformed-input, and unsupported-operation states.\n- Keep decoding in the browser and provide copy controls for account and issuer values.\n\n## Out of scope\n\n- QR scanning, wallet connection, signing, submission, or transaction storage.\n- Calling a backend or external service for a basic review.\n- Asset-issuer verification checks; those belong to the warning issue.\n\n## Acceptance criteria\n\n- [ ] A valid supported XDR can be pasted and reviewed without a wallet.\n- [ ] The page makes the selected network visible at all times.\n- [ ] Transaction facts and warnings are visually distinct.\n- [ ] The pasted transaction data never leaves the browser in the MVP flow.\n- [ ] Keyboard navigation and accessible labels cover all input and warning states.\n\n## Technical notes\n\nDepends on #300. Reuse existing React and Stellar SDK foundations where useful, but do not expose Pactum commitment language.\n\n## Definition of done\n\n- [ ] Component and flow tests pass.\n- [ ] Manual review confirms no registry-specific terminology remains on the page.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU18Bw",
+          "name": "High",
+          "description": "",
+          "color": "4ed966"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVw",
+          "name": "area: review-ui",
+          "description": "Human-readable transaction review experience",
+          "color": "9333EA"
+        }
+      ],
+      "number": 348,
+      "title": "feat: build a local-only Stellar transaction review page",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/348"
+    },
+    {
+      "body": "## User problem\n\nA person who receives a Stellar transaction XDR cannot reliably tell what it will do before opening it in a wallet. Stellar Clear needs one trusted internal representation before it can show a plain-language review.\n\n## Scope\n\n- Parse a supplied Stellar transaction envelope with the Stellar JavaScript SDK.\n- Require explicit Mainnet or Testnet selection; never infer the network silently.\n- Convert payment, path-payment strict-send, path-payment strict-receive, and change-trust operations into a typed review model.\n- Include source account, sequence, fee, memo, time bounds, and operation details when present.\n- Return a typed unsupported-operation result instead of silently omitting an operation.\n\n## Out of scope\n\n- Signing, submitting, modifying, or storing transactions.\n- Soroban contract interpretation.\n- Network calls, asset verification, or issuer reputation checks.\n\n## Acceptance criteria\n\n- [ ] Valid XDR for every supported operation produces a typed review model.\n- [ ] Mainnet and Testnet require explicit caller selection.\n- [ ] Unsupported, malformed, and multi-operation envelopes return clear typed outcomes.\n- [ ] Unit tests cover every supported operation and every error outcome.\n\n## Technical notes\n\nStart from the existing Stellar SDK dependency and XDR utilities, but keep the new model independent of legacy Pactum contract types. See docs/stellar-clear-product-plan.md.\n\n## Definition of done\n\n- [ ] Tests pass.\n- [ ] No pasted XDR is logged or sent to a backend.\n- [ ] User-facing wording follows the Stellar Clear plan.",
+      "labels": [
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU1sWg",
+          "name": "frontend",
+          "description": "",
+          "color": "d533bb"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU18Bw",
+          "name": "High",
+          "description": "",
+          "color": "4ed966"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU4jLA",
+          "name": "feature",
+          "description": "",
+          "color": "4f506d"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAACwU41Fg",
+          "name": "web3-integration",
+          "description": "",
+          "color": "42e030"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAAC-LWtuw",
+          "name": "difficulty: hard",
+          "description": "High technical complexity",
+          "color": "B91C1C"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF-2wRg",
+          "name": "stellar-clear",
+          "description": "Stellar Clear product pivot and MVP work",
+          "color": "1D4ED8"
+        },
+        {
+          "id": "LA_kwDOT2Tmts8AAAADF_MoVA",
+          "name": "area: transaction-decoding",
+          "description": "Parse and explain Stellar transaction envelopes",
+          "color": "2563EB"
+        }
+      ],
+      "number": 300,
+      "title": "feat: decode Stellar transaction XDR into a typed review model",
+      "url": "https://github.com/LynxXProtocol/Pactum/issues/300"
+    }
+  ]
+}
