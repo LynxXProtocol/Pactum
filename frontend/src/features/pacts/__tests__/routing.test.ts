@@ -17,6 +17,19 @@ describe('pact routing', () => {
       { kind: 'dashboard-page', page: 'dashboard' },
       { kind: 'dashboard-page', page: 'commitments' },
       { kind: 'dashboard-page', page: 'lookup' },
+      ...(
+        [
+          'seller-create',
+          'seller-profile',
+          'funding',
+          'delivery',
+          'receipt',
+          'session',
+          'profile',
+          'mobile-flows',
+          'status-money',
+        ] as const
+      ).map((page): PactRoute => ({ kind: 'dashboard-page', page })),
       { kind: 'profile', address: VALID_ADDRESS },
       { kind: 'invite', pactId: '42' },
       { kind: 'pact', pactId: '42' },
@@ -42,10 +55,12 @@ describe('pact routing', () => {
   });
 
   it('accepts absolute URLs and ignores query and hash', () => {
-    expect(parsePactRoute(`https://pactum.example/pacts/7/receipt?secret=do-not-leak#top`)).toEqual({
-      kind: 'receipt',
-      pactId: '7',
-    });
+    expect(parsePactRoute(`https://pactum.example/pacts/7/receipt?secret=do-not-leak#top`)).toEqual(
+      {
+        kind: 'receipt',
+        pactId: '7',
+      },
+    );
   });
 
   it('rejects malformed pact, profile and support identifiers without echoing query data', () => {

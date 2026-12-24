@@ -3,8 +3,6 @@ import { CommitmentSignIn } from '@/components/CommitmentSignIn';
 import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, useMemo, lazy, Suspense, type FormEvent } from 'react';
 
-import './App.css';
-import './WorkspaceTheme.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
 import PaymentPactFlows from './components/PaymentPactFlows';
@@ -48,7 +46,13 @@ import { useMoneyAction } from './features/pacts/useMoneyAction';
 import ReceiptPanel from './features/pacts/ReceiptPanel';
 import { PactDetailPage } from './features/pacts/PactDetailPage';
 import PactRoutePage from './features/pacts/PactRoutePage';
-import { buildPactPath, parsePactRoute, pageToPactRoute, routeToPage, type PactRoute } from './features/pacts/routing';
+import {
+  buildPactPath,
+  parsePactRoute,
+  pageToPactRoute,
+  routeToPage,
+  type PactRoute,
+} from './features/pacts/routing';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
 import {
   DisputeRefundJourneyPanel,
@@ -288,10 +292,11 @@ export default function App() {
   const connectedAddress = wallet.address;
   const reauthenticateWallet =
     connectedAddress && wallet.provider === 'freighter'
-      ? () => signInWithFreighter(connectedAddress, {
-          expectedEpoch: wallet.sessionEpoch,
-          expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
-        })
+      ? () =>
+          signInWithFreighter(connectedAddress, {
+            expectedEpoch: wallet.sessionEpoch,
+            expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
+          })
       : undefined;
   // Experimental CRDT sync bridge (Issue #401): mounted only when explicitly
   // enabled, via a lazy chunk, so production-default builds never load the
@@ -348,9 +353,7 @@ export default function App() {
   };
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
   const [reputationAddress, setReputationAddress] = useState(() =>
-    route.kind === 'profile'
-      ? route.address
-      : '',
+    route.kind === 'profile' ? route.address : '',
   );
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [selectedPactId, setSelectedPactId] = useState<string | null>(null);
@@ -553,21 +556,21 @@ export default function App() {
         setSellerFormError(null);
         setActivePage('seller-profile');
       }
-      if (ENABLE_DEMO && path === '/design/payment-pacts') {
-        setActivePage('mobile-flows');
-      }
-      if (path === '/design/status-and-money') {
-        setActivePage('status-money');
-      }
     };
     const isLegacyPath = () => {
       const path = window.location.pathname;
-      return path === '/pacts/seller' || path === '/pacts/create' ||
-        path === '/receipt' || path.startsWith('/receipt/') ||
-        path === '/seller' || path.startsWith('/seller/') ||
-        path === '/design/payment-pacts' || Boolean(parseDemoRoute(path)) ||
+      return (
+        path === '/pacts/seller' ||
+        path === '/pacts/create' ||
+        path === '/receipt' ||
+        path.startsWith('/receipt/') ||
+        path === '/seller' ||
+        path.startsWith('/seller/') ||
+        Boolean(parseDemoRoute(path)) ||
         Boolean(parseBuyerFundingDemoRoute(path)) ||
-        path === SELLER_DEMO_PREFIX || path.startsWith(`${SELLER_DEMO_PREFIX}/`);
+        path === SELLER_DEMO_PREFIX ||
+        path.startsWith(`${SELLER_DEMO_PREFIX}/`)
+      );
     };
     const handlePopState = () => {
       const next = parsePactRoute(window.location.href);
@@ -616,6 +619,7 @@ export default function App() {
         <LandingPage
           onLaunchApp={() => setActivePage('dashboard')}
           onOpenDocs={() => setActivePage('docs')}
+          onOpenDesign={() => setActivePage('mobile-flows')}
           onOpenDemo={ENABLE_DEMO ? handleNavigateDemo : undefined}
         />
       </>
@@ -692,8 +696,18 @@ export default function App() {
         )}
         {/* ── Sidebar / Off-Canvas Mobile Drawer ── */}
         <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
-          <button className="sidebar-logo sidebar-brand" onClick={() => { setActivePage('landing'); setIsMobileMenuOpen(false); }} aria-label="Pactum home">
-            <span className="workspace-brand-mark" aria-hidden="true">✳</span><span>pactum</span>
+          <button
+            className="sidebar-logo sidebar-brand"
+            onClick={() => {
+              setActivePage('landing');
+              setIsMobileMenuOpen(false);
+            }}
+            aria-label="Pactum home"
+          >
+            <span className="workspace-brand-mark" aria-hidden="true">
+              ✳
+            </span>
+            <span>pactum</span>
           </button>
 
           <nav className="sidebar-nav" aria-label="Dashboard navigation">
@@ -971,7 +985,11 @@ export default function App() {
 
             <span className="nav-section-label">Identity</span>
 
-            <button className={`nav-item ${activePage === 'profile' ? 'active' : ''}`} id="nav-my-profile" onClick={handleMyProfile}>
+            <button
+              className={`nav-item ${activePage === 'profile' ? 'active' : ''}`}
+              id="nav-my-profile"
+              onClick={handleMyProfile}
+            >
               <span className="nav-icon">
                 <User size={16} />
               </span>
@@ -1285,49 +1303,51 @@ export default function App() {
               </button>
 
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
-                {activePage === 'profile' ? 'My Profile' : activePage === 'reputation'
-                  ? 'Reputation Lookup'
-                  : activePage === 'session'
-                    ? 'Session & Drafts'
-                  : activePage === 'private-claim'
-                    ? 'Private Claim'
-                    : activePage === 'seller-profile'
-                      ? 'Seller Profile'
-                      : activePage === 'commitments'
-                        ? 'Commitments'
-                        : activePage === 'seller-create'
-                          ? 'Seller Agreement'
-                          : activePage === 'create'
-                            ? 'Create Commitment'
-                            : activePage === 'funding'
-                              ? 'Funding Prerequisites'
-                              : activePage === 'delivery'
-                                ? 'Proof of Delivery'
-                                : activePage === 'receipt'
-                                  ? 'Receipt & Export'
-                                  : activePage === 'attest'
-                                    ? 'Attest'
-                                    : activePage === 'dispute'
-                                      ? 'Raise Dispute'
-                                      : activePage === 'resolve'
-                                        ? 'Resolve Dispute'
-                                        : activePage === 'lookup'
-                                          ? 'Get Commitment'
-                                          : activePage === 'pact-detail'
-                                            ? `Pact #${selectedPactId ?? ''}`
-                                            : activePage === 'initialize'
-                                              ? 'Initialize'
-                                              : activePage === 'mobile-flows'
-                                                ? 'Payment Pacts Flows'
-                                                : activePage === 'status-money'
-                                                  ? 'Status & Money'
-                                                  : activePage === 'mesh'
-                                                  ? 'BFT Mesh Network'
-                                                  : activePage === 'initialize'
-                                                    ? 'Initialize'
-                                                    : activePage === 'demo'
-                                                      ? 'Demo Mode'
-                                                      : 'Dashboard'}
+                {activePage === 'profile'
+                  ? 'My Profile'
+                  : activePage === 'reputation'
+                    ? 'Reputation Lookup'
+                    : activePage === 'session'
+                      ? 'Session & Drafts'
+                      : activePage === 'private-claim'
+                        ? 'Private Claim'
+                        : activePage === 'seller-profile'
+                          ? 'Seller Profile'
+                          : activePage === 'commitments'
+                            ? 'Commitments'
+                            : activePage === 'seller-create'
+                              ? 'Seller Agreement'
+                              : activePage === 'create'
+                                ? 'Create Commitment'
+                                : activePage === 'funding'
+                                  ? 'Funding Prerequisites'
+                                  : activePage === 'delivery'
+                                    ? 'Proof of Delivery'
+                                    : activePage === 'receipt'
+                                      ? 'Receipt & Export'
+                                      : activePage === 'attest'
+                                        ? 'Attest'
+                                        : activePage === 'dispute'
+                                          ? 'Raise Dispute'
+                                          : activePage === 'resolve'
+                                            ? 'Resolve Dispute'
+                                            : activePage === 'lookup'
+                                              ? 'Get Commitment'
+                                              : activePage === 'pact-detail'
+                                                ? `Pact #${selectedPactId ?? ''}`
+                                                : activePage === 'initialize'
+                                                  ? 'Initialize'
+                                                  : activePage === 'mobile-flows'
+                                                    ? 'Payment Pacts Flows'
+                                                    : activePage === 'status-money'
+                                                      ? 'Status & Money'
+                                                      : activePage === 'mesh'
+                                                        ? 'BFT Mesh Network'
+                                                        : activePage === 'initialize'
+                                                          ? 'Initialize'
+                                                          : activePage === 'demo'
+                                                            ? 'Demo Mode'
+                                                            : 'Dashboard'}
               </span>
             </div>
             <div
@@ -1475,13 +1495,27 @@ export default function App() {
             </div>
 
             <CommitmentSignIn />
-            {dashboardQuery.isError && <p role="alert">Could not load commitments. Please sign in again.</p>}
+            {dashboardQuery.isError && (
+              <p role="alert">Could not load commitments. Please sign in again.</p>
+            )}
             <div className="stats-grid">
               {[
                 ['Total Commitments', dashboardQuery.data?.length, 'Your commitments'],
-                ['Fulfilled', dashboardQuery.data?.filter(c => c.status === 'Fulfilled').length, 'Kept on time'],
-                ['Pending', dashboardQuery.data?.filter(c => c.status === 'Pending').length, 'Awaiting attestation'],
-                ['Breached', dashboardQuery.data?.filter(c => c.status === 'Breached').length, 'Not fulfilled'],
+                [
+                  'Fulfilled',
+                  dashboardQuery.data?.filter((c) => c.status === 'Fulfilled').length,
+                  'Kept on time',
+                ],
+                [
+                  'Pending',
+                  dashboardQuery.data?.filter((c) => c.status === 'Pending').length,
+                  'Awaiting attestation',
+                ],
+                [
+                  'Breached',
+                  dashboardQuery.data?.filter((c) => c.status === 'Breached').length,
+                  'Not fulfilled',
+                ],
               ].map(([label, count, caption]) => (
                 <div className="stat-card" key={label}>
                   <div className="stat-label">{label}</div>
@@ -1490,23 +1524,34 @@ export default function App() {
                 </div>
               ))}
             </div>
-            <div style={{ marginBottom: '20px' }}><DeviceAuthorityPanel /></div>
+            <div style={{ marginBottom: '20px' }}>
+              <DeviceAuthorityPanel />
+            </div>
             <div className="card">
               <div className="card-header">
                 <div className="card-title">Recent Commitments</div>
-                <button className="btn btn-ghost btn-sm" onClick={() => setActivePage('commitments')}>View All</button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setActivePage('commitments')}
+                >
+                  View All
+                </button>
               </div>
               <div className="card-body">
                 {dashboardQuery.isLoading && <p>Loading commitments…</p>}
                 {dashboardQuery.data?.length === 0 && <p>No commitments for this wallet yet.</p>}
-                {dashboardQuery.data?.slice(0, 5).map(c => renderCommitmentItem(c, wallet.address, wallet.provider))}
+                {dashboardQuery.data
+                  ?.slice(0, 5)
+                  .map((c) => renderCommitmentItem(c, wallet.address, wallet.provider))}
               </div>
             </div>
             <div className="card">
-              <div className="card-header"><div className="card-title">Recent Activity</div></div>
+              <div className="card-header">
+                <div className="card-title">Recent Activity</div>
+              </div>
               <div className="card-body timeline">
                 {dashboardQuery.data?.length === 0 && <p>No recorded activity yet.</p>}
-                {dashboardQuery.data?.slice(0, 5).map(c => (
+                {dashboardQuery.data?.slice(0, 5).map((c) => (
                   <div className="timeline-item" key={c.id}>
                     <div className="timeline-body">
                       <div className="timeline-label">Commitment #{c.id}</div>
@@ -1549,7 +1594,7 @@ export default function App() {
                     </button>
                   ))}
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={() => {}}>
+                <button className="btn btn-primary btn-sm" onClick={() => setActivePage('create')}>
                   <svg
                     viewBox="0 0 16 16"
                     fill="none"
@@ -1698,10 +1743,7 @@ export default function App() {
           {/* ──────────────────────────────────────────────
          PAGE: Session recovery and safe drafts (PACT-106 / #448)
          ────────────────────────────────────────────── */}
-          <section
-            className={`page ${activePage === 'session' ? 'active' : ''}`}
-            id="page-session"
-          >
+          <section className={`page ${activePage === 'session' ? 'active' : ''}`} id="page-session">
             <div className="section-header">
               <div>
                 <div className="section-title">Session &amp; Drafts</div>
@@ -2509,16 +2551,18 @@ export default function App() {
             className={`page ${activePage === 'reputation' ? 'active' : ''}`}
             id="page-reputation"
           >
-            {activePage === 'reputation' && <RemoteErrorBoundary remoteName="dashboard">
-              <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
-                <ReputationDashboard
-                  initialAddress={reputationAddress}
-                  onNavigateAddress={(addr) => handleNavigateReputation(addr)}
-                  onLaunchCreate={() => setActivePage('create')}
-                  onPactSignIn={handlePactSignIn}
-                />
-              </Suspense>
-            </RemoteErrorBoundary>}
+            {activePage === 'reputation' && (
+              <RemoteErrorBoundary remoteName="dashboard">
+                <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
+                  <ReputationDashboard
+                    initialAddress={reputationAddress}
+                    onNavigateAddress={(addr) => handleNavigateReputation(addr)}
+                    onLaunchCreate={() => setActivePage('create')}
+                    onPactSignIn={handlePactSignIn}
+                  />
+                </Suspense>
+              </RemoteErrorBoundary>
+            )}
             {/* Experimental rollup (Issue #401): mounted only on this page and
                 only when explicitly enabled, so its engine interval never runs
                 during payment-shell startup. Disabled builds get an explicit
@@ -2643,8 +2687,6 @@ export default function App() {
                   </div>
                 )}
               </div>
-
-
             </div>
           </section>
 
@@ -2789,5 +2831,4 @@ export default function App() {
       </div>
     </SentryErrorBoundary>
   );
-}              {ENABLE_DEMO && <>
-              </>}
+}

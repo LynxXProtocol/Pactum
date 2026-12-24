@@ -21,7 +21,16 @@ export type DashboardPage =
   | 'reputation'
   | 'lookup'
   | 'mesh'
-  | 'initialize';
+  | 'initialize'
+  | 'seller-create'
+  | 'seller-profile'
+  | 'funding'
+  | 'delivery'
+  | 'receipt'
+  | 'session'
+  | 'profile'
+  | 'mobile-flows'
+  | 'status-money';
 
 export type PactRoute =
   | { kind: 'landing' }
@@ -49,6 +58,15 @@ const DASHBOARD_PAGES: readonly DashboardPage[] = [
   'lookup',
   'mesh',
   'initialize',
+  'seller-create',
+  'seller-profile',
+  'funding',
+  'delivery',
+  'receipt',
+  'session',
+  'profile',
+  'mobile-flows',
+  'status-money',
 ];
 
 export function isValidPactId(value: string): boolean {
@@ -108,6 +126,11 @@ export function parsePactRoute(input: string): PactRoute {
     return segments.length === 1 ? { kind: 'docs' } : { kind: 'not-found', path };
   }
 
+  if (first === 'design' && segments.length === 2) {
+    if (second === 'payment-pacts') return { kind: 'dashboard-page', page: 'mobile-flows' };
+    if (second === 'status-and-money') return { kind: 'dashboard-page', page: 'status-money' };
+  }
+
   if (first === 'app') {
     if (segments.length === 1) return { kind: 'dashboard-page', page: 'dashboard' };
     if (segments.length === 2 && DASHBOARD_PAGES.includes(second as DashboardPage)) {
@@ -119,7 +142,11 @@ export function parsePactRoute(input: string): PactRoute {
   if (first === 'profile' || first === 'reputation') {
     if (segments.length !== 2) return { kind: 'not-found', path };
     if (!isStellarAddress(second)) {
-      return { kind: 'malformed', path, reason: 'The profile address is not a valid Stellar address.' };
+      return {
+        kind: 'malformed',
+        path,
+        reason: 'The profile address is not a valid Stellar address.',
+      };
     }
     return { kind: 'profile', address: second };
   }
@@ -159,6 +186,8 @@ export function buildPactPath(route: PactRoute): string {
     case 'docs':
       return '/docs';
     case 'dashboard-page':
+      if (route.page === 'mobile-flows') return '/design/payment-pacts';
+      if (route.page === 'status-money') return '/design/status-and-money';
       return route.page === 'dashboard' ? '/app' : `/app/${route.page}`;
     case 'profile':
       return `/profile/${encodeURIComponent(route.address)}`;
@@ -169,9 +198,7 @@ export function buildPactPath(route: PactRoute): string {
     case 'receipt':
       return `/pacts/${encodeURIComponent(route.pactId)}/receipt`;
     case 'support':
-      return route.caseId
-        ? `/support/${encodeURIComponent(route.caseId)}`
-        : '/support';
+      return route.caseId ? `/support/${encodeURIComponent(route.caseId)}` : '/support';
     case 'malformed':
       return route.path;
     case 'not-found':
@@ -189,9 +216,7 @@ export function pageToPactRoute(page: string): PactRoute | null {
   return null;
 }
 
-export function routeToPage(
-  route: PactRoute,
-): 'landing' | 'docs' | DashboardPage | null {
+export function routeToPage(route: PactRoute): 'landing' | 'docs' | DashboardPage | null {
   if (route.kind === 'landing') return 'landing';
   if (route.kind === 'docs') return 'docs';
   if (route.kind === 'dashboard-page') return route.page;
