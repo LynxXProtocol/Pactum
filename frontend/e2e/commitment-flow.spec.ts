@@ -498,8 +498,8 @@ test('loading spinners display during network requests', async ({ page }) => {
   // wait is the reliable way to land on this always-present button.
   await page.locator('#hero-launch-btn').click();
 
-  // Navigate to Dashboard using nav button id (not role=link)
-  await page.locator('#nav-dashboard').click();
+  // The loading indicator is displayed on the commitments list.
+  await page.locator('#nav-commitments').click();
 
   await expect(page.getByText('Loading commitments...')).toBeVisible({ timeout: 10_000 });
   releaseCommitments();

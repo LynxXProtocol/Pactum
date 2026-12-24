@@ -1375,13 +1375,14 @@ export default function App() {
               </div>
               <span className="profile-network">Stellar Testnet</span>
             </div>
-            {wallet.address ? (
+            {activePage === 'profile' && wallet.address ? (
               <RemoteErrorBoundary remoteName="dashboard">
                 <Suspense fallback={<RemoteFallback label="Your profile" />}>
                   <ReputationDashboard
                     initialAddress={wallet.address}
                     onNavigateAddress={handleNavigateReputation}
                     onLaunchCreate={() => setActivePage('create')}
+                    onPactSignIn={handlePactSignIn}
                   />
                 </Suspense>
               </RemoteErrorBoundary>
@@ -2681,7 +2682,7 @@ export default function App() {
             className={`page ${activePage === 'reputation' ? 'active' : ''}`}
             id="page-reputation"
           >
-            <RemoteErrorBoundary remoteName="dashboard">
+            {activePage === 'reputation' && <RemoteErrorBoundary remoteName="dashboard">
               <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
                 <ReputationDashboard
                   initialAddress={reputationAddress}
@@ -2690,7 +2691,7 @@ export default function App() {
                   onPactSignIn={handlePactSignIn}
                 />
               </Suspense>
-            </RemoteErrorBoundary>
+            </RemoteErrorBoundary>}
             {/* Experimental rollup (Issue #401): mounted only on this page and
                 only when explicitly enabled, so its engine interval never runs
                 during payment-shell startup. Disabled builds get an explicit
