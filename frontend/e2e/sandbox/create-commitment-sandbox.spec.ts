@@ -64,9 +64,8 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
     // Enter the app shell (landing page gates the nav behind "Launch App"),
     // then open the create wizard via its stable nav id.
     const launchBtn = page.locator('#hero-launch-btn');
-    if (await launchBtn.isVisible()) {
-      await launchBtn.click();
-    }
+    await expect(launchBtn).toBeVisible();
+    await launchBtn.click();
     // Connect the (mocked, but really-signing) Freighter wallet. Assertion pattern matches the
     // confirmed-working frontend/e2e/wallet-connect.spec.ts, not the unverified 'Connected' text
     // used in commitment-flow.spec.ts.
