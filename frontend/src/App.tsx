@@ -682,12 +682,11 @@ export default function App() {
     <SentryErrorBoundary>
       {syncCacheBridge}
       {transactionPreviewDialog}
-      {/* Mobile Drawer Backdrop Overlay */}
-      {isMobileMenuOpen && (
-        <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
-      )}
-
       <div className="app-shell">
+        {/* Keep the backdrop in the same stacking context as the drawer. */}
+        {isMobileMenuOpen && (
+          <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
+        )}
         {/* ── Sidebar / Off-Canvas Mobile Drawer ── */}
         <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
           <button className="sidebar-logo sidebar-brand" onClick={() => { setActivePage('landing'); setIsMobileMenuOpen(false); }} aria-label="Pactum home">

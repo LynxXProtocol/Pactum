@@ -159,11 +159,10 @@ async function mockApiRoutes(page: Page) {
 }
 
 async function openCreateWizard(page: Page) {
-  await page.goto('/');
+  await page.goto('/app');
   await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
   await page.getByRole('button', { name: /Freighter/ }).click();
   await expect(page.getByRole('button', { name: /GASV7Z\.\.\./ })).toBeVisible();
-  await page.getByRole('button', { name: 'Launch App' }).first().click();
   await page.locator('#nav-create').click();
   await expect(
     page.locator('.section-title').filter({ hasText: 'Create Commitment' }),
