@@ -27,7 +27,7 @@ approver signature. Silent exceptions are not approvals.
 
 ## 2. Build and test gates
 
-- [ ] `npm ci` clean on the pinned Node version (repo `engines`: node `>=22.22.0 <23`, npm `10.9.9`)
+- [ ] `npm ci` clean on the pinned Node version (repo `engines`: node `>=26.15.1 <27`, npm `10.9.9`)
 - [ ] `npm run build` for every workspace package succeeds
 - [ ] `tsc --noEmit` on `backend` exits 0
 - [ ] `node --test` green for `backend` (unit + route tests)

@@ -8,7 +8,8 @@
 # See docs/reproducible-installs.md.
 
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM node:22.24.0-alpine AS builder
+FROM node:26.15.1-alpine AS builder
+RUN npm install -g npm@10.9.9
 
 WORKDIR /app
 
@@ -36,7 +37,8 @@ COPY backend ./backend
 RUN npm run build -w backend
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM node:22.24.0-alpine
+FROM node:26.15.1-alpine
+RUN npm install -g npm@10.9.9
 
 WORKDIR /app
 

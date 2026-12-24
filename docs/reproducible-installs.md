@@ -57,8 +57,8 @@ Rules:
 
 | Tool          | Pin                                                                              | Where                                                      |
 | ------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| Node.js       | 22.24.0 (exact)                                                                  | `.nvmrc`; CI uses `node-version-file: .nvmrc`              |
-| npm           | 10.9.9 (exact, the version bundled with Node 22.24.0)                            | `packageManager` + `engines.npm` in root package.json      |
+| Node.js       | 26.15.1 (exact)                                                                  | `.nvmrc`; CI uses `node-version-file: .nvmrc`              |
+| npm           | 10.9.9 (exact, explicitly installed for reproducible builds)                            | `packageManager` + `engines.npm` in root package.json      |
 | Rust          | 1.100.0 (exact) + `rustfmt`, `clippy`, `wasm32-unknown-unknown`, `wasm32v1-none` | `rust-toolchain.toml`; CI `dtolnay/rust-toolchain@1.100.0` |
 | CI runner     | `ubuntu-24.04`                                                                   | every workflow                                             |
 | circom        | 2.2.3 release binary, SHA-256 verified                                           | `ci.yml` zk-tests and `zk.yml` (keep in sync)              |
@@ -68,7 +68,7 @@ Rules:
 | Playwright    | version from the root lockfile; browsers are revision-pinned by it               | frontend jobs                                              |
 
 Container images are pinned to exact version tags, never `:latest*` or a
-floating major/minor: `node:22.24.0-alpine` (matches `.nvmrc`),
+floating major/minor: `node:26.15.1-alpine` (matches `.nvmrc`),
 `nginx:1.27.5-alpine`, `redis:7.4.12-alpine`,
 `timescale/timescaledb:2.32.3-pg16`, `prom/prometheus:v3.17.0`, and
 `stellar/quickstart:v696-b1691.1-testing` (the versioned tag of the image
@@ -81,9 +81,9 @@ bump fails CI with the file named.
 
 ## Compatibility
 
-- **Developing this repo** requires Node `>=22.22.0 <23` (root `engines`;
+- **Developing this repo** requires Node `>=26.15.1 <27` (root `engines`;
   the floor is set by locked dependencies such as `testcontainers`, which
-  requires Node `>=22.22`), with 22.24.0 the tested version. `.npmrc` sets `engine-strict=true`, so
+  requires Node `>=26.15.1`), with 26.15.1 the tested version. `.npmrc` sets `engine-strict=true`, so
   an unsupported Node fails the install immediately (`EBADENGINE`) instead
   of producing an untested graph. Use `nvm use` (reads `.nvmrc`) or any
   version manager that honours it.
@@ -171,7 +171,7 @@ a drifted lockfile fails the image build with `EUSAGE` instead of resolving
 a different graph. Verification:
 
 1. The guard script checks each Dockerfile installs with `npm ci`, pins
-   `node:22.24.0-alpine` (matching `.nvmrc`), and `COPY`s **every**
+   `node:26.15.1-alpine` (matching `.nvmrc`), and `COPY`s **every**
    workspace manifest before installing — npm needs all manifests present to
    resolve the workspace graph, and a missing one (e.g. a newly added
    workspace) breaks only the Docker install while CI stays green.

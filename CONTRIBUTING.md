@@ -39,7 +39,7 @@ error code or paid-history policy rule, read
 ## Development Setup
 
 - Clone the repository.
-- Use the pinned toolchains: Node.js 22.24.0 (`.nvmrc` — `nvm use`) and the
+- Use the pinned toolchains: Node.js 26.15.1 (`.nvmrc` — `nvm use`) and the
   Rust version in `rust-toolchain.toml` (rustup picks it up automatically).
 - Install dependencies **once, from the repository root**: `npm ci`. Every
   package (backend, frontend host, both remotes, sdk, cli, evm, zk) is a

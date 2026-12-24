@@ -312,7 +312,7 @@ tests.
 
 Observed result on Node `v24.18.0` after
 `npm ci --ignore-scripts --no-audit --no-fund --engine-strict=false` (the workspace
-pins Node `>=22.22.0 <23` via `.nvmrc`/`engines`, so a supported Node must be used for
+pins Node `>=26.15.1 <27` via `.nvmrc`/`engines`, so a supported Node must be used for
 an unmodified `npm ci`): `tests 170`, `pass 166`, `fail 0`, `skipped 4` (the 4 skipped
 tests are pre-existing PostgreSQL integration tests). The focused reputation run
 (cache + paid-history suites, including the PACT-126 freshness/cache suite) reports

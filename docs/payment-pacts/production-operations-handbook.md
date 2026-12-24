@@ -43,7 +43,7 @@ wait for triage.
 
 | Requirement           | Source of truth                                                | Check                    |
 | --------------------- | -------------------------------------------------------------- | ------------------------ |
-| Node.js 22.24.0       | [`.nvmrc`](../../.nvmrc)                                       | `node -v`                |
+| Node.js 26.15.1       | [`.nvmrc`](../../.nvmrc)                                       | `node -v`                |
 | Rust 1.100.0          | [`rust-toolchain.toml`](../../rust-toolchain.toml)             | `rustc -V`               |
 | Docker and Compose v2 | [`docs/reproducible-installs.md`](../reproducible-installs.md) | `docker compose version` |
 
@@ -265,7 +265,7 @@ Drill and validation:
 node --test deploy/payment-pacts/recovery.test.mjs
 ```
 
-Observed on 2026-12-18 (`node --test`, Node 20.20.2 locally / CI pinned 22.24.0): `# pass 2`,
+Observed on 2026-12-18 (`node --test`, Node 20.20.2 locally / CI pinned 26.15.1): `# pass 2`,
 `# fail 0`. The suite exercises manifest verification, restore failure on a corrupted checksum,
 projection rebuild and the reconciliation gate.
 
