@@ -32,6 +32,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 export const EXPECTED_WORKSPACES = [
   'backend',
   'frontend',
+  'frontend-next',
   'frontend-dashboard-remote',
   'frontend-wizard-remote',
   'sdk/js',

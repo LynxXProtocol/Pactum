@@ -16,6 +16,7 @@ WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
 COPY backend/package.json ./backend/
 COPY frontend/package.json ./frontend/
+COPY frontend-next/package.json ./frontend-next/
 COPY frontend-dashboard-remote/package.json ./frontend-dashboard-remote/
 COPY frontend-wizard-remote/package.json ./frontend-wizard-remote/
 COPY sdk/js/package.json ./sdk/js/

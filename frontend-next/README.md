@@ -1,6 +1,6 @@
 # Pactum Next.js host
 
-Run `npm ci` in `frontend-next`, then `npm run dev` from that directory. Open [http://localhost:5001](http://localhost:5001).
+Run `npm ci` at the repository root, then `npm run dev -w frontend-next`. Open [http://localhost:5001](http://localhost:5001).
 
 The host reuses the React application in `frontend` and imports the dashboard and wizard from `frontend-dashboard-remote` and `frontend-wizard-remote`. Both remotes remain independent Vite applications for existing deployments. The Next host resolves them locally with a shared wallet context and query client, so ports 5174 and 5175 are unnecessary for this host.
 
