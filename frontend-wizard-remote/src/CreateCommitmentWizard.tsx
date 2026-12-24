@@ -1,3 +1,4 @@
+import './CreateCommitmentWizard.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -660,7 +661,7 @@ export default function CreateCommitmentWizard({
   };
 
   return (
-    <div className="wizard">
+    <div className="wizard commitment-studio">
       {/* Wallet status, read from the host's shared WalletContext singleton (see useWallet import above). */}
       <div
         id="wizard-remote-wallet-status"
@@ -680,9 +681,11 @@ export default function CreateCommitmentWizard({
         {STEPS.map((s, index) => {
           const state = index === step ? 'active' : index < step ? 'done' : '';
           return (
-            <li key={s.title} className={`wizard-step ${state}`}>
-              <span className="wizard-step-dot">{index < step ? '✓' : index + 1}</span>
-              <span className="wizard-step-label">{s.title}</span>
+            <li key={s.title} className={`wizard-step ${state}`} aria-current={index === step ? 'step' : undefined}>
+              <button type="button" className="studio-step-button" disabled={index > step || submitting} onClick={() => setStep(index)} aria-label={`Step ${index + 1}: ${s.title}`}>
+                <span className="wizard-step-dot">{index < step ? '✓' : `0${index + 1}`}</span>
+                <span className="wizard-step-label">{s.title}</span>
+              </button>
             </li>
           );
         })}
@@ -695,6 +698,7 @@ export default function CreateCommitmentWizard({
         ></div>
       </div>
 
+      <div className="studio-layout"><div className="studio-form">
       {/* Success View */}
       {txResult ? (
         <div className="card" style={{ padding: '32px', textAlign: 'center' }}>
@@ -849,6 +853,7 @@ export default function CreateCommitmentWizard({
         /* Wizard Card */
         <div className="card">
           <div className="card-header">
+            <span className="studio-eyebrow">COMMITMENT STUDIO · STEP {step + 1}</span>
             <div className="card-title">{STEPS[step].title}</div>
           </div>
           <div className="card-body">
@@ -1297,6 +1302,14 @@ export default function CreateCommitmentWizard({
         </div>
       )}
 
+      </div><aside className="studio-companion">
+        <div className="studio-companion-art" aria-hidden="true"><span/><span/><i>✳</i></div>
+        <span className="studio-eyebrow">YOUR COMMITMENT</span>
+        <h2>Build a clear agreement.</h2>
+        <p>Set the counterparty, define your terms, and review the details before signing.</p>
+        <div className="studio-outline"><span className="studio-eyebrow">CURRENT STEP</span><div><span>Stage</span><strong>{STEPS[step].title}</strong></div></div>
+        <div className="studio-testnet-note"><span/> Stellar Testnet</div>
+      </aside></div>
       {/* EncryptionConsentModal portal — rendered outside the wizard card */}
       {showEncryptModal && connectedAddress && values.counterparty && (
         <EncryptionConsentModal

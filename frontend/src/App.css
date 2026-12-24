@@ -184,6 +184,23 @@ body {
   padding: 10px 12px 4px;
   margin-top: 4px;
 }
+.nav-group {
+  margin: 4px 0 8px;
+}
+.nav-group > summary {
+  padding: 10px 12px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.nav-group > summary:hover {
+  color: var(--text-primary);
+}
+.nav-group > .nav-item {
+  padding-left: 24px;
+}
+
 .nav-item {
   display: flex;
   align-items: center;

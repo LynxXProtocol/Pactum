@@ -19,7 +19,8 @@
     "packages/domain",
     "packages/settlement",
     "evm",
-    "zk"
+    "zk",
+    "frontend-next"
   ],
   "scripts": {
     "lint": "eslint \"**/*.{ts,tsx,js,jsx}\" --ignore-path .eslintignore",

@@ -1,0 +1,31 @@
+.wallet-dialog{width:440px!important;padding:23px!important;border:1px solid #e3e8d8!important;border-radius:17px!important;box-shadow:0 25px 100px #29351e35!important;animation:wallet-appear .25s ease-out!important;color:#303a29;outline:none}
+.wallet-dialog>div:first-child{border-color:#edf0e6!important;margin-bottom:0!important;padding-bottom:15px!important}
+.wallet-dialog>div:first-child>div{color:#7c8b61!important;font-size:9px!important;letter-spacing:1.4px!important;font-weight:500!important}
+.wallet-dialog button[title="Close"]{background:#f5f7ee!important;border-color:#e4e8d9!important;width:28px!important;height:28px!important;transition:transform .2s,background .2s}
+.wallet-dialog button[title="Close"]:hover{transform:rotate(90deg);background:#e9eedc!important}
+.wallet-intro{text-align:center;padding:10px 0 23px;position:relative}
+.wallet-intro-art{position:relative;height:91px;display:grid;place-items:center;overflow:hidden;margin-bottom:8px}
+.wallet-intro-art span{position:absolute;width:125px;height:65px;border-radius:50%;border:1px solid #dfe5ca;transform:rotate(-27deg);background:linear-gradient(110deg,#f5f4df66,#dfe7c144);box-shadow:0 4px 10px #b1c08d11}
+.wallet-intro-art span:nth-child(2){transform:rotate(33deg);width:105px;background:transparent;border-color:#cbd6ae}
+.wallet-intro-art i{font-style:normal;font-size:48px;line-height:1;color:#697e49;z-index:1;transition:transform .65s}
+.wallet-intro:hover .wallet-intro-art i{transform:rotate(90deg)}
+.wallet-eyebrow{font-size:8px;letter-spacing:1.5px;color:#98a186}
+.wallet-intro h2{font-size:28px;font-weight:450;letter-spacing:-1px;line-height:1.12;margin:12px 0 10px}
+.wallet-intro p{font-size:11px;color:#8a947c;margin:0}
+.wallet-dialog .wallet-provider{position:relative;border:1px solid #e0e6d5!important;background:#fff!important;border-radius:9px!important;padding:13px!important;box-shadow:none!important;gap:13px;transition:transform .18s,border-color .18s,background .18s!important;font-family:inherit;min-height:75px}
+.wallet-dialog .wallet-provider:not(:disabled):hover{transform:translateY(-2px);border-color:#a9b88d!important;background:#f7f9f0!important;box-shadow:0 5px 12px #516a2c0b!important}
+.wallet-dialog .wallet-provider:not(:disabled):active{transform:translateY(0)}
+.wallet-dialog .wallet-provider:focus-visible,.wallet-dialog a:focus-visible{outline:2px solid #93a575;outline-offset:3px}
+.wallet-dialog .wallet-provider>div{min-width:0;gap:11px!important}
+.wallet-dialog .wallet-provider>div>div:first-child{width:35px!important;height:38px!important;flex-shrink:0;background:linear-gradient(135deg,#edf1e0,#dfe7cb)!important;border:1px solid #dce4cb;color:#718654!important;border-radius:9px!important}
+.wallet-dialog .wallet-provider[data-provider="albedo"]>div>div:first-child{background:linear-gradient(130deg,#f4eee6,#eee1ce)!important;color:#9e845f!important;border-color:#eee2cd}
+.wallet-dialog .wallet-provider[data-provider="ledger"]>div>div:first-child{background:linear-gradient(130deg,#eef0ed,#dde3da)!important;color:#76816c!important;border-color:#dde4d5}
+.wallet-dialog .wallet-provider>div>div:last-child>div:first-child{font-size:13px!important;font-weight:500!important;color:#3a4530!important}
+.wallet-dialog .wallet-provider>div>div:last-child>div:last-child{font-size:10px!important;color:#929a87!important;line-height:1.5}
+.wallet-dialog .wallet-provider>span{font-size:10px!important;font-weight:500!important;color:#809163!important;white-space:nowrap;transition:transform .2s}
+.wallet-dialog .wallet-provider:hover>span{transform:translateX(3px)}
+.wallet-dialog .wallet-provider:disabled{cursor:not-allowed!important;opacity:.55!important}
+.wallet-dialog>div:last-child>div[style*="uppercase"]{font-size:8px!important;letter-spacing:1.1px!important;color:#8d987d!important}
+@keyframes wallet-appear{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:480px){.wallet-overlay{padding:12px!important}.wallet-dialog{padding:18px!important;max-height:calc(100dvh - 24px)!important}.wallet-intro{padding-bottom:17px}.wallet-intro-art{height:67px}.wallet-intro h2{font-size:25px}.wallet-provider{min-height:69px!important}}
+@media(prefers-reduced-motion:reduce){.wallet-dialog,.wallet-dialog *{animation:none!important;transition:none!important}}

@@ -3,6 +3,7 @@ import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, useMemo, lazy, Suspense, type FormEvent } from 'react';
 
 import './App.css';
+import './WorkspaceTheme.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
 import PaymentPactFlows from './components/PaymentPactFlows';
@@ -31,7 +32,6 @@ import {
   submitInitRegistry,
   lookupSorobanTransaction,
 } from './lib/sorobanTxHelpers';
-import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
@@ -439,7 +439,7 @@ export default function App() {
     if (wallet.address) {
       handleNavigateReputation(wallet.address);
     } else {
-      setActivePage('reputation');
+      setActivePage('profile');
       setIsMobileMenuOpen(false);
     }
   };
@@ -682,42 +682,25 @@ export default function App() {
     <SentryErrorBoundary>
       {syncCacheBridge}
       {transactionPreviewDialog}
-      {/* Mobile Drawer Backdrop Overlay */}
-      {isMobileMenuOpen && (
-        <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
-      )}
-
       <div className="app-shell">
+        {/* Keep the backdrop in the same stacking context as the drawer. */}
+        {isMobileMenuOpen && (
+          <div className="mobile-backdrop" onClick={() => setIsMobileMenuOpen(false)} />
+        )}
         {/* ── Sidebar / Off-Canvas Mobile Drawer ── */}
         <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
-          <div
-            className="sidebar-logo"
-            onClick={() => {
-              setActivePage('landing');
-              setIsMobileMenuOpen(false);
-            }}
-            style={{ cursor: 'pointer' }}
-            title="Go to Home Page"
-          >
-            <div className="logo-mark">
-              <div className="logo-icon">
-                <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M10 2L3 6v8l7 4 7-4V6l-7-4zm0 2.2l5 2.8v5.6L10 15.4 5 12.6V7l5-2.8z" />
-                </svg>
-              </div>
-              <span className="logo-name">Pactum</span>
-            </div>
-            <div className="logo-tagline">Commitment Registry · Stellar Testnet</div>
-          </div>
+          <button className="sidebar-logo sidebar-brand" onClick={() => { setActivePage('landing'); setIsMobileMenuOpen(false); }} aria-label="Pactum home">
+            <span className="workspace-brand-mark" aria-hidden="true">✳</span><span>pactum</span>
+          </button>
 
-          <nav className="sidebar-nav">
+          <nav className="sidebar-nav" aria-label="Dashboard navigation">
             <span className="nav-section-label">Overview</span>
 
             <button
-              className={`nav-item ${activePage === 'commitments' ? 'active' : ''}`}
+              className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
               id="nav-dashboard"
               onClick={() => {
-                setActivePage('commitments');
+                setActivePage('dashboard');
                 setIsMobileMenuOpen(false);
               }}
             >
@@ -760,12 +743,9 @@ export default function App() {
                 </svg>
               </span>
               Commitments
-              <span className="nav-badge" id="badge-commitments">
-                4
-              </span>
             </button>
 
-            <span className="nav-section-label">Actions</span>
+            <span className="nav-section-label">Commitment workflow</span>
 
             <button
               className={`nav-item ${activePage === 'seller-create' ? 'active' : ''}`}
@@ -986,9 +966,9 @@ export default function App() {
               Resolve Dispute
             </button>
 
-            <span className="nav-section-label">Lookup & Profile</span>
+            <span className="nav-section-label">Identity</span>
 
-            <button className="nav-item" id="nav-my-profile" onClick={handleMyProfile}>
+            <button className={`nav-item ${activePage === 'profile' ? 'active' : ''}`} id="nav-my-profile" onClick={handleMyProfile}>
               <span className="nav-icon">
                 <User size={16} />
               </span>
@@ -1302,7 +1282,7 @@ export default function App() {
               </button>
 
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
-                {activePage === 'reputation'
+                {activePage === 'profile' ? 'My Profile' : activePage === 'reputation'
                   ? 'Reputation Lookup'
                   : activePage === 'session'
                     ? 'Session & Drafts'
@@ -1351,7 +1331,6 @@ export default function App() {
               className="topbar-actions"
               style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
             >
-              <ThemeToggle />
               <div className="search-bar">
                 <svg
                   viewBox="0 0 16 16"
@@ -1386,6 +1365,75 @@ export default function App() {
 
           {/* Inline On-Screen Wallet Error / Installation Alert Banner */}
           <InlineWalletError />
+
+          <section className={`page ${activePage === 'profile' ? 'active' : ''}`} id="page-profile">
+            <div className="profile-heading">
+              <div>
+                <span className="profile-eyebrow">YOUR WORK. YOUR RECORD.</span>
+                <h1>My profile</h1>
+                <p>Your account, recorded outcomes, and the work you build on.</p>
+              </div>
+              <span className="profile-network">Stellar Testnet</span>
+            </div>
+            {activePage === 'profile' && wallet.address ? (
+              <RemoteErrorBoundary remoteName="dashboard">
+                <Suspense fallback={<RemoteFallback label="Your profile" />}>
+                  <ReputationDashboard
+                    initialAddress={wallet.address}
+                    onNavigateAddress={handleNavigateReputation}
+                    onLaunchCreate={() => setActivePage('create')}
+                    onPactSignIn={handlePactSignIn}
+                  />
+                </Suspense>
+              </RemoteErrorBoundary>
+            ) : (
+              <div className="profile-welcome">
+                <div className="profile-identity-art" aria-hidden="true">
+                  <span className="profile-orbit" />
+                  <span className="profile-orbit second" />
+                  <div className="profile-avatar">
+                    <User size={36} strokeWidth={1} />
+                  </div>
+                  <span className="profile-art-label">A record that grows with you</span>
+                </div>
+                <div className="profile-welcome-copy">
+                  <span className="profile-eyebrow">A PLACE FOR YOUR NEXT CHAPTER</span>
+                  <h2>
+                    Every good collaboration
+                    <br />
+                    starts with you.
+                  </h2>
+                  <p>
+                    Connect your wallet to open your own account profile, explore your commitment
+                    history, and follow your recorded outcomes.
+                  </p>
+                  <WalletConnectButton />
+                  <span className="profile-helper">
+                    Your connected Stellar account identifies your profile.
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="profile-guide">
+              <article>
+                <span>01 / YOUR ACCOUNT</span>
+                <h3>One place to begin.</h3>
+                <p>Your wallet connects you to your account and the agreements you take part in.</p>
+              </article>
+              <article>
+                <span>02 / YOUR HISTORY</span>
+                <h3>Let the record speak.</h3>
+                <p>Follow recorded outcomes from the commitments associated with your account.</p>
+              </article>
+              <article>
+                <span>03 / YOUR NEXT STEP</span>
+                <h3>Keep moving forward.</h3>
+                <p>
+                  Create a new agreement or look up a counterparty before your next collaboration.
+                </p>
+              </article>
+            </div>
+          </section>
 
           {/* Toast Container */}
           <div className="toast-container" id="toast-container"></div>
@@ -2634,7 +2682,7 @@ export default function App() {
             className={`page ${activePage === 'reputation' ? 'active' : ''}`}
             id="page-reputation"
           >
-            <RemoteErrorBoundary remoteName="dashboard">
+            {activePage === 'reputation' && <RemoteErrorBoundary remoteName="dashboard">
               <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
                 <ReputationDashboard
                   initialAddress={reputationAddress}
@@ -2643,7 +2691,7 @@ export default function App() {
                   onPactSignIn={handlePactSignIn}
                 />
               </Suspense>
-            </RemoteErrorBoundary>
+            </RemoteErrorBoundary>}
             {/* Experimental rollup (Issue #401): mounted only on this page and
                 only when explicitly enabled, so its engine interval never runs
                 during payment-shell startup. Disabled builds get an explicit

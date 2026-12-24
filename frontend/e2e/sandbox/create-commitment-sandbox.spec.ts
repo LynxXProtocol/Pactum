@@ -61,6 +61,11 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
       if (msg.type() === 'error') consoleErrors.push(msg.text());
     });
 
+    // Enter the app shell (landing page gates the nav behind "Launch App"),
+    // then open the create wizard via its stable nav id.
+    const launchBtn = page.locator('#hero-launch-btn');
+    await expect(launchBtn).toBeVisible();
+    await launchBtn.click();
     // Connect the (mocked, but really-signing) Freighter wallet. Assertion pattern matches the
     // confirmed-working frontend/e2e/wallet-connect.spec.ts, not the unverified 'Connected' text
     // used in commitment-flow.spec.ts.
@@ -70,13 +75,8 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
     await page.getByRole('button', { name: /Freighter/ }).click();
     const shortAddress = `${E2E_ISSUER_ADDRESS.slice(0, 6)}...${E2E_ISSUER_ADDRESS.slice(-4)}`;
     await expect(page.getByRole('button', { name: shortAddress })).toBeVisible();
+    await expect(page.locator('.wallet-overlay')).toBeHidden();
 
-    // Enter the app shell (landing page gates the nav behind "Launch App"),
-    // then open the create wizard via its stable nav id.
-    const launchBtn = page.locator('#hero-launch-btn');
-    if (await launchBtn.isVisible()) {
-      await launchBtn.click();
-    }
     await page.locator('#nav-create').click();
     await expect(page.locator('#wizard-counterparty')).toBeVisible({ timeout: 10_000 });
     // Launch the create wizard. Selectors below match the real

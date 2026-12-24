@@ -37,7 +37,7 @@ function mockDocument() {
     textContent: '',
   };
   const root = {
-    classList: { toggle: vi.fn() },
+    classList: { remove: vi.fn() },
     dataset: {} as Record<string, string>,
     style: { colorScheme: '' },
   };
@@ -55,39 +55,23 @@ describe('resolveTheme', () => {
   beforeEach(() => mockLocalStorage());
   afterEach(() => vi.unstubAllGlobals());
 
-  it('returns explicit light/dark preferences regardless of system', () => {
+  it('always resolves to light for every preference', () => {
     mockMatchMedia(true);
     expect(resolveTheme('light')).toBe('light');
-    expect(resolveTheme('dark')).toBe('dark');
-  });
-
-  it('falls back to system preference when set to system', () => {
-    mockMatchMedia(true);
-    expect(resolveTheme('system')).toBe('dark');
+    expect(resolveTheme('dark')).toBe('light');
+    expect(resolveTheme('system')).toBe('light');
     mockMatchMedia(false);
     expect(resolveTheme('system')).toBe('light');
   });
 });
 
 describe('applyTheme', () => {
-  beforeEach(() => {
-    mockLocalStorage();
-    mockMatchMedia(false);
-  });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('applies the .dark class and data-theme for dark mode', () => {
+  it.each(['light', 'dark'] as ResolvedTheme[])('keeps %s requests in light mode', (theme) => {
     const { root } = mockDocument();
-    applyTheme('dark' as ResolvedTheme);
-    expect(root.classList.toggle).toHaveBeenCalledWith('dark', true);
-    expect(root.dataset.theme).toBe('dark');
-    expect(root.style.colorScheme).toBe('dark');
-  });
-
-  it('removes the .dark class and sets data-theme for light mode', () => {
-    const { root } = mockDocument();
-    applyTheme('light' as ResolvedTheme);
-    expect(root.classList.toggle).toHaveBeenCalledWith('dark', false);
+    applyTheme(theme);
+    expect(root.classList.remove).toHaveBeenCalledWith('dark');
     expect(root.dataset.theme).toBe('light');
     expect(root.style.colorScheme).toBe('light');
   });

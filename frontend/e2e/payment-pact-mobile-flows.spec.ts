@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
 
 test('mobile navigation reaches the flow and the buyer happy path completes', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Get Started' }).click();
+  await page.locator('#hero-launch-btn').click();
   await expect(page.locator('#topbar-title')).toHaveText('Dashboard');
 
   // Mobile drawer navigation at 390px.
