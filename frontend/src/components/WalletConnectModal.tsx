@@ -56,7 +56,17 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
   } = useWallet();
   const [copied, setCopied] = React.useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const connectionRequested = useRef(false);
   const socialConfigured = isSocialLoginConfigured();
+
+  useEffect(() => {
+    if (!isOpen) {
+      connectionRequested.current = false;
+    } else if (isConnected && connectionRequested.current) {
+      connectionRequested.current = false;
+      onClose();
+    }
+  }, [isOpen, isConnected, onClose]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -119,6 +129,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
   };
 
   const handleConnect = async (wallet: WalletProvider) => {
+    connectionRequested.current = true;
     await connectWallet(wallet);
   };
 

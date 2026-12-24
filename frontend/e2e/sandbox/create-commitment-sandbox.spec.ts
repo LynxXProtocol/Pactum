@@ -75,6 +75,7 @@ test.describe('create_commitment against local Soroban sandbox (#8)', () => {
     await page.getByRole('button', { name: /Freighter/ }).click();
     const shortAddress = `${E2E_ISSUER_ADDRESS.slice(0, 6)}...${E2E_ISSUER_ADDRESS.slice(-4)}`;
     await expect(page.getByRole('button', { name: shortAddress })).toBeVisible();
+    await expect(page.locator('.wallet-overlay')).toBeHidden();
 
     await page.locator('#nav-create').click();
     await expect(page.locator('#wizard-counterparty')).toBeVisible({ timeout: 10_000 });
