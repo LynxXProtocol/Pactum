@@ -103,7 +103,7 @@ export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: Lan
             FAQs
           </a>
         </nav>
-        <button className="pl-button pl-dark pl-nav-cta" onClick={onLaunchApp}>
+        <button id="hero-launch-btn" className="pl-button pl-dark pl-nav-cta" onClick={onLaunchApp}>
           Launch app <ArrowUpRight size={15} />
         </button>
         <button
