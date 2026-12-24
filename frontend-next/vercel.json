@@ -1,4 +1,5 @@
 {
   "framework": "nextjs",
+  "installCommand": "cd .. && npx --yes npm@10.9.9 ci --include=dev --include=optional",
   "buildCommand": "cd .. && npm run build -w @pactum/domain && npm run build -w @pactum/settlement && npm run build -w @pactum/next-frontend"
 }
