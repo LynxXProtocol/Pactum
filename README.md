@@ -1,5 +1,5 @@
 <div align="center">
-<img width="753" height="280" alt="Group 104" src="https://github.com/user-attachments/assets/ee5a0b90-840c-4f65-b17b-7f2b36feaa90" />
+<img width="1672" height="941" alt="Pactum&#39;s soft sage-gold brand banner" src="https://github.com/user-attachments/assets/08d1ec07-1a53-4acc-acf6-e50cd46a5b80" />
 
 # Pactum
 
