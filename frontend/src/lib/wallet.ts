@@ -31,17 +31,15 @@ export {
 
 export type WalletProvider = WalletProviderId;
 
-export const PACTUM_NETWORK_PASSPHRASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
-  Networks.TESTNET;
-export const PACTUM_NETWORK_NAME = 'TESTNET';
+import { PACTUM_NETWORK_PASSPHRASE, PACTUM_NETWORK_NAME } from './networkConfig';
+export { PACTUM_NETWORK_PASSPHRASE, PACTUM_NETWORK_NAME } from './networkConfig';
 export const FREIGHTER_HOMEPAGE = 'https://www.freighter.app/';
 
 /** Browser environment plus this deployment's optional providers. */
 export function getWalletEnvironment(): WalletEnvironment {
   const socialLoginConfigured = Boolean(
     typeof import.meta !== 'undefined' &&
-      String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+    String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
   );
   return detectWalletEnvironment({ socialLoginConfigured });
 }

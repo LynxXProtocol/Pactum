@@ -4,6 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { createRedisClientFromEnv } from '../cache/reputationCache';
 import { getCorrelationId } from '../logger/correlation';
 import { logger } from '../logger/logger';
+import {
+  SubscriptionHub,
+  type SubscriptionHubOptions,
+  type SubscriberSocket,
+} from '../payments/subscriptionHub';
 
 /**
  * Minimal Redis pub/sub surface used by WebSocketService. Injectable so tests
@@ -197,7 +202,12 @@ export class WebSocketService {
     if (correlationId) {
       try {
         const parsed = JSON.parse(data);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && !parsed.correlationId) {
+        if (
+          parsed &&
+          typeof parsed === 'object' &&
+          !Array.isArray(parsed) &&
+          !parsed.correlationId
+        ) {
           outbound = JSON.stringify({ ...parsed, correlationId });
         }
       } catch {
@@ -225,4 +235,3 @@ export class WebSocketService {
     this.wss.close();
   }
 }
-

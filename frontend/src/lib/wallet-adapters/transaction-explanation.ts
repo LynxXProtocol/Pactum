@@ -30,7 +30,7 @@ import {
   scValToNative,
   xdr,
 } from '@stellar/stellar-sdk';
-import { PACTUM_NETWORK_PASSPHRASE } from '../wallet';
+import { PACTUM_NETWORK_PASSPHRASE } from '../networkConfig';
 
 /** Maximum accepted base64 XDR length (64 KiB). */
 export const MAX_XDR_BASE64_LENGTH = 65_536;
@@ -65,11 +65,7 @@ export class TransactionExplanationError extends Error {
   }
 }
 
-export type SignerRole =
-  | 'tx_source'
-  | 'fee_payer'
-  | 'op_source'
-  | 'soroban_authorizer';
+export type SignerRole = 'tx_source' | 'fee_payer' | 'op_source' | 'soroban_authorizer';
 
 export interface SignerRoleEntry {
   readonly address: string;
@@ -121,10 +117,7 @@ export interface ExplainedPaymentOperation {
   readonly index: number;
   readonly supported: true;
   readonly operationType:
-    | 'payment'
-    | 'createAccount'
-    | 'pathPaymentStrictSend'
-    | 'pathPaymentStrictReceive';
+    'payment' | 'createAccount' | 'pathPaymentStrictSend' | 'pathPaymentStrictReceive';
   readonly recipient: string;
   readonly transfer: ExplainedAssetAmount;
   readonly summary: string;
@@ -142,9 +135,7 @@ export interface ExplainedUnsupportedOperation {
 }
 
 export type ExplainedOperation =
-  | ExplainedSorobanCall
-  | ExplainedPaymentOperation
-  | ExplainedUnsupportedOperation;
+  ExplainedSorobanCall | ExplainedPaymentOperation | ExplainedUnsupportedOperation;
 
 export interface TransactionExplanation {
   readonly envelopeType: 'tx_v1' | 'tx_v0' | 'fee_bump';
@@ -257,10 +248,7 @@ function formatAtomicAmount(raw: string, decimals: number): string | undefined {
   return negative ? `-${formatted}` : formatted;
 }
 
-function summarizeBoundedScVal(
-  val: xdr.ScVal,
-  depth = 0,
-): { summary: string; truncated: boolean } {
+function summarizeBoundedScVal(val: xdr.ScVal, depth = 0): { summary: string; truncated: boolean } {
   if (depth > MAX_SCVAL_DEPTH) {
     return { summary: '<nested-depth-limit>', truncated: true };
   }
@@ -288,10 +276,7 @@ function summarizeBoundedScVal(
       case 'scvSymbol': {
         const sym = val.sym().toString('utf8');
         return {
-          summary:
-            sym.length > MAX_DISPLAY_STRING_LENGTH
-              ? `<symbol:${sym.length}ch>`
-              : sym,
+          summary: sym.length > MAX_DISPLAY_STRING_LENGTH ? `<symbol:${sym.length}ch>` : sym,
           truncated: sym.length > MAX_DISPLAY_STRING_LENGTH,
         };
       }
@@ -502,8 +487,7 @@ export function explainTransactionEnvelope(
   }
 
   const networkPassphrase = options.networkPassphrase ?? PACTUM_NETWORK_PASSPHRASE;
-  const allowedPassphrases =
-    options.allowedNetworkPassphrases ?? DEFAULT_ALLOWED_PASSPHRASES;
+  const allowedPassphrases = options.allowedNetworkPassphrases ?? DEFAULT_ALLOWED_PASSPHRASES;
   assertAllowedNetwork(networkPassphrase, allowedPassphrases);
 
   let rawEnvelope: xdr.TransactionEnvelope;
@@ -545,17 +529,13 @@ export function explainTransactionEnvelope(
       outerSignatureCount,
     };
   } else {
-    envelopeType =
-      rawEnvelope.switch().name === 'envelopeTypeTxV0' ? 'tx_v0' : 'tx_v1';
+    envelopeType = rawEnvelope.switch().name === 'envelopeTypeTxV0' ? 'tx_v0' : 'tx_v1';
     innerTx = parsedTx;
     outerSignatureCount = parsedTx.signatures.length;
   }
 
   if (innerTx.operations.length === 0) {
-    throw new TransactionExplanationError(
-      'INVALID_XDR',
-      'Transaction contains zero operations.',
-    );
+    throw new TransactionExplanationError('INVALID_XDR', 'Transaction contains zero operations.');
   }
 
   if (innerTx.operations.length > maxOperations) {
@@ -626,7 +606,9 @@ export function explainTransactionEnvelope(
       );
       const functionName = invokeArgs.functionName().toString('utf8');
       const scArgs = invokeArgs.args();
-      const boundedArgs = scArgs.slice(0, MAX_SCVAL_ITEMS).map((a) => summarizeBoundedScVal(a).summary);
+      const boundedArgs = scArgs
+        .slice(0, MAX_SCVAL_ITEMS)
+        .map((a) => summarizeBoundedScVal(a).summary);
       if (scArgs.length > MAX_SCVAL_ITEMS) {
         boundedArgs.push(`...+${scArgs.length - MAX_SCVAL_ITEMS} args`);
       }
@@ -645,10 +627,7 @@ export function explainTransactionEnvelope(
 
       const expectedContract =
         expectedContractIds.size === 0 || expectedContractIds.has(contractId);
-      const knownAction = Object.prototype.hasOwnProperty.call(
-        KNOWN_PACT_ACTIONS,
-        functionName,
-      );
+      const knownAction = Object.prototype.hasOwnProperty.call(KNOWN_PACT_ACTIONS, functionName);
       const actionLabel = KNOWN_PACT_ACTIONS[functionName] ?? `Invoke ${functionName}`;
 
       if (!expectedContract) {
@@ -716,10 +695,7 @@ export function explainTransactionEnvelope(
             assetCode: assetMeta.assetCode,
             assetId: assetMeta.assetId,
             amountRaw: amounts[amounts.length - 1],
-            amountFormatted: formatAtomicAmount(
-              amounts[amounts.length - 1],
-              assetMeta.decimals,
-            ),
+            amountFormatted: formatAtomicAmount(amounts[amounts.length - 1], assetMeta.decimals),
             assetSupported: assetMeta.assetSupported,
           };
         }
@@ -815,9 +791,7 @@ export function explainTransactionEnvelope(
   });
 
   const canAutoApprove =
-    !hasUnsupportedOperations &&
-    !hasUnsupportedAssets &&
-    uncertaintyWarnings.length === 0;
+    !hasUnsupportedOperations && !hasUnsupportedAssets && uncertaintyWarnings.length === 0;
 
   const timeBounds =
     innerTx.timeBounds !== undefined
@@ -864,10 +838,7 @@ export function assertExplanationMatchesIntent(
   explanation: TransactionExplanation,
   expected: ExpectedTransactionIntent,
 ): void {
-  if (
-    !expected.allowUnsupportedOperations &&
-    explanation.hasUnsupportedOperations
-  ) {
+  if (!expected.allowUnsupportedOperations && explanation.hasUnsupportedOperations) {
     throw new TransactionExplanationError(
       'UNSUPPORTED_OPERATION',
       'Refusing to authorize transaction containing unsupported operations with uncertain effects.',
@@ -888,10 +859,7 @@ export function assertExplanationMatchesIntent(
     );
   }
 
-  if (
-    expected.networkPassphrase &&
-    explanation.networkPassphrase !== expected.networkPassphrase
-  ) {
+  if (expected.networkPassphrase && explanation.networkPassphrase !== expected.networkPassphrase) {
     throw new TransactionExplanationError(
       'INTENT_MISMATCH',
       'Transaction network does not match the expected Stellar network.',

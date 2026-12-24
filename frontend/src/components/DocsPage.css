@@ -625,3 +625,47 @@ code {
   .docs-sidebar { display: none; }
   .docs-content { margin-left: 0; padding: 32px 20px 64px; }
 }
+
+/* Pactum light documentation workspace. */
+.docs-shell {font-family:'DM Sans',sans-serif;background:#fafaf7;color:#30372a}
+.docs-shell::before {display:none}
+.docs-sidebar {width:245px;background:#fff;border-right:1px solid #e7e9df;box-shadow:none;backdrop-filter:none}
+.docs-sidebar-header {padding:28px 20px;border-bottom:1px solid #e7e9df}
+.docs-sidebar-logo {font-size:18px;font-weight:500;letter-spacing:-.6px}
+.docs-back-btn {border-radius:6px;border-color:#e0e4d7;color:#606b51;width:30px;height:30px}
+.docs-nav {padding:17px 14px}
+.docs-nav-label {font-size:9px;font-weight:500;color:#949c85;letter-spacing:1.2px;padding:13px 10px 7px;text-transform:uppercase}
+.docs-nav-link {font-size:12px;padding:8px 11px;border-radius:6px;color:#69755b;font-weight:400;margin:2px 0}
+.docs-nav-link:hover,.docs-nav-link:focus {background:#f0f3e6;color:#39482c}
+.docs-sidebar-footer {padding:20px;border-top:1px solid #e7e9df;background:#fff}
+.docs-launch-btn,.docs-cta-btn {border-radius:7px;background:linear-gradient(#454c3b,#303729);font-family:inherit;font-size:12px;font-weight:500;padding:11px 16px;box-shadow:0 2px 3px #303c2314}
+.docs-content {margin-left:245px;padding:55px 6%;width:calc(100% - 245px);min-width:0}
+.docs-page {max-width:850px;margin:0 auto}
+.docs-section {scroll-margin-top:30px}
+.docs-eyebrow {font-size:9px;font-weight:500;letter-spacing:1.5px;color:#899478;margin-bottom:14px}
+.docs-h1 {font-size:38px;font-weight:450;letter-spacing:-1.4px;line-height:1.15;color:#30372a;margin-bottom:23px}
+.docs-h2 {font-size:22px;font-weight:500;letter-spacing:-.6px;color:#3c4831;margin-top:30px;margin-bottom:14px}
+.docs-shell p,.docs-shell li {font-size:13px;line-height:1.9;color:#758069}
+.docs-shell .docs-lead {font-size:16px;line-height:1.8;color:#6d795f;max-width:700px}
+.docs-divider {background:#e7e9df;margin:50px 0}
+.docs-callout {border-radius:8px;border:1px solid #dee5cf;padding:18px 20px;font-size:12px;line-height:1.8;box-shadow:none}
+.docs-callout-info {background:#f0f3e6;color:#5b6b46}
+.docs-callout-warning {background:#faf5e7;border-color:#ece1bc;color:#85703e}
+.docs-callout-success {background:#eff5e8;border-color:#dfe8d0;color:#536b3f}
+.docs-code {border-radius:9px;background:#30382e;border:1px solid #3d4739;color:#e0e7d6;padding:23px;font-size:12px;line-height:1.9;box-shadow:none;overflow:auto;max-width:100%}
+.docs-code code {color:inherit}
+.docs-code-inline,.docs-shell p code,.docs-shell li code {background:#eef1e5;color:#61724d;border-radius:4px;padding:2px 5px}
+.docs-arch-layer {border:1px solid #e2e7d7;background:#fff;box-shadow:none;border-radius:8px;padding:20px}
+.docs-arch-name {font-size:14px;font-weight:500;color:#3f5032}
+.docs-arch-tech,.docs-arch-desc {font-size:11px;color:#889479}
+.docs-table-wrap {border:1px solid #e2e7d7;border-radius:8px;box-shadow:none;background:#fff;overflow-x:auto}
+.docs-table {font-size:12px}
+.docs-table th {background:#f5f7ef;color:#7c896c;font-size:10px;letter-spacing:.3px;font-weight:500;padding:13px 16px}
+.docs-table td {padding:14px 16px;border-color:#edf0e5;color:#626e54}
+.docs-outcome,.docs-tx-item,.docs-roadmap-item {background:#fff;border-color:#e4e8db;border-radius:7px;box-shadow:none}
+.docs-cta-bar {border-radius:10px;background:linear-gradient(120deg,#f0f2df,#faf6e7);border:1px solid #e3e7cf;padding:25px;gap:15px;flex-wrap:wrap}
+.docs-link,.docs-tx-hash,.docs-cta-link {color:#6b7d51}
+.docs-lifecycle {flex-wrap:wrap;gap:12px}
+@media(max-width:900px){.docs-content{padding:35px 25px}.docs-h1{font-size:32px}}
+@media(max-width:768px){.docs-shell{display:block}.docs-sidebar{position:relative;width:100%;min-height:0;max-height:none;border-right:0;border-bottom:1px solid #e7e9df}.docs-sidebar-header{padding:18px 20px}.docs-nav{display:flex;overflow-x:auto;gap:20px;padding:10px 20px 18px}.docs-nav-group{min-width:150px;flex-shrink:0}.docs-sidebar-footer{padding:12px 20px}.docs-launch-btn{width:auto}.docs-content{margin-left:0;width:100%;padding:30px 20px}.docs-h1{font-size:30px}.docs-h2{font-size:21px}.docs-divider{margin:35px 0}.docs-code{padding:17px;font-size:11px}.docs-outcomes{grid-template-columns:1fr}.docs-table{min-width:550px}.docs-callout{padding:15px}}
+@media(max-width:768px){.docs-shell .docs-sidebar{display:flex}}

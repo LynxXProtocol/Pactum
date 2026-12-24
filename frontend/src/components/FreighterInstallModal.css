@@ -1,0 +1,30 @@
+.freighter-overlay{position:fixed;inset:0;z-index:11000;background:#232d1d40;backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:20px}
+.freighter-dialog{width:430px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;background:#fff;border:1px solid #e3e8d8;border-radius:17px;padding:22px 26px 18px;box-shadow:0 25px 100px #29351e35;color:#343e2c;font-family:var(--font,'DM Sans',sans-serif);outline:none;animation:freighter-enter .22s ease-out;text-align:left}
+.freighter-dialog header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #edf0e6;padding-bottom:14px}
+.freighter-dialog header>span{display:flex;align-items:center;gap:7px;font-size:20px;color:#82916a}
+.freighter-dialog header>span>span{font-size:8px;letter-spacing:1.3px}
+.freighter-dialog header button{display:grid;place-items:center;width:28px;height:28px;border:1px solid #e4e8d9;border-radius:50%;background:#f5f7ee;color:#8a967c;cursor:pointer;transition:transform .2s}
+.freighter-dialog header button:hover{transform:rotate(90deg)}
+.freighter-art{position:relative;display:flex;align-items:center;justify-content:center;height:115px;perspective:600px;margin:8px 0}
+.freighter-art>span{position:absolute;width:170px;height:75px;border:1px solid #e1e7d0;border-radius:50%;transform:rotate(-22deg)}
+.freighter-art>span:nth-child(2){transform:rotate(27deg);width:145px;background:#f5f6e94d}
+.freighter-art>div{position:relative;display:grid;place-items:center;width:65px;height:76px;background:linear-gradient(145deg,#f6f6e6,#dfe7c9);border:1px solid #dce5c8;border-radius:16px;color:#819263;box-shadow:0 8px 16px #73834d14;transform:rotate(-8deg);transition:transform .4s}
+.freighter-art:hover>div{transform:rotate(5deg) translateY(-3px)}
+.freighter-art i{position:absolute;left:calc(50% + 19px);bottom:18px;display:grid;place-items:center;width:23px;height:23px;background:white;border:1px solid #dfe7d0;border-radius:50%;color:#829466;box-shadow:0 3px 8px #73834d14}
+.freighter-intro{text-align:center}.freighter-eyebrow{font-size:8px;letter-spacing:1.3px;color:#929e82}
+.freighter-intro h2{font-size:29px;line-height:1.12;font-weight:450;letter-spacing:-1px;margin:13px 0}
+.freighter-intro p{font-size:12px;line-height:1.8;color:#8b967c;margin:0 0 22px}
+.freighter-steps{list-style:none;padding:0;margin:0 0 22px;border-top:1px solid #e9eddf}
+.freighter-steps li{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid #e9eddf}
+.freighter-step-icon{display:grid;place-items:center;flex-shrink:0;background:#f3f6ea;border:1px solid #e5ead8;border-radius:8px;width:35px;height:37px;color:#87986b}
+.freighter-steps strong{font-size:12px;font-weight:500}.freighter-steps p{font-size:10px;color:#929c85;line-height:1.6;margin:3px 0 0}
+.freighter-step-number{margin-left:auto;color:#b0b8a6;font-size:9px}
+.freighter-install{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 16px;background:linear-gradient(#48523c,#343e2b);border:1px solid #4b573e;box-shadow:0 2px 4px #2b382019,inset 0 1px #ffffff20;color:#fff;text-decoration:none;border-radius:7px;font-size:12px;font-weight:500;transition:transform .2s,box-shadow .2s}
+.freighter-install:hover{transform:translateY(-2px);box-shadow:0 5px 12px #2b382025}
+.freighter-destination{display:block;text-align:center;font-size:9px;color:#a1aa94;margin-top:9px}
+.freighter-dismiss{display:block;margin:13px auto 0;background:none;border:0;padding:7px 12px;color:#8a967b;font:inherit;font-size:11px;cursor:pointer}
+.freighter-dismiss:hover{color:#455634}
+.freighter-dialog button:focus-visible,.freighter-dialog a:focus-visible{outline:2px solid #96a67c;outline-offset:3px}
+@keyframes freighter-enter{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+@media(max-width:480px){.freighter-overlay{padding:12px}.freighter-dialog{padding:18px 21px;max-height:calc(100dvh - 24px)}.freighter-art{height:90px}.freighter-intro h2{font-size:26px}}
+@media(prefers-reduced-motion:reduce){.freighter-dialog,.freighter-dialog *{animation:none!important;transition:none!important}}

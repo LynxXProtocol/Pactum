@@ -7,7 +7,7 @@ import {
   AccessControlError,
   auditSupplyChainPinning,
   verifyArtifactProvenance,
-} from './hardening.ts';
+} from './hardening';
 
 describe('Production Access & Supply-Chain Hardening (#515 / PACT-137)', () => {
   it('validates strict production CORS, CSRF, CSP, and wallet-flow script isolation', () => {
@@ -126,4 +126,3 @@ describe('Production Access & Supply-Chain Hardening (#515 / PACT-137)', () => {
     assert.equal(verifyArtifactProvenance(Buffer.from('tampered'), digest), false);
   });
 });
-

@@ -1,6 +1,8 @@
+import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, lazy, Suspense } from 'react';
 
 import './App.css';
+import './WorkspaceTheme.css';
 import LandingPage from './components/LandingPage';
 import DocsPage from './components/DocsPage';
 import PaymentPactFlows from './components/PaymentPactFlows';
@@ -26,13 +28,17 @@ import {
   submitResolve,
   submitInitRegistry,
 } from './lib/sorobanTxHelpers';
-import { ThemeToggle } from './components/ThemeToggle';
 import { IndexerModeToggle, useIndexerMode } from './context/IndexerModeContext';
 import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
-import { DisputeRefundJourneyPanel, PactsDemoMode, parseDemoRoute, type DemoRole } from './features/pacts';
+import {
+  DisputeRefundJourneyPanel,
+  PactsDemoMode,
+  parseDemoRoute,
+  type DemoRole,
+} from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
 
 interface CommitmentItemProps {
@@ -321,12 +327,8 @@ export default function App() {
   };
 
   const handleMyProfile = () => {
-    if (wallet.address) {
-      handleNavigateReputation(wallet.address);
-    } else {
-      setActivePage('reputation');
-      setIsMobileMenuOpen(false);
-    }
+    setActivePage('profile');
+    setIsMobileMenuOpen(false);
   };
 
   const handleNavigateDemo = (role: DemoRole) => {
@@ -429,34 +431,28 @@ export default function App() {
       <div className="app-shell">
         {/* ── Sidebar / Off-Canvas Mobile Drawer ── */}
         <aside className={`sidebar ${isMobileMenuOpen ? 'mobile-open' : ''}`}>
-          <div
-            className="sidebar-logo"
+          <button
+            className="sidebar-logo sidebar-brand"
             onClick={() => {
               setActivePage('landing');
               setIsMobileMenuOpen(false);
             }}
-            style={{ cursor: 'pointer' }}
-            title="Go to Home Page"
+            aria-label="Pactum home"
           >
-            <div className="logo-mark">
-              <div className="logo-icon">
-                <svg viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M10 2L3 6v8l7 4 7-4V6l-7-4zm0 2.2l5 2.8v5.6L10 15.4 5 12.6V7l5-2.8z" />
-                </svg>
-              </div>
-              <span className="logo-name">Pactum</span>
-            </div>
-            <div className="logo-tagline">Commitment Registry · Stellar Testnet</div>
-          </div>
+            <span className="workspace-brand-mark" aria-hidden="true">
+              ✳
+            </span>
+            <span>pactum</span>
+          </button>
 
-          <nav className="sidebar-nav">
+          <nav className="sidebar-nav" aria-label="Dashboard navigation">
             <span className="nav-section-label">Overview</span>
 
             <button
-              className={`nav-item ${activePage === 'commitments' ? 'active' : ''}`}
+              className={`nav-item ${activePage === 'dashboard' ? 'active' : ''}`}
               id="nav-dashboard"
               onClick={() => {
-                setActivePage('commitments');
+                setActivePage('dashboard');
                 setIsMobileMenuOpen(false);
               }}
             >
@@ -499,12 +495,9 @@ export default function App() {
                 </svg>
               </span>
               Commitments
-              <span className="nav-badge" id="badge-commitments">
-                4
-              </span>
             </button>
 
-            <span className="nav-section-label">Actions</span>
+            <span className="nav-section-label">Commitment workflow</span>
 
             <button
               className={`nav-item ${activePage === 'create' ? 'active' : ''}`}
@@ -578,10 +571,10 @@ export default function App() {
             </button>
 
             <button
-              className={`nav-item ${activePage === 'dispute' ? 'active' : ''}`}
-              id="nav-dispute"
+              className={`nav-item ${activePage === 'lookup' ? 'active' : ''}`}
+              id="nav-lookup"
               onClick={() => {
-                setActivePage('dispute');
+                setActivePage('lookup');
                 setIsMobileMenuOpen(false);
               }}
             >
@@ -592,42 +585,73 @@ export default function App() {
                   stroke="currentColor"
                   strokeWidth="1.6"
                   strokeLinecap="round"
-                  strokeLinejoin="round"
                 >
-                  <path d="M8 2L1 14h14L8 2z" />
-                  <path d="M8 6v4M8 11.5v.5" />
+                  <circle cx="6.5" cy="6.5" r="4.5" />
+                  <path d="M14 14l-3-3" />
                 </svg>
               </span>
-              Raise Dispute
+              Get Commitment
             </button>
+
+            <details className="nav-group" open={['dispute', 'resolve'].includes(activePage)}>
+              <summary>Disputes</summary>
+
+              <button
+                className={`nav-item ${activePage === 'dispute' ? 'active' : ''}`}
+                id="nav-dispute"
+                onClick={() => {
+                  setActivePage('dispute');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M8 2L1 14h14L8 2z" />
+                    <path d="M8 6v4M8 11.5v.5" />
+                  </svg>
+                </span>
+                Raise Dispute
+              </button>
+
+              <button
+                className={`nav-item ${activePage === 'resolve' ? 'active' : ''}`}
+                id="nav-resolve"
+                onClick={() => {
+                  setActivePage('resolve');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M5 8l2 2 4-4" />
+                  </svg>
+                </span>
+                Resolve Dispute
+              </button>
+            </details>
+
+            <span className="nav-section-label">Identity</span>
 
             <button
-              className={`nav-item ${activePage === 'resolve' ? 'active' : ''}`}
-              id="nav-resolve"
-              onClick={() => {
-                setActivePage('resolve');
-                setIsMobileMenuOpen(false);
-              }}
+              className={`nav-item ${activePage === 'profile' ? 'active' : ''}`}
+              id="nav-my-profile"
+              onClick={handleMyProfile}
             >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="8" cy="8" r="6" />
-                  <path d="M5 8l2 2 4-4" />
-                </svg>
-              </span>
-              Resolve Dispute
-            </button>
-
-            <span className="nav-section-label">Lookup & Profile</span>
-
-            <button className="nav-item" id="nav-my-profile" onClick={handleMyProfile}>
               <span className="nav-icon">
                 <User size={16} />
               </span>
@@ -658,77 +682,7 @@ export default function App() {
               Reputation Lookup
             </button>
 
-            <button
-              className={`nav-item ${activePage === 'lookup' ? 'active' : ''}`}
-              id="nav-lookup"
-              onClick={() => {
-                setActivePage('lookup');
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                >
-                  <circle cx="6.5" cy="6.5" r="4.5" />
-                  <path d="M14 14l-3-3" />
-                </svg>
-              </span>
-              Get Commitment
-            </button>
-
-            <span className="nav-section-label">Design</span>
-
-            <button
-              className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
-              id="nav-mobile-flows"
-              onClick={() => {
-                setActivePage('mobile-flows');
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="4" y="1" width="8" height="14" rx="2" />
-                  <path d="M7 12.5h2" />
-                </svg>
-              </span>
-              Mobile Flows
-            </button>
-
-            <span className="nav-section-label">System</span>
-
-            <button
-              className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
-              id="nav-demo"
-              onClick={() => handleNavigateDemo('buyer')}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                  <path d="M6.5 5.5l4 2.5-4 2.5z" />
-                </svg>
-              </span>
-              Demo Mode
-            </button>
+            <span className="nav-section-label">Resources</span>
 
             <button
               className={`nav-item ${activePage === 'docs' ? 'active' : ''}`}
@@ -754,53 +708,105 @@ export default function App() {
               Docs
             </button>
 
-            <button
-              className={`nav-item ${activePage === 'mesh' ? 'active' : ''}`}
-              id="nav-mesh"
-              onClick={() => {
-                setActivePage('mesh');
-                setIsMobileMenuOpen(false);
-              }}
+            <details
+              className="nav-group"
+              open={['demo', 'mobile-flows', 'mesh', 'initialize'].includes(activePage)}
             >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="8" cy="8" r="6" />
-                  <path d="M2 8h12M8 2a10 10 0 010 12M8 2a10 10 0 000 12" />
-                </svg>
-              </span>
-              BFT Mesh Network
-            </button>
+              <summary>Workspace tools</summary>
 
-            <button
-              className={`nav-item ${activePage === 'initialize' ? 'active' : ''}`}
-              id="nav-initialize"
-              onClick={() => {
-                setActivePage('initialize');
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="8" cy="8" r="2.5" />
-                  <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.54 11.54l1.41 1.41M3.05 12.95l1.42-1.42M11.54 4.46l1.41-1.41" />
-                </svg>
-              </span>
-              Initialize
-            </button>
+              <button
+                className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
+                id="nav-demo"
+                onClick={() => handleNavigateDemo('buyer')}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                    <path d="M6.5 5.5l4 2.5-4 2.5z" />
+                  </svg>
+                </span>
+                Demo Mode
+              </button>
+
+              <button
+                className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
+                id="nav-mobile-flows"
+                onClick={() => {
+                  setActivePage('mobile-flows');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="4" y="1" width="8" height="14" rx="2" />
+                    <path d="M7 12.5h2" />
+                  </svg>
+                </span>
+                Mobile Flows
+              </button>
+
+              <button
+                className={`nav-item ${activePage === 'mesh' ? 'active' : ''}`}
+                id="nav-mesh"
+                onClick={() => {
+                  setActivePage('mesh');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M2 8h12M8 2a10 10 0 010 12M8 2a10 10 0 000 12" />
+                  </svg>
+                </span>
+                BFT Mesh Network
+              </button>
+
+              <button
+                className={`nav-item ${activePage === 'initialize' ? 'active' : ''}`}
+                id="nav-initialize"
+                onClick={() => {
+                  setActivePage('initialize');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="8" cy="8" r="2.5" />
+                    <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.05 3.05l1.42 1.42M11.54 11.54l1.41 1.41M3.05 12.95l1.42-1.42M11.54 4.46l1.41-1.41" />
+                  </svg>
+                </span>
+                Initialize
+              </button>
+            </details>
           </nav>
 
           <div className="sidebar-footer">
@@ -866,40 +872,41 @@ export default function App() {
               </button>
 
               <span className="topbar-title" id="topbar-title" style={{ margin: 0 }}>
-                {activePage === 'reputation'
-                  ? 'Reputation Lookup'
-                  : activePage === 'commitments'
-                    ? 'Commitments'
-                    : activePage === 'create'
-                      ? 'Create Commitment'
-                      : activePage === 'delivery'
-                        ? 'Proof of Delivery'
-                        : activePage === 'attest'
-                        ? 'Attest'
-                        : activePage === 'dispute'
-                          ? 'Raise Dispute'
-                          : activePage === 'resolve'
-                            ? 'Resolve Dispute'
-                            : activePage === 'lookup'
-                              ? 'Get Commitment'
-                              : activePage === 'initialize'
-                                ? 'Initialize'
-                                : activePage === 'mobile-flows'
-                                  ? 'Payment Pacts Flows'
-                              : activePage === 'mesh'
-                                ? 'BFT Mesh Network'
-                                : activePage === 'initialize'
-                                  ? 'Initialize'
-                                  : activePage === 'demo'
-                                    ? 'Demo Mode'
-                                    : 'Dashboard'}
+                {activePage === 'profile'
+                  ? 'My Profile'
+                  : activePage === 'reputation'
+                    ? 'Reputation Lookup'
+                    : activePage === 'commitments'
+                      ? 'Commitments'
+                      : activePage === 'create'
+                        ? 'Create Commitment'
+                        : activePage === 'delivery'
+                          ? 'Proof of Delivery'
+                          : activePage === 'attest'
+                            ? 'Attest'
+                            : activePage === 'dispute'
+                              ? 'Raise Dispute'
+                              : activePage === 'resolve'
+                                ? 'Resolve Dispute'
+                                : activePage === 'lookup'
+                                  ? 'Get Commitment'
+                                  : activePage === 'initialize'
+                                    ? 'Initialize'
+                                    : activePage === 'mobile-flows'
+                                      ? 'Payment Pacts Flows'
+                                      : activePage === 'mesh'
+                                        ? 'BFT Mesh Network'
+                                        : activePage === 'initialize'
+                                          ? 'Initialize'
+                                          : activePage === 'demo'
+                                            ? 'Demo Mode'
+                                            : 'Dashboard'}
               </span>
             </div>
             <div
               className="topbar-actions"
               style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
             >
-              <ThemeToggle />
               <div className="search-bar">
                 <svg
                   viewBox="0 0 16 16"
@@ -950,7 +957,12 @@ export default function App() {
                 <div className="section-title">Overview</div>
                 <div className="section-sub">Your commitment registry at a glance</div>
               </div>
-              <button className="btn btn-secondary btn-sm" onClick={() => {}}>
+              <button
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  void commitmentsQuery.refetch();
+                }}
+              >
                 <svg
                   viewBox="0 0 16 16"
                   fill="none"
@@ -1007,7 +1019,10 @@ export default function App() {
               <div className="card">
                 <div className="card-header">
                   <div className="card-title">Recent Commitments</div>
-                  <button className="btn btn-ghost btn-sm" onClick={() => {}}>
+                  <button
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setActivePage('commitments')}
+                  >
                     View All
                   </button>
                 </div>
@@ -1805,7 +1820,9 @@ export default function App() {
                       onClick={async () => {
                         try {
                           const arb = await fetchArbitrator();
-                          const el = document.getElementById('resolve-arbitrator') as HTMLInputElement | null;
+                          const el = document.getElementById(
+                            'resolve-arbitrator',
+                          ) as HTMLInputElement | null;
                           if (el) el.value = arb;
                         } catch (err) {
                           alert(err instanceof Error ? err.message : 'Failed to fetch arbitrator');
@@ -1850,6 +1867,74 @@ export default function App() {
             id="page-mobile-flows"
           >
             <PaymentPactFlows />
+          </section>
+
+          <section className={`page ${activePage === 'profile' ? 'active' : ''}`} id="page-profile">
+            <div className="profile-heading">
+              <div>
+                <span className="profile-eyebrow">YOUR WORK. YOUR RECORD.</span>
+                <h1>My profile</h1>
+                <p>Your account, recorded outcomes, and the work you build on.</p>
+              </div>
+              <span className="profile-network">Stellar Testnet</span>
+            </div>
+            {wallet.address ? (
+              <RemoteErrorBoundary remoteName="dashboard">
+                <Suspense fallback={<RemoteFallback label="Your profile" />}>
+                  <ReputationDashboard
+                    initialAddress={wallet.address}
+                    onNavigateAddress={handleNavigateReputation}
+                    onLaunchCreate={() => setActivePage('create')}
+                  />
+                </Suspense>
+              </RemoteErrorBoundary>
+            ) : (
+              <div className="profile-welcome">
+                <div className="profile-identity-art" aria-hidden="true">
+                  <span className="profile-orbit" />
+                  <span className="profile-orbit second" />
+                  <div className="profile-avatar">
+                    <User size={36} strokeWidth={1} />
+                  </div>
+                  <span className="profile-art-label">A record that grows with you</span>
+                </div>
+                <div className="profile-welcome-copy">
+                  <span className="profile-eyebrow">A PLACE FOR YOUR NEXT CHAPTER</span>
+                  <h2>
+                    Every good collaboration
+                    <br />
+                    starts with you.
+                  </h2>
+                  <p>
+                    Connect your wallet to open your own account profile, explore your commitment
+                    history, and follow your recorded outcomes.
+                  </p>
+                  <WalletConnectButton />
+                  <span className="profile-helper">
+                    Your connected Stellar account identifies your profile.
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="profile-guide">
+              <article>
+                <span>01 / YOUR ACCOUNT</span>
+                <h3>One place to begin.</h3>
+                <p>Your wallet connects you to your account and the agreements you take part in.</p>
+              </article>
+              <article>
+                <span>02 / YOUR HISTORY</span>
+                <h3>Let the record speak.</h3>
+                <p>Follow recorded outcomes from the commitments associated with your account.</p>
+              </article>
+              <article>
+                <span>03 / YOUR NEXT STEP</span>
+                <h3>Keep moving forward.</h3>
+                <p>
+                  Create a new agreement or look up a counterparty before your next collaboration.
+                </p>
+              </article>
+            </div>
           </section>
 
           {/* ──────────────────────────────────────────────

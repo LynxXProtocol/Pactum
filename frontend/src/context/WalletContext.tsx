@@ -15,7 +15,6 @@ import {
   WalletConnectionError,
   type WalletCapabilities,
   type WalletErrorCode,
-  WalletReadinessError,
   type WalletProvider as WalletProviderName,
 } from '../lib/wallet';
 import {
@@ -27,15 +26,9 @@ import {
   revokeDevice as revokeDeviceService,
   subscribeAuthorityChanges,
 } from '../lib/walletAuthority';
-import type {
-  AccountAuthority,
-  AuthorityChangeEvent,
-  RecoveryReadiness,
-} from '@pactum/wallet';
-import {
-  getWalletCapabilities,
-  type WalletCapabilities,
-} from '../lib/wallet-adapters/capability-adapter';
+import { WalletReadinessError, type ReadinessIssue, type ReadinessResult } from '@pactum/wallet';
+import { preflightPaymentReadiness, type PaymentReadinessParams } from '../lib/walletReadiness';
+import type { AccountAuthority, AuthorityChangeEvent, RecoveryReadiness } from '@pactum/wallet';
 
 export interface WalletContextType {
   address: string | null;
@@ -53,14 +46,11 @@ export interface WalletContextType {
   isContractAccount: boolean;
   /** Authentication standard used for session verification (#491). */
   authStandard: 'ed25519' | 'soroban_check_auth' | null;
-  /**
-   * Signing capabilities of the connected provider (PACT-053): whether it can sign a
-   * `transaction`, an `authEntry`, and an arbitrary `message`. All-false when disconnected or
-   * for an unrecognised provider, so UI can render a fail-closed disabled state without a crash.
-   */
-  capabilities: WalletCapabilities;
   connectWallet: (provider?: WalletProviderName) => Promise<void>;
   disconnectWallet: () => void;
+  checkReadiness: (
+    input: Omit<PaymentReadinessParams, 'sourceAddress'>,
+  ) => Promise<ReadinessResult>;
   clearError: () => void;
   /** PACT-057 device authority for the connected account (null when disconnected). */
   authority: AccountAuthority | null;
@@ -238,9 +228,13 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }, [address, refreshAuthority]);
 
   // Surface applied authority changes (the visible audit trail).
-  useEffect(() => subscribeAuthorityChanges((change) => {
-    setAuthorityChanges((prev) => [change, ...prev].slice(0, 25));
-  }), []);
+  useEffect(
+    () =>
+      subscribeAuthorityChanges((change) => {
+        setAuthorityChanges((prev) => [change, ...prev].slice(0, 25));
+      }),
+    [],
+  );
 
   const runAuthorityAction = useCallback(
     async (action: () => Promise<unknown>) => {
@@ -265,9 +259,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         await runAuthorityAction(() => enrollPrimaryDeviceService(address, label));
         return;
       }
-      await runAuthorityAction(() =>
-        enrollSecondDeviceService(address, label, active[0]!.id),
-      );
+      await runAuthorityAction(() => enrollSecondDeviceService(address, label, active[0]!.id));
     },
     [address, authority, runAuthorityAction],
   );
@@ -414,7 +406,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setAddress(null);
     setProvider(null);
     clearPersistedState();
-    clearAuthSession();
+    clearPersistedAuthSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
@@ -449,9 +441,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ? 'soroban_check_auth'
             : 'ed25519'
           : null,
-        capabilities: getWalletCapabilities(provider),
         connectWallet,
         disconnectWallet,
+        checkReadiness,
         clearError,
         authority,
         recoveryReadiness,

@@ -3,9 +3,9 @@
  * for Profile Ownership & Account Linking tests (Issue #509).
  */
 import crypto from 'node:crypto';
-import type { PaidPactRecord } from '../types.ts';
-import { normalizeWallet } from './profileStore.ts';
-import type { Clock, SignedActionProof, WalletSignatureVerifier } from './types.ts';
+import type { PaidPactRecord } from '../types';
+import { normalizeWallet } from './profileStore';
+import type { Clock, SignedActionProof, WalletSignatureVerifier } from './types';
 
 export const WALLET_ALICE_PRIMARY = 'GALICEPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 export const WALLET_ALICE_SECONDARY = 'GALICESECONDARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
@@ -33,14 +33,17 @@ export class TestClock implements Clock {
  */
 export function createFixtureVerifier(): {
   verifier: WalletSignatureVerifier;
-  sign: (wallet: string, payload: string, nonce: string, issuedAt: number, expiresAt: number) => SignedActionProof;
+  sign: (
+    wallet: string,
+    payload: string,
+    nonce: string,
+    issuedAt: number,
+    expiresAt: number,
+  ) => SignedActionProof;
 } {
   const signRaw = (wallet: string, payload: string): string => {
     const normalized = normalizeWallet(wallet);
-    return crypto
-      .createHmac('sha256', `fixture-key:${normalized}`)
-      .update(payload)
-      .digest('hex');
+    return crypto.createHmac('sha256', `fixture-key:${normalized}`).update(payload).digest('hex');
   };
 
   return {
@@ -62,7 +65,9 @@ export function createFixtureVerifier(): {
   };
 }
 
-export function makePaidRecord(overrides: Partial<PaidPactRecord> & { pactId: string; subject: string; counterparty: string }): PaidPactRecord {
+export function makePaidRecord(
+  overrides: Partial<PaidPactRecord> & { pactId: string; subject: string; counterparty: string },
+): PaidPactRecord {
   return {
     category: 'paid',
     dueAt: '2026-06-10T00:00:00Z',

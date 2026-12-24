@@ -69,7 +69,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const isFetchingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Virtualized scroll viewport (see `rowVirtualizer` below): only commitments currently
+  // Account history scroll viewport (see `rowVirtualizer` below): only commitments currently
   // scrolled into view (plus a small overscan) are ever mounted in the DOM, so this list stays
   // fast regardless of how large `commitments` grows via `loadMore`.
   const parentRef = useRef<HTMLDivElement>(null);
@@ -266,20 +266,28 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   };
 
   return (
-    <div style={{ maxWidth: '1080px', margin: '0 auto', color: '#1e293b' }}>
+    <div
+      className="reputation-workspace"
+      style={{
+        maxWidth: '1080px',
+        margin: '0 auto',
+        color: '#30372a',
+        fontFamily: 'var(--font, sans-serif)',
+      }}
+    >
       {securityWarning && (
         <div
           role="alert"
           aria-live="assertive"
           style={{
-            background: '#450a0a',
-            color: '#fee2e2',
-            border: '2px solid #ef4444',
-            borderRadius: '16px',
+            background: '#fff5f1',
+            color: '#934b3d',
+            border: '1px solid #e9c5ba',
+            borderRadius: '9px',
             padding: '16px 20px',
             marginBottom: '20px',
             fontSize: '14px',
-            fontWeight: '700',
+            fontWeight: '500',
             lineHeight: 1.5,
             display: 'flex',
             alignItems: 'center',
@@ -298,11 +306,11 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             background: '#ecfdf5',
             color: '#065f46',
             border: '1px solid #6ee7b7',
-            borderRadius: '12px',
+            borderRadius: '9px',
             padding: '10px 14px',
             marginBottom: '20px',
             fontSize: '13px',
-            fontWeight: '700',
+            fontWeight: '500',
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
@@ -319,9 +327,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         data-connected={wallet.isConnected}
         style={{
           fontSize: '12px',
-          color: '#64748b',
+          color: '#7c876e',
           marginBottom: '10px',
-          fontFamily: 'monospace',
+          fontFamily: 'inherit',
         }}
       >
         {wallet.isConnected ? `Wallet: ${wallet.address}` : 'Wallet: not connected'}
@@ -331,8 +339,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
       <div
         style={{
           background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '20px',
+          border: '1px solid #e4e8db',
+          borderRadius: '9px',
           padding: '20px 24px',
           marginBottom: '24px',
           boxShadow: '0 4px 20px -2px rgba(0,0,0,0.05)',
@@ -347,9 +355,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               flex: 1,
               display: 'flex',
               alignItems: 'center',
-              background: '#f8fafc',
-              border: '1.5px solid #cbd5e1',
-              borderRadius: '12px',
+              background: '#f8f9f3',
+              border: '1.5px solid #dbe1d0',
+              borderRadius: '9px',
               padding: '10px 16px',
               transition: 'border-color 0.2s ease',
             }}
@@ -358,7 +366,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               width="18"
               height="18"
               fill="none"
-              stroke="#64748b"
+              stroke="#7c876e"
               strokeWidth="2"
               strokeLinecap="round"
               style={{ marginRight: '12px', flexShrink: 0 }}
@@ -376,8 +384,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 background: 'transparent',
                 border: 'none',
                 outline: 'none',
-                color: '#0f172a',
-                fontFamily: 'monospace',
+                color: '#30372a',
+                fontFamily: 'inherit',
                 fontSize: '13.5px',
                 fontWeight: '600',
               }}
@@ -387,13 +395,13 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
           <button
             type="submit"
             style={{
-              background: '#0f172a',
+              background: '#30372a',
               color: '#ffffff',
               border: 'none',
-              borderRadius: '12px',
+              borderRadius: '9px',
               padding: '12px 24px',
               fontSize: '13.5px',
-              fontWeight: '700',
+              fontWeight: '500',
               cursor: 'pointer',
               boxShadow: '0 4px 12px rgba(15,23,42,0.15)',
               transition: 'transform 0.15s ease, background 0.15s ease',
@@ -421,7 +429,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
           <span
             style={{
               fontSize: '11px',
-              fontWeight: '800',
+              fontWeight: '500',
               color: '#94a3b8',
               textTransform: 'uppercase',
               letterSpacing: '0.06em',
@@ -435,12 +443,12 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               onClick={() => triggerAddressChange(preset.address)}
               style={{
                 fontSize: '12px',
-                fontFamily: 'monospace',
+                fontFamily: 'inherit',
                 padding: '6px 14px',
                 borderRadius: '100px',
                 border:
-                  activeAddress === preset.address ? '1.5px solid #6366f1' : '1px solid #e2e8f0',
-                background: activeAddress === preset.address ? '#e0e7ff' : '#f8fafc',
+                  activeAddress === preset.address ? '1.5px solid #7c8d55' : '1px solid #e4e8db',
+                background: activeAddress === preset.address ? '#edf1df' : '#f8f9f3',
                 color: activeAddress === preset.address ? '#3730a3' : '#475569',
                 fontWeight: activeAddress === preset.address ? '700' : '500',
                 cursor: 'pointer',
@@ -458,9 +466,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
       {/* ── Light Pastel Hero Identity Card ── */}
       <div
         style={{
-          background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 100%)',
-          border: '1px solid #e2e8f0',
-          borderRadius: '24px',
+          background: 'linear-gradient(135deg, #ffffff 0%, #f8f9f3 100%)',
+          border: '1px solid #e4e8db',
+          borderRadius: '9px',
           padding: '26px 32px',
           marginBottom: '24px',
           display: 'flex',
@@ -479,10 +487,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   textTransform: 'uppercase',
                   letterSpacing: '0.08em',
-                  color: '#6366f1',
+                  color: '#7c8d55',
                 }}
               >
                 Stellar Account Record
@@ -492,7 +500,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   fontSize: '11px',
                   background: '#dcfce7',
                   color: '#15803d',
-                  fontWeight: '700',
+                  fontWeight: '500',
                   padding: '3px 10px',
                   borderRadius: '100px',
                   border: '1px solid #bbf7d0',
@@ -524,8 +532,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             gap: '18px',
             background: '#ffffff',
             padding: '14px 22px',
-            borderRadius: '16px',
-            border: '1px solid #e2e8f0',
+            borderRadius: '9px',
+            border: '1px solid #e4e8db',
             boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
           }}
         >
@@ -533,8 +541,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             <div
               style={{
                 fontSize: '11px',
-                fontWeight: '800',
-                color: '#64748b',
+                fontWeight: '500',
+                color: '#7c876e',
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
               }}
@@ -544,7 +552,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             <div
               style={{
                 fontSize: '26px',
-                fontWeight: '900',
+                fontWeight: '500',
                 color:
                   fulfillmentRate >= 70 ? '#16a34a' : fulfillmentRate >= 40 ? '#d97706' : '#dc2626',
               }}
@@ -584,8 +592,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               style={{
                 position: 'absolute',
                 fontSize: '12px',
-                fontWeight: '900',
-                color: '#0f172a',
+                fontWeight: '500',
+                color: '#30372a',
               }}
             >
               {totalCount > 0 ? `${fulfillmentRate}` : '0'}
@@ -609,8 +617,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               key={i}
               style={{
                 background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: '18px',
+                border: '1px solid #e4e8db',
+                borderRadius: '9px',
                 padding: '24px',
                 height: '110px',
                 animation: 'pulse 1.5s infinite',
@@ -626,7 +634,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 }}
               ></div>
               <div
-                style={{ width: '30%', height: '28px', background: '#e2e8f0', borderRadius: '6px' }}
+                style={{ width: '30%', height: '28px', background: '#e4e8db', borderRadius: '6px' }}
               ></div>
             </div>
           ))}
@@ -645,8 +653,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             onMouseLeave={() => setHoveredCard(null)}
             style={{
               background: '#ffffff',
-              border: '1.5px solid #e2e8f0',
-              borderRadius: '20px',
+              border: '1.5px solid #e4e8db',
+              borderRadius: '9px',
               padding: '24px',
               boxShadow:
                 hoveredCard === 'total'
@@ -659,8 +667,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             <div
               style={{
                 fontSize: '11.5px',
-                fontWeight: '800',
-                color: '#64748b',
+                fontWeight: '500',
+                color: '#7c876e',
                 textTransform: 'uppercase',
                 letterSpacing: '0.06em',
                 marginBottom: '8px',
@@ -668,11 +676,11 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             >
               Total Commitments
             </div>
-            <div style={{ fontSize: '38px', fontWeight: '900', color: '#0f172a', lineHeight: '1' }}>
+            <div style={{ fontSize: '38px', fontWeight: '500', color: '#30372a', lineHeight: '1' }}>
               {totalCount}
             </div>
             <div
-              style={{ fontSize: '12px', color: '#64748b', marginTop: '10px', fontWeight: '500' }}
+              style={{ fontSize: '12px', color: '#7c876e', marginTop: '10px', fontWeight: '500' }}
             >
               On-chain record ({calculatedPending} pending)
             </div>
@@ -684,7 +692,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             style={{
               background: 'linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)',
               border: '1.5px solid #bbf7d0',
-              borderRadius: '20px',
+              borderRadius: '9px',
               padding: '24px',
               boxShadow:
                 hoveredCard === 'fulfilled'
@@ -705,7 +713,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11.5px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   color: '#166534',
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
@@ -716,7 +724,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   padding: '3px 10px',
                   borderRadius: '100px',
                   background: '#ffffff',
@@ -725,10 +733,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
                 }}
               >
-                ✓ On Time
+                On time
               </span>
             </div>
-            <div style={{ fontSize: '38px', fontWeight: '900', color: '#15803d', lineHeight: '1' }}>
+            <div style={{ fontSize: '38px', fontWeight: '500', color: '#15803d', lineHeight: '1' }}>
               {fulfilledCount}
             </div>
             <div
@@ -744,7 +752,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             style={{
               background: 'linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%)',
               border: '1.5px solid #fde68a',
-              borderRadius: '20px',
+              borderRadius: '9px',
               padding: '24px',
               boxShadow:
                 hoveredCard === 'late'
@@ -765,7 +773,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11.5px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   color: '#92400e',
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
@@ -776,7 +784,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   padding: '3px 10px',
                   borderRadius: '100px',
                   background: '#ffffff',
@@ -785,10 +793,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
                 }}
               >
-                ⏰ Delayed
+                Delayed
               </span>
             </div>
-            <div style={{ fontSize: '38px', fontWeight: '900', color: '#b45309', lineHeight: '1' }}>
+            <div style={{ fontSize: '38px', fontWeight: '500', color: '#b45309', lineHeight: '1' }}>
               {lateCount}
             </div>
             <div
@@ -804,7 +812,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             style={{
               background: 'linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%)',
               border: '1.5px solid #fecdd3',
-              borderRadius: '20px',
+              borderRadius: '9px',
               padding: '24px',
               boxShadow:
                 hoveredCard === 'breached'
@@ -825,7 +833,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11.5px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   color: '#9f1239',
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
@@ -836,7 +844,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   padding: '3px 10px',
                   borderRadius: '100px',
                   background: '#ffffff',
@@ -848,7 +856,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 ✕ Breached
               </span>
             </div>
-            <div style={{ fontSize: '38px', fontWeight: '900', color: '#be123c', lineHeight: '1' }}>
+            <div style={{ fontSize: '38px', fontWeight: '500', color: '#be123c', lineHeight: '1' }}>
               {breachedCount}
             </div>
             <div
@@ -860,12 +868,12 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         </div>
       )}
 
-      {/* ── Deterministic DOM Virtualized Commitment Histories ── */}
+      {/* ── Deterministic DOM Account history Commitment Histories ── */}
       <div
         style={{
           background: '#ffffff',
-          border: '1.5px solid #e2e8f0',
-          borderRadius: '24px',
+          border: '1.5px solid #e4e8db',
+          borderRadius: '9px',
           overflow: 'hidden',
           boxShadow: '0 4px 20px -2px rgba(0,0,0,0.04)',
           marginBottom: '32px',
@@ -884,16 +892,16 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
+              <h3 style={{ fontSize: '18px', fontWeight: '500', color: '#30372a', margin: 0 }}>
                 Associated Commitments
               </h3>
               <span
                 style={{
                   fontSize: '11px',
-                  fontWeight: '800',
+                  fontWeight: '500',
                   padding: '2px 8px',
                   borderRadius: '6px',
-                  background: '#e0e7ff',
+                  background: '#edf1df',
                   color: '#4338ca',
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -901,10 +909,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 }}
               >
                 <Layers size={12} />
-                Virtualized
+                Account history
               </span>
             </div>
-            <p style={{ fontSize: '13px', color: '#64748b', margin: '3px 0 0 0' }}>
+            <p style={{ fontSize: '13px', color: '#7c876e', margin: '3px 0 0 0' }}>
               Deterministic DOM virtualization for unlimited commitment histories
             </p>
           </div>
@@ -918,7 +926,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 background: '#f1f5f9',
                 padding: '4px',
                 borderRadius: '10px',
-                border: '1px solid #e2e8f0',
+                border: '1px solid #e4e8db',
               }}
             >
               {['All', 'Fulfilled', 'Late', 'Breached', 'Disputed', 'Pending'].map((tab) => (
@@ -935,7 +943,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                     borderRadius: '7px',
                     border: 'none',
                     background: statusFilter === tab ? '#ffffff' : 'transparent',
-                    color: statusFilter === tab ? '#0f172a' : '#64748b',
+                    color: statusFilter === tab ? '#30372a' : '#7c876e',
                     boxShadow: statusFilter === tab ? '0 2px 6px rgba(0,0,0,0.06)' : 'none',
                     cursor: 'pointer',
                     transition: 'all 0.15s ease',
@@ -957,11 +965,11 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   alignItems: 'center',
                   gap: '5px',
                   fontSize: '12px',
-                  fontWeight: '700',
+                  fontWeight: '500',
                   padding: '6px 14px',
                   borderRadius: '8px',
-                  border: '1.5px solid #6366f1',
-                  background: isExporting === 'csv' ? '#e0e7ff' : '#ffffff',
+                  border: '1.5px solid #7c8d55',
+                  background: isExporting === 'csv' ? '#edf1df' : '#ffffff',
                   color: '#4338ca',
                   cursor: isExporting !== null ? 'not-allowed' : 'pointer',
                   opacity: isExporting !== null && isExporting !== 'csv' ? 0.5 : 1,
@@ -981,7 +989,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   alignItems: 'center',
                   gap: '5px',
                   fontSize: '12px',
-                  fontWeight: '700',
+                  fontWeight: '500',
                   padding: '6px 14px',
                   borderRadius: '8px',
                   border: '1.5px solid #dc2626',
@@ -1022,23 +1030,23 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         <div
           style={{
             padding: '10px 28px',
-            background: '#f8fafc',
-            borderBottom: '1px solid #e2e8f0',
+            background: '#f8f9f3',
+            borderBottom: '1px solid #e4e8db',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '12px',
             fontSize: '12px',
-            color: '#64748b',
+            color: '#7c876e',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <span>
-              Loaded: <strong style={{ color: '#0f172a' }}>{commitments.length}</strong>
+              Loaded: <strong style={{ color: '#30372a' }}>{commitments.length}</strong>
               {hasMore ? ' (more available)' : ''}
             </span>
-            <span style={{ color: '#cbd5e1' }}>•</span>
+            <span style={{ color: '#dbe1d0' }}>•</span>
             <span id="virtual-dom-count">
               Active in DOM (Viewport + Overscan):{' '}
               <strong style={{ color: '#16a34a' }}>{virtualItems.length} nodes</strong>
@@ -1070,7 +1078,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               style={{
                 width: '64px',
                 height: '64px',
-                background: '#f8fafc',
+                background: '#f8f9f3',
                 color: '#94a3b8',
                 borderRadius: '50%',
                 display: 'flex',
@@ -1078,20 +1086,20 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 justifyContent: 'center',
                 margin: '0 auto 18px auto',
                 fontSize: '28px',
-                border: '1px solid #e2e8f0',
+                border: '1px solid #e4e8db',
               }}
             >
               📭
             </div>
             <h4
-              style={{ fontSize: '18px', fontWeight: '800', color: '#0f172a', margin: '0 0 6px 0' }}
+              style={{ fontSize: '18px', fontWeight: '500', color: '#30372a', margin: '0 0 6px 0' }}
             >
               No commitments found for this address
             </h4>
             <p
               style={{
                 fontSize: '13.5px',
-                color: '#64748b',
+                color: '#7c876e',
                 maxWidth: '400px',
                 margin: '0 auto 22px auto',
               }}
@@ -1104,10 +1112,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 onClick={onLaunchCreate}
                 style={{
                   padding: '10px 22px',
-                  background: '#0f172a',
+                  background: '#30372a',
                   color: '#ffffff',
                   fontSize: '13px',
-                  fontWeight: '700',
+                  fontWeight: '500',
                   borderRadius: '10px',
                   border: 'none',
                   cursor: 'pointer',
@@ -1119,7 +1127,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             )}
           </div>
         ) : (
-          /* ── Virtualized Scroll Container ── */
+          /* ── Account history Scroll Container ── */
           <div
             ref={parentRef}
             id="virtualized-commitments-viewport"
@@ -1163,8 +1171,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                       className="commitment-card-item"
                       style={{
                         background: '#ffffff',
-                        border: '1px solid #e2e8f0',
-                        borderRadius: '16px',
+                        border: '1px solid #e4e8db',
+                        borderRadius: '9px',
                         padding: '16px 20px',
                         display: 'flex',
                         alignItems: 'center',
@@ -1185,9 +1193,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                         <span
                           style={{
                             fontSize: '15px',
-                            fontWeight: '900',
-                            color: '#0f172a',
-                            fontFamily: 'monospace',
+                            fontWeight: '500',
+                            color: '#30372a',
+                            fontFamily: 'inherit',
                           }}
                         >
                           #{c.id}
@@ -1197,10 +1205,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                             padding: '4px 10px',
                             borderRadius: '6px',
                             fontSize: '11px',
-                            fontWeight: '800',
-                            background: isIssuer ? '#e0e7ff' : '#f1f5f9',
+                            fontWeight: '500',
+                            background: isIssuer ? '#edf1df' : '#f1f5f9',
                             color: isIssuer ? '#3730a3' : '#475569',
-                            border: isIssuer ? '1px solid #c7d2fe' : '1px solid #e2e8f0',
+                            border: isIssuer ? '1px solid #c7d2fe' : '1px solid #e4e8db',
                           }}
                         >
                           {isIssuer ? 'Issuer' : 'Counterparty'}
@@ -1215,10 +1223,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                             showDomain={false}
                           />
                         </div>
-                        <span style={{ fontSize: '12px', color: '#64748b' }} title={c.terms_hash}>
+                        <span style={{ fontSize: '12px', color: '#7c876e' }} title={c.terms_hash}>
                           {c.terms_hash.substring(0, 14)}...
                         </span>
-                        <span style={{ fontSize: '12.5px', color: '#0f172a', fontWeight: '600' }}>
+                        <span style={{ fontSize: '12.5px', color: '#30372a', fontWeight: '600' }}>
                           {formatDate(c.due_at)}
                         </span>
                       </div>
@@ -1230,7 +1238,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                               padding: '4px 12px',
                               borderRadius: '100px',
                               fontSize: '12px',
-                              fontWeight: '800',
+                              fontWeight: '500',
                               background: '#dcfce7',
                               color: '#15803d',
                               border: '1px solid #bbf7d0',
@@ -1249,7 +1257,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                               padding: '4px 12px',
                               borderRadius: '100px',
                               fontSize: '12px',
-                              fontWeight: '800',
+                              fontWeight: '500',
                               background: '#fef3c7',
                               color: '#b45309',
                               border: '1px solid #fde68a',
@@ -1268,7 +1276,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                               padding: '4px 12px',
                               borderRadius: '100px',
                               fontSize: '12px',
-                              fontWeight: '800',
+                              fontWeight: '500',
                               background: '#ffe4e6',
                               color: '#be123c',
                               border: '1px solid #fecdd3',
@@ -1287,10 +1295,10 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                               padding: '4px 12px',
                               borderRadius: '100px',
                               fontSize: '12px',
-                              fontWeight: '800',
+                              fontWeight: '500',
                               background: '#f1f5f9',
                               color: '#475569',
-                              border: '1px solid #e2e8f0',
+                              border: '1px solid #e4e8db',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '6px',
@@ -1305,7 +1313,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                               padding: '4px 12px',
                               borderRadius: '100px',
                               fontSize: '12px',
-                              fontWeight: '800',
+                              fontWeight: '500',
                               background: '#fef3c7',
                               color: '#b45309',
                               border: '1px solid #fde68a',
@@ -1332,7 +1340,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                     textAlign: 'center',
                     padding: '16px',
                     fontSize: '13px',
-                    color: '#64748b',
+                    color: '#7c876e',
                     fontWeight: '500',
                   }}
                 >

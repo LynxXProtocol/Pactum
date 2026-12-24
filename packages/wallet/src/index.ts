@@ -20,3 +20,8 @@ export * from './soroban';
 
 /** PACT-063 serialized Soroban submission and retry coordination. */
 export * from './submission';
+
+export * from './capabilities';
+export * from './signingErrors';
+export * from './signing';
+export * from './readiness';

@@ -6,9 +6,9 @@ import {
   buildRevokeLinkPayload,
   buildUpdateProfilePayload,
   ProfileOwnershipService,
-} from './profileStore.ts';
-import { evaluateLinkedProfileHistory } from './profileHistory.ts';
-import { ProfileError } from './types.ts';
+} from './profileStore';
+import { evaluateLinkedProfileHistory } from './profileHistory';
+import { ProfileError } from './types';
 import {
   createFixtureVerifier,
   makePaidRecord,
@@ -19,7 +19,7 @@ import {
   WALLET_BOB_PRIMARY,
   WALLET_COUNTERPARTY_1,
   WALLET_COUNTERPARTY_2,
-} from './fixtures.ts';
+} from './fixtures';
 
 function setup() {
   const clock = new TestClock(1_760_000_000);
@@ -66,7 +66,12 @@ describe('Profile Ownership & Account Linking — Attack & Invariant Tests (#509
 
     // Attacker signing with their own key for Alice's profile
     const now = ctx.clock.nowSeconds();
-    const forgedPayload = buildUpdateProfilePayload(alice.profileId, WALLET_ALICE_PRIMARY, 'Hacked', 'n-att-1');
+    const forgedPayload = buildUpdateProfilePayload(
+      alice.profileId,
+      WALLET_ALICE_PRIMARY,
+      'Hacked',
+      'n-att-1',
+    );
     assert.throws(
       () =>
         ctx.service.updateProfile({
@@ -174,7 +179,12 @@ describe('Profile Ownership & Account Linking — Attack & Invariant Tests (#509
     const now = ctx.clock.nowSeconds();
 
     // Replaying creation nonce on update
-    const updPayload = buildUpdateProfilePayload(alice.profileId, WALLET_ALICE_PRIMARY, 'Alice 2', 'n-create-1');
+    const updPayload = buildUpdateProfilePayload(
+      alice.profileId,
+      WALLET_ALICE_PRIMARY,
+      'Alice 2',
+      'n-create-1',
+    );
     assert.throws(
       () =>
         ctx.service.updateProfile({
@@ -235,14 +245,34 @@ describe('Profile Ownership & Account Linking — Attack & Invariant Tests (#509
 
     const records = [
       // Duplicate pact-1 appearing under BOTH primary and secondary wallets -> must count ONCE
-      makePaidRecord({ pactId: 'pact-1', subject: WALLET_ALICE_PRIMARY, counterparty: WALLET_COUNTERPARTY_1 }),
-      makePaidRecord({ pactId: 'pact-1', subject: WALLET_ALICE_SECONDARY, counterparty: WALLET_COUNTERPARTY_1 }),
+      makePaidRecord({
+        pactId: 'pact-1',
+        subject: WALLET_ALICE_PRIMARY,
+        counterparty: WALLET_COUNTERPARTY_1,
+      }),
+      makePaidRecord({
+        pactId: 'pact-1',
+        subject: WALLET_ALICE_SECONDARY,
+        counterparty: WALLET_COUNTERPARTY_1,
+      }),
       // Legitimate pact-2 on primary
-      makePaidRecord({ pactId: 'pact-2', subject: WALLET_ALICE_PRIMARY, counterparty: WALLET_COUNTERPARTY_2 }),
+      makePaidRecord({
+        pactId: 'pact-2',
+        subject: WALLET_ALICE_PRIMARY,
+        counterparty: WALLET_COUNTERPARTY_2,
+      }),
       // Legitimate pact-3 on secondary
-      makePaidRecord({ pactId: 'pact-3', subject: WALLET_ALICE_SECONDARY, counterparty: WALLET_COUNTERPARTY_2 }),
+      makePaidRecord({
+        pactId: 'pact-3',
+        subject: WALLET_ALICE_SECONDARY,
+        counterparty: WALLET_COUNTERPARTY_2,
+      }),
       // Cross-wallet self-dealing between Alice's own linked wallets -> must be rejected
-      makePaidRecord({ pactId: 'pact-wash', subject: WALLET_ALICE_PRIMARY, counterparty: WALLET_ALICE_SECONDARY }),
+      makePaidRecord({
+        pactId: 'pact-wash',
+        subject: WALLET_ALICE_PRIMARY,
+        counterparty: WALLET_ALICE_SECONDARY,
+      }),
     ];
 
     const linkedEval = evaluateLinkedProfileHistory({

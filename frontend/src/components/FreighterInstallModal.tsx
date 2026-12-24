@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Wallet, ShieldCheck, Download, X, Key, Lock } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Wallet, ArrowUpRight, X, Download, KeyRound, Check } from 'lucide-react';
+import './FreighterInstallModal.css';
 
 export interface FreighterInstallModalProps {
   error: string | null;
@@ -10,203 +12,135 @@ export const FreighterInstallModal: React.FC<FreighterInstallModalProps> = ({
   error,
   onDismiss,
 }) => {
-  const [isHovered, setIsHovered] = useState(false);
-
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  useEffect(() => {
+    if (!error) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialogRef.current?.focus();
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') dismissRef.current();
+      if (event.key !== 'Tab') return;
+      const controls = dialogRef.current?.querySelectorAll<HTMLElement>('button, a[href]');
+      if (!controls?.length) return;
+      const first = controls[0],
+        last = controls[controls.length - 1];
+      if (
+        event.shiftKey &&
+        (document.activeElement === first || document.activeElement === dialogRef.current)
+      ) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', keydown);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', keydown);
+      previous?.focus();
+    };
+  }, [error]);
   if (!error) return null;
-
-  return (
+  return createPortal(
     <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10000,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-        background: 'rgba(15, 23, 42, 0.4)',
-        backdropFilter: 'blur(6px)',
-        animation: 'fadeIn 0.15s ease-out',
+      className="freighter-overlay"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onDismiss();
       }}
     >
-      {/* ── Clean White Card Container ── */}
       <div
-        style={{
-          position: 'relative',
-          maxWidth: '440px',
-          width: '100%',
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '20px',
-          padding: '32px',
-          boxShadow: '0 20px 40px -10px rgba(15, 23, 42, 0.12)',
-          textAlign: 'center',
-        }}
+        className="freighter-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="freighter-title"
+        aria-describedby="freighter-description"
+        tabIndex={-1}
+        ref={dialogRef}
       >
-        {/* Close Button */}
-        <button
-          onClick={onDismiss}
-          style={{
-            position: 'absolute',
-            top: '20px',
-            right: '20px',
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
-            borderRadius: '50%',
-            width: '32px',
-            height: '32px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: '#64748b',
-            cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-        >
-          <X size={16} />
-        </button>
-
-        {/* Soft Wallet Icon Badge */}
-        <div
-          style={{
-            width: '60px',
-            height: '60px',
-            borderRadius: '18px',
-            background: '#e0e7ff',
-            color: '#4f46e5',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 18px auto',
-          }}
-        >
-          <Wallet size={28} />
+        <header>
+          <span>
+            ✳ <span>PACTUM / GET CONNECTED</span>
+          </span>
+          <button onClick={onDismiss} aria-label="Close installation guide">
+            <X size={16} />
+          </button>
+        </header>
+        <div className="freighter-art" aria-hidden="true">
+          <span />
+          <span />
+          <div>
+            <Wallet size={33} strokeWidth={1.2} />
+          </div>
+          <i>
+            <Check size={13} />
+          </i>
         </div>
-
-        {/* Title & Description */}
-        <h3
-          style={{
-            fontSize: '20px',
-            fontWeight: '800',
-            color: '#0f172a',
-            margin: '0 0 8px 0',
-            letterSpacing: '-0.02em',
-          }}
-        >
-          Freighter Extension Needed
-        </h3>
-        <p
-          style={{ fontSize: '13.5px', color: '#64748b', margin: '0 0 22px 0', lineHeight: '1.5' }}
-        >
-          To sign Soroban transactions on Pactum, please install the official Stellar Freighter
-          browser extension.
-        </p>
-
-        {/* Simple Features Checklist */}
-        <div
-          style={{
-            background: '#f8fafc',
-            border: '1px solid #f1f5f9',
-            borderRadius: '14px',
-            padding: '16px',
-            marginBottom: '24px',
-            textAlign: 'left',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px',
-          }}
-        >
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              fontSize: '12.5px',
-              color: '#334155',
-              fontWeight: '600',
-            }}
-          >
-            <ShieldCheck size={16} color="#16a34a" style={{ flexShrink: 0 }} />
-            <span>100% Non-custodial browser wallet</span>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              fontSize: '12.5px',
-              color: '#334155',
-              fontWeight: '600',
-            }}
-          >
-            <Key size={16} color="#4f46e5" style={{ flexShrink: 0 }} />
-            <span>Sign Soroban smart contract commitments</span>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              fontSize: '12.5px',
-              color: '#334155',
-              fontWeight: '600',
-            }}
-          >
-            <Lock size={16} color="#0284c7" style={{ flexShrink: 0 }} />
-            <span>Free extension for Chrome, Brave & Firefox</span>
-          </div>
+        <div className="freighter-intro">
+          <span className="freighter-eyebrow">ONE SMALL STEP BEFORE YOU BEGIN</span>
+          <h2 id="freighter-title">
+            Your wallet.
+            <br />
+            Your next beginning.
+          </h2>
+          <p id="freighter-description">
+            Freighter wasn’t detected in this browser.
+            <br />
+            Add the extension to connect your Stellar account.
+          </p>
         </div>
-
-        {/* Simple Primary Install Button with Hover & Shadow */}
+        <ol className="freighter-steps">
+          <li>
+            <span className="freighter-step-icon">
+              <Download size={17} />
+            </span>
+            <div>
+              <strong>Add Freighter</strong>
+              <p>Get the extension from the official website.</p>
+            </div>
+            <span className="freighter-step-number">01</span>
+          </li>
+          <li>
+            <span className="freighter-step-icon">
+              <KeyRound size={17} />
+            </span>
+            <div>
+              <strong>Set up your wallet</strong>
+              <p>Create an account or use an existing wallet.</p>
+            </div>
+            <span className="freighter-step-number">02</span>
+          </li>
+          <li>
+            <span className="freighter-step-icon">
+              <Wallet size={17} />
+            </span>
+            <div>
+              <strong>Come back and connect</strong>
+              <p>Return to Pactum and choose Freighter again.</p>
+            </div>
+            <span className="freighter-step-number">03</span>
+          </li>
+        </ol>
         <a
+          className="freighter-install"
           href="https://www.freighter.app/"
           target="_blank"
           rel="noopener noreferrer"
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '8px',
-            width: '100%',
-            background: '#0f172a',
-            color: '#ffffff',
-            fontWeight: '700',
-            fontSize: '13.5px',
-            padding: '13px',
-            borderRadius: '12px',
-            textDecoration: 'none',
-            boxShadow: isHovered
-              ? '0 8px 20px rgba(15, 23, 42, 0.25)'
-              : '0 4px 12px rgba(15, 23, 42, 0.15)',
-            transform: isHovered ? 'translateY(-2px)' : 'translateY(0)',
-            transition: 'all 0.15s cubic-bezier(0.16, 1, 0.3, 1)',
-          }}
         >
-          <Download size={16} />
-          Install Freighter Wallet
+          Get Freighter <ArrowUpRight size={17} />
         </a>
-
-        {/* Secondary Dismiss Button */}
-        <button
-          onClick={onDismiss}
-          style={{
-            marginTop: '12px',
-            background: 'transparent',
-            border: 'none',
-            color: '#94a3b8',
-            fontWeight: '600',
-            fontSize: '12.5px',
-            cursor: 'pointer',
-            padding: '6px 12px',
-          }}
-        >
-          Dismiss
+        <span className="freighter-destination">Opens freighter.app in a new tab</span>
+        <button className="freighter-dismiss" onClick={onDismiss}>
+          I’ll do this later
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
-
 export default FreighterInstallModal;

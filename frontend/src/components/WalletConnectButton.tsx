@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Wallet, CheckCircle2 } from 'lucide-react';
 import { useWallet } from '../context/WalletContext';
 import { useTheme } from '../context/ThemeContext';
@@ -71,11 +71,12 @@ export const WalletConnectButton: React.FC<WalletConnectButtonProps> = ({ varian
   // rendered outside a ThemeProvider.
   const activeVariant: 'dark' | 'light' = variant ?? (resolvedTheme === 'dark' ? 'dark' : 'light');
 
+  const close = useCallback(() => setIsOpen(false), []);
   const toggle = () => setIsOpen((prev) => !prev);
 
   return (
     <div style={{ position: 'relative', display: 'inline-block' }}>
-      <WalletConnectModal isOpen={isOpen} onClose={() => setIsOpen(false)} />
+      <WalletConnectModal isOpen={isOpen} onClose={close} />
       {isConnected && address ? (
         <button
           onClick={toggle}
