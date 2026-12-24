@@ -4,8 +4,8 @@
   --sap-surface-muted: var(--surface-alt, #f8fafc);
   --sap-text: var(--text-primary, #0f172a);
   --sap-muted: var(--text-secondary, #475569);
-  --sap-accent: #1d4ed8;
-  --sap-accent-strong: #1e40af;
+  --sap-accent: var(--accent, #343a2d);
+  --sap-accent-strong: var(--accent-hover, #444c37);
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -206,6 +206,12 @@
 
 .sap-btn--primary:hover:not(:disabled) {
   background: var(--sap-accent-strong);
+  border-color: var(--sap-accent-strong);
+}
+
+.sap-btn:focus-visible {
+  outline: 2px solid #8f9b70;
+  outline-offset: 3px;
 }
 
 .sap-btn--danger {
