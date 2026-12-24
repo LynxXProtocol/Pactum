@@ -7,12 +7,12 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run dev -w @pactum/next-frontend",
     "build:wasm": "node -e \"const fs=require('fs'); const p='../contracts/validation/Cargo.toml'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replace('crate-type = [\\\"rlib\\\"]', 'crate-type = [\\\"cdylib\\\", \\\"rlib\\\"]'));\" && npx wasm-pack build ../contracts/validation --target web --out-dir ../../frontend/src/wasm/pactum-validation -- --features wasm && node -e \"const fs=require('fs'); const p='../contracts/validation/Cargo.toml'; fs.writeFileSync(p, fs.readFileSync(p,'utf8').replace('crate-type = [\\\"cdylib\\\", \\\"rlib\\\"]', 'crate-type = [\\\"rlib\\\"]'));\"",
-    "build": "tsc -b && vite build",
+    "build": "npm run build -w @pactum/next-frontend",
     "lint": "oxlint",
     "test": "vitest run",
-    "preview": "vite preview",
+    "preview": "npm run start -w @pactum/next-frontend",
     "test:unit": "node --test \"tests/unit/*.test.ts\"",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
@@ -45,7 +45,6 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.93.0",
     "tailwind-merge": "^3.7.3",
-    "vite-plugin-node-polyfills": "^0.28.0",
     "y-indexeddb": "^9.0.12",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33",
@@ -53,18 +52,15 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@module-federation/vite": "^1.26.0",
     "@playwright/test": "^1.66.0",
     "@swc/core": "^1.16.30",
     "@tailwindcss/postcss": "^4.3.5",
-    "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
     "autoprefixer": "^10.7.1",
     "fake-indexeddb": "^6.2.9",
     "jsdom": "^26.1.0",
@@ -72,7 +68,6 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
-    "vite": "^8.4.3",
     "vitest": "^4.1.11"
   },
   "optionalDependencies": {

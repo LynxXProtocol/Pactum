@@ -1,3 +1,4 @@
+import { publicEnv } from '../../../frontend/src/lib/publicEnv';
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached';
 
 export interface Reputation {
@@ -60,7 +61,7 @@ interface StateProofResponse {
   proof: PactumStateProof;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);

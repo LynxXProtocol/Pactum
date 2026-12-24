@@ -64,8 +64,8 @@ The non-financial Payment Pacts demo is the easiest way to explore the experienc
 
 Once the frontend is running locally, open:
 
-- [Buyer walkthrough](http://localhost:5173/demo/pacts/buyer)
-- [Seller walkthrough](http://localhost:5173/demo/pacts/seller)
+- [Buyer walkthrough](http://localhost:3000/demo/pacts/buyer)
+- [Seller walkthrough](http://localhost:3000/demo/pacts/seller)
 
 See the [demo guide](./docs/pacts-demo-mode.md) for the simulated scenarios and safety boundary.
 
@@ -114,19 +114,16 @@ cd Pactum
 nvm use
 npm ci
 
-# Build the shared domain package and start the web app.
+# Build shared packages and start the Next.js web app.
 npm run build --workspace @pactum/domain
-npm run dev --workspace frontend
+npm run build --workspace @pactum/settlement
+npm run dev --workspace @pactum/next-frontend
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Some screens use separately served dashboard and wizard remotes. In separate terminals, start them with:
-
-```bash
-npm run dev --workspace @pactum/dashboard-remote
-npm run dev --workspace @pactum/wizard-remote
-```
-
-See [module federation](./docs/module-federation.md) and [reproducible installs](./docs/reproducible-installs.md) for the workspace setup and pinned tooling.
+Open [http://localhost:3000](http://localhost:3000). Next.js serves the
+landing page, dashboard and wizard together. See the
+[Next.js setup guide](./frontend-next/README.md) and
+[reproducible installs](./docs/reproducible-installs.md).
 
 ### Run services with Docker
 

@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { Buffer } from 'buffer';
 import { Networks, StrKey } from '@stellar/stellar-sdk';
 import {
@@ -174,7 +175,7 @@ export async function onboardPasskeySmartAccount(
   label = 'Pactum Smart Account',
 ): Promise<PasskeySmartAccountSession> {
   const networkPassphrase =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
+    (publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE) ||
     DEFAULT_NETWORK_PASSPHRASE;
   if (networkPassphrase !== PASSKEY_SMART_ACCOUNT_SPEC.supportedNetworkPassphrase) {
     throw new Error(
@@ -255,7 +256,7 @@ export async function verifyPasskeySmartAccountCompatibility(
   rpcUrl?: string,
 ): Promise<SmartAccountCompatibilityReport> {
   const networkPassphrase =
-    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
+    (publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE) ||
     DEFAULT_NETWORK_PASSPHRASE;
 
   if (!isPasskeyContractAddress(contractAddress)) {

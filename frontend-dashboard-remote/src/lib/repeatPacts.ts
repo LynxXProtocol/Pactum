@@ -1,4 +1,5 @@
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+import { publicEnv } from '../../../frontend/src/lib/publicEnv';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export interface PactTerms {
   title: string;

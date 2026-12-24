@@ -1,3 +1,4 @@
+import { publicEnv } from '../../lib/publicEnv';
 import type { RoleEligibility, RoleEligibilityChecker, SessionRole } from './sessionRecovery';
 
 /**
@@ -38,8 +39,8 @@ export interface HttpRoleEligibilityCheckerOptions {
 }
 
 function defaultBaseUrl(): string {
-  const env = import.meta.env as Record<string, string | undefined> | undefined;
-  return env?.VITE_API_URL ?? 'http://localhost:3000';
+  const env = publicEnv as Record<string, string | undefined> | undefined;
+  return env?.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 }
 
 const ROLES: readonly SessionRole[] = ['buyer', 'seller', 'resolver'];

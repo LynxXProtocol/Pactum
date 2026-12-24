@@ -3,9 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --webpack --hostname localhost -p 5001",
+    "dev": "next dev --webpack -p 3000",
     "build": "next build --webpack",
-    "start": "next start --hostname localhost -p 5001"
+    "start": "next start -p 3000"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",

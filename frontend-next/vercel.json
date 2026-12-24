@@ -1,0 +1,4 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "cd .. && npm run build -w @pactum/domain && npm run build -w @pactum/settlement && npm run build -w @pactum/next-frontend"
+}

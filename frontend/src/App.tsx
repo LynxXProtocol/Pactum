@@ -1,3 +1,4 @@
+import { publicEnv } from './lib/publicEnv';
 import { CommitmentSignIn } from '@/components/CommitmentSignIn';
 import { formatOnChainId } from '@pactum/domain';
 import { useState, useEffect, useMemo, lazy, Suspense, type FormEvent } from 'react';
@@ -77,7 +78,7 @@ import { useTransactionPreviewGate } from './features/pacts/components/Transacti
 
 const sessionRoleChecker = createHttpRoleEligibilityChecker();
 
-const ENABLE_DEMO = import.meta.env.VITE_ENABLE_DEMO === 'true';
+const ENABLE_DEMO = publicEnv.NEXT_PUBLIC_ENABLE_DEMO === 'true';
 
 interface CommitmentItemProps {
   commitment: Commitment;

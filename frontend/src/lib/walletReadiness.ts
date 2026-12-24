@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { Address, rpc, xdr } from '@stellar/stellar-sdk';
 import {
   WalletReadinessError,
@@ -15,10 +16,10 @@ import {
 export { WalletReadinessError };
 
 const DEFAULT_HORIZON_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_HORIZON_URL) ||
+  (publicEnv.NEXT_PUBLIC_HORIZON_URL) ||
   'https://horizon-testnet.stellar.org';
 const DEFAULT_RPC_URL =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOROBAN_RPC_URL) ||
+  (publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL) ||
   'https://soroban-testnet.stellar.org';
 const BASE_UNITS_PER_ASSET = 10_000_000n; // 7 decimal places on Stellar
 

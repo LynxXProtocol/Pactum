@@ -1,3 +1,4 @@
+import { publicEnv } from '../../frontend/src/lib/publicEnv';
 import { signInWithFreighter } from 'host/walletSession';
 import './CreateCommitmentWizard.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
@@ -254,9 +255,9 @@ export default function CreateCommitmentWizard({
   const isFreighter = provider === 'freighter';
 
   useEffect(() => {
-    // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
+    // NEXT_PUBLIC_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
     // via `vite preview` too. See frontend/src/contexts/WalletContext.tsx for the full rationale.
-    if (import.meta.env.VITE_E2E_DIAGNOSTICS === 'true') {
+    if (publicEnv.NEXT_PUBLIC_E2E_DIAGNOSTICS === 'true') {
       (window as unknown as Record<string, unknown>).__PACTUM_WIZARD_SEEN_WALLET_MODULE_ID__ =
         contextModuleId;
     }
@@ -448,7 +449,7 @@ export default function CreateCommitmentWizard({
         provider: provider ?? null,
         counterparty: data.counterparty,
         networkPassphrase:
-          import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || SnapshotNetworks.TESTNET,
+          publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || SnapshotNetworks.TESTNET,
       };
       setPreviewSnapshot(snapshot);
       setShowSimModal(true);
@@ -459,15 +460,15 @@ export default function CreateCommitmentWizard({
         const { rpc, TransactionBuilder, Contract, Address, xdr, Networks, BASE_FEE } =
           await import('@stellar/stellar-sdk');
         const rpcUrl =
-          import.meta.env.VITE_SOROBAN_RPC_URL || 'https://soroban-testnet.stellar.org';
+          publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || 'https://soroban-testnet.stellar.org';
         const server = new rpc.Server(rpcUrl, { allowHttp: true });
         const account = await server.getAccount(connectedAddress);
         const contractId =
-          import.meta.env.VITE_PACTUM_CONTRACT_ID ||
+          publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID ||
           'CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E';
         const contract = new Contract(contractId);
         const networkPassphrase =
-          import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
+          publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || Networks.TESTNET;
         const { hexToBytes } = await import('./lib/soroban');
         const termsHashBytes = hexToBytes(termsHashHex);
         // Mirror submitCreateCommitment's own argument list exactly (see soroban.ts) --
@@ -623,7 +624,7 @@ export default function CreateCommitmentWizard({
     ? buildExplorerLink({
         network:
           explorerNetworkFromPassphrase(
-            import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+            publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
           ) ?? undefined,
         target: 'tx',
         id: txResult.hash,
@@ -1328,7 +1329,7 @@ export default function CreateCommitmentWizard({
         details={(() => {
           const passphrase =
             previewSnapshot?.networkPassphrase ??
-            import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE ??
+            publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ??
             'Test SDF Network ; September 2015';
           const network =
             passphrase === 'Test SDF Network ; September 2015'

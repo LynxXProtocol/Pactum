@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { Contract, rpc, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { walletSession, type WalletProvider } from './wallet';
 import { WalletSessionError, type WalletSessionCoordinator } from '../../../packages/wallet/src/index.ts';
@@ -103,8 +104,8 @@ async function submitGenericSorobanTxUnlocked({
   onPreview,
   rpcUrls,
   rpcUrl,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   readiness,
   session = walletSession,
   expectedSessionEpoch,
@@ -665,7 +666,7 @@ export async function submitGenericSorobanTx(
   // Reject duplicate requests while they are still waiting for the account queue.
   const session = params.session ?? walletSession;
   const epoch = session.getSnapshot().epoch;
-  const operation = params.operationKey ?? `${params.contractId ?? (import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID)}:${params.methodName}:${params.signerAddress}`;
+  const operation = params.operationKey ?? `${params.contractId ?? (publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID)}:${params.methodName}:${params.signerAddress}`;
   const scopedOperation = `${epoch}:${operation}`;
   const operations = queuedSessionOperations.get(session) ?? new Set<string>();
   if (epoch > 0 || params.requireActiveSession) {

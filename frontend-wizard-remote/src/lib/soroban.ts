@@ -1,3 +1,4 @@
+import { publicEnv } from '../../../frontend/src/lib/publicEnv';
 import {
   Account,
   Contract,
@@ -136,7 +137,7 @@ export interface SimulationPreview {
 }
 
 export async function fetchLatestLedgerAnchor(
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
 ): Promise<TrustedLedgerAnchor> {
   const server = new rpc.Server(rpcUrl, { allowHttp: true });
   const ledger = await server.getLatestLedger();
@@ -154,7 +155,7 @@ export async function fetchLatestLedgerAnchor(
  */
 export async function preflightSimulate(
   tx: ReturnType<TransactionBuilder['build']>,
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
 ): Promise<SimulationPreview> {
   const server = new rpc.Server(rpcUrl, { allowHttp: true });
   const simulation = await server.simulateTransaction(tx);
@@ -220,9 +221,9 @@ export async function preflightSimulate(
  * unilaterally resolve their own dispute.
  */
 export async function fetchArbitrator(
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
 ): Promise<string> {
   const server = new rpc.Server(rpcUrl, { allowHttp: true });
   const contract = new Contract(contractId);
@@ -255,9 +256,9 @@ export async function fetchArbitrator(
 
 export async function fetchReputationFromRpc(
   address: string,
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
 ): Promise<Reputation> {
   const server = new rpc.Server(rpcUrl, { allowHttp: true });
   const contract = new Contract(contractId);
@@ -387,9 +388,9 @@ export async function submitCreateCommitment({
   counterpartyAddress,
   termsHashHex,
   dueAtSeconds,
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   onStatusUpdate,
   walletProvider = 'freighter',
 }: CreateCommitmentParams): Promise<CreateCommitmentResult> {

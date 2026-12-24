@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import {
   Account,
   Contract,
@@ -31,8 +32,8 @@ import {
  * Every endpoint in a pool must be on the **same Stellar network** so that a
  * transaction prepared or submitted through any of them is valid on all of
  * them. Operators can override/extend the pool at build time with the
- * `VITE_SOROBAN_RPC_URLS` env var (comma-separated list) — the legacy single
- * `VITE_SOROBAN_RPC_URL` is still honoured as a one-node pool.
+ * `NEXT_PUBLIC_SOROBAN_RPC_URLS` env var (comma-separated list) — the legacy single
+ * `NEXT_PUBLIC_SOROBAN_RPC_URL` is still honoured as a one-node pool.
  */
 export const DEFAULT_SOROBAN_RPC_URLS: string[] = ['https://soroban-testnet.stellar.org'];
 
@@ -123,8 +124,8 @@ export function extractDiagnosticEventBlobs(
  *
  * 1. Explicit `rpcUrls` array (most specific),
  * 2. explicit legacy single `rpcUrl`,
- * 3. `VITE_SOROBAN_RPC_URLS` (comma-separated) from the environment,
- * 4. legacy `VITE_SOROBAN_RPC_URL` from the environment,
+ * 3. `NEXT_PUBLIC_SOROBAN_RPC_URLS` (comma-separated) from the environment,
+ * 4. legacy `NEXT_PUBLIC_SOROBAN_RPC_URL` from the environment,
  * 5. {@link DEFAULT_SOROBAN_RPC_URLS}.
  *
  * Duplicate/empty entries are removed.
@@ -138,7 +139,7 @@ export function resolveSorobanRpcUrls(rpcUrls?: string[], rpcUrl?: string): stri
   if (rpcUrl && rpcUrl.trim()) {
     return [rpcUrl.trim()];
   }
-  const envList = import.meta.env.VITE_SOROBAN_RPC_URLS;
+  const envList = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URLS;
   if (typeof envList === 'string' && envList.trim()) {
     return dedupeRpcUrls(
       envList
@@ -147,7 +148,7 @@ export function resolveSorobanRpcUrls(rpcUrls?: string[], rpcUrl?: string): stri
         .filter(Boolean),
     );
   }
-  const envSingle = import.meta.env.VITE_SOROBAN_RPC_URL;
+  const envSingle = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL;
   if (typeof envSingle === 'string' && envSingle.trim()) {
     return [envSingle.trim()];
   }
@@ -274,7 +275,7 @@ export interface CreateCommitmentParams {
   dueAtSeconds: number;
   /**
    * Ordered list of Soroban RPC endpoints (connection pool). When omitted,
-   * `VITE_SOROBAN_RPC_URLS` / `VITE_SOROBAN_RPC_URL` / defaults are used.
+   * `NEXT_PUBLIC_SOROBAN_RPC_URLS` / `NEXT_PUBLIC_SOROBAN_RPC_URL` / defaults are used.
    */
   rpcUrls?: string[];
   /** @deprecated Use {@link CreateCommitmentParams.rpcUrls}. */
@@ -328,7 +329,7 @@ export interface TrustedLedgerAnchor {
 export interface SorobanReadOptions {
   /**
    * Ordered list of Soroban RPC endpoints (connection pool). When omitted,
-   * `VITE_SOROBAN_RPC_URLS` / `VITE_SOROBAN_RPC_URL` / defaults are used.
+   * `NEXT_PUBLIC_SOROBAN_RPC_URLS` / `NEXT_PUBLIC_SOROBAN_RPC_URL` / defaults are used.
    */
   rpcUrls?: string[];
   /** @deprecated Use {@link SorobanReadOptions.rpcUrls}. */
@@ -359,7 +360,7 @@ export async function fetchLatestLedgerAnchor(
  */
 export async function preflightSimulate(
   tx: ReturnType<TransactionBuilder['build']>,
-  rpcUrl = import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+  rpcUrl = publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
 ): Promise<SimulationPreview> {
   const server = new rpc.Server(rpcUrl, { allowHttp: true });
   const simulation = await server.simulateTransaction(tx);
@@ -427,8 +428,8 @@ export async function preflightSimulate(
 export async function fetchArbitrator(
   rpcUrls?: string[],
   rpcUrl?: string,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
 ): Promise<string> {
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl));
   const contract = new Contract(contractId);
@@ -470,8 +471,8 @@ export async function fetchCommitmentStatusFromRpc(
   commitmentId: number | bigint,
   rpcUrls?: string[],
   rpcUrl?: string,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
 ): Promise<string> {
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl));
   const contract = new Contract(contractId);
@@ -518,10 +519,10 @@ export async function fetchReputationFromRpc(
   options: ReputationQueryOptions = {},
 ): Promise<Reputation> {
   const contractId =
-    options.contractId || import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID;
+    options.contractId || publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID;
   const networkPassphrase =
     options.networkPassphrase ||
-    import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE ||
+    publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE ||
     DEFAULT_NETWORK_PASSPHRASE;
   const pool = getOrCreatePool(resolveSorobanRpcUrls(options.rpcUrls, options.rpcUrl));
   const contract = new Contract(contractId);
@@ -598,8 +599,8 @@ export async function submitCreateCommitment({
   dueAtSeconds,
   rpcUrls,
   rpcUrl,
-  contractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
-  networkPassphrase = import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+  contractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+  networkPassphrase = publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
   onStatusUpdate,
   walletProvider = 'freighter',
   onPreview,

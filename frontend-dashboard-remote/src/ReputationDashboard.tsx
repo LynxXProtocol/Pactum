@@ -1,3 +1,4 @@
+import { publicEnv } from '../../frontend/src/lib/publicEnv';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import UserProfile from './components/UserProfile';
@@ -78,9 +79,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   // a real remote's `useQuery`/`useMutation` calls would depend on.
   const contextQueryClient = useQueryClient();
   useEffect(() => {
-    // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
+    // NEXT_PUBLIC_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
     // via `vite preview` too. See frontend/src/contexts/WalletContext.tsx for the full rationale.
-    if (import.meta.env.VITE_E2E_DIAGNOSTICS === 'true') {
+    if (publicEnv.NEXT_PUBLIC_E2E_DIAGNOSTICS === 'true') {
       const w = window as unknown as Record<string, unknown>;
       w.__PACTUM_DASHBOARD_SEEN_WALLET_MODULE_ID__ = wallet.contextModuleId;
       w.__PACTUM_DASHBOARD_SEEN_QUERY_CLIENT__ = contextQueryClient;

@@ -1,4 +1,4 @@
-name: Frontend Tests (Module Federation)
+name: Next.js Frontend Build
 description: Existing CI checks grouped under a single area.
 runs:
   using: composite
@@ -7,36 +7,12 @@ runs:
     uses: actions/setup-node@v4
     with:
       node-version-file: .nvmrc
-  - name: Install host and remote dependencies
-    run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote -w packages/domain --include-workspace-root=false --include=optional
+  - name: Install workspace dependencies
+    run: npm ci --include=optional
     shell: bash
-  - name: Build shared domain dependency
-    run: npm run build -w packages/domain
+  - name: Build shared packages
+    run: npm run build -w packages/domain && npm run build -w packages/settlement
     shell: bash
-  - name: Typecheck and build dashboard remote
-    working-directory: frontend-dashboard-remote
-    run: npm run build
+  - name: Build Next.js application
+    run: npm run build -w @pactum/next-frontend
     shell: bash
-  - name: Typecheck and build wizard remote
-    working-directory: frontend-wizard-remote
-    run: npm run build
-    shell: bash
-  - name: Typecheck and build host
-    working-directory: frontend
-    run: npx tsc -b && npx vite build
-    shell: bash
-  - name: Install Playwright Chromium
-    working-directory: frontend
-    run: npx playwright install --with-deps chromium
-    shell: bash
-  - name: Run Module Federation e2e tests
-    working-directory: frontend
-    run: npx playwright test --config=playwright.module-federation.config.ts
-    shell: bash
-  - name: Upload Playwright report
-    if: always()
-    uses: actions/upload-artifact@v4
-    with:
-      name: playwright-report-module-federation
-      path: frontend/playwright-report/
-      retention-days: 7

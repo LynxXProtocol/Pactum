@@ -1,3 +1,4 @@
+import { publicEnv } from '../lib/publicEnv';
 import { clearPrivateDataOnLogout } from '../features/pacts/sessionRecovery';
 import React, {
   createContext,
@@ -771,11 +772,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }, []);
 
   useEffect(() => {
-    // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
-    // via `vite preview` too, since `import.meta.env.DEV` is false for any built bundle
+    // NEXT_PUBLIC_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
+    // via `vite preview` too, since `publicEnv.DEV` is false for any built bundle
     // regardless of --mode. Off by default in every real deployment. See
     // docs/module-federation.md.
-    if (import.meta.env.VITE_E2E_DIAGNOSTICS === 'true') {
+    if (publicEnv.NEXT_PUBLIC_E2E_DIAGNOSTICS === 'true') {
       (window as unknown as Record<string, unknown>).__PACTUM_WALLET_PROVIDER_MODULE_ID__ =
         WALLET_CONTEXT_MODULE_ID;
     }

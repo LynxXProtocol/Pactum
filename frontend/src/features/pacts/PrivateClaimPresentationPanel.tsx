@@ -1,3 +1,4 @@
+import { publicEnv } from '../../lib/publicEnv';
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { resolvePrivateClaimFeatureGate, type PrivateClaimGateStatus } from './privateClaimGate';
@@ -476,7 +477,7 @@ export default function PrivateClaimPresentationPanel({
   transport: injectedTransport,
   now = Date.now,
 }: PrivateClaimPresentationPanelProps) {
-  const gate = gateOverride ?? resolvePrivateClaimFeatureGate(import.meta.env ?? {});
+  const gate = gateOverride ?? resolvePrivateClaimFeatureGate(publicEnv ?? {});
   const [transport] = useState<PrivateClaimTransport>(
     () => injectedTransport ?? createFixturePrivateClaimTransport(),
   );

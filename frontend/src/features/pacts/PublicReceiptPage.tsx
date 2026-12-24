@@ -1,3 +1,4 @@
+import { publicEnv } from '../../lib/publicEnv';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isReceiptToken, parsePublicReceipt, type PublicReceipt } from './publicReceipt';
 import ExplorerLink from './ExplorerLink';
@@ -26,7 +27,7 @@ export default function PublicReceiptPage() {
     if (!isReceiptToken(token)) { setState({ kind: 'missing' }); return; }
     const controller = new AbortController();
     setState({ kind: 'loading' });
-    const base = (import.meta.env.VITE_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+    const base = (publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000').replace(/\/$/, '');
     fetch(`${base}/pacts/public-receipts/${token}`, {
       signal: controller.signal, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     }).then(async response => {

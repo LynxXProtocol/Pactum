@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
 export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
@@ -206,7 +207,7 @@ interface StateProofResponse {
 // Matches the backend's actual default port (docker-compose.yml PORT: 3000,
 // host-mapped ${BACKEND_PORT:-3000}:3000) -- 4000 was stale and pointed at
 // nothing, which silently dropped every commitments-list fetch.
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export interface ApiErrorDetail {
   code: string;

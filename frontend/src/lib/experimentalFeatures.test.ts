@@ -65,7 +65,7 @@ describe('resolveExperimentalFeatures (Issue #401 production defaults)', () => {
  */
 describe('payment shell startup graph isolation (Issue #401)', () => {
   const shellModules = [
-    '../main.tsx',
+    '../../../frontend-next/app/pactum.tsx',
     '../App.tsx',
     './queryClient.ts',
     './optimisticEngine.ts',
@@ -131,9 +131,7 @@ describe('payment shell startup graph isolation (Issue #401)', () => {
 
   it('dashboard/wizard remotes contain no mesh/rollup/bridge entrypoints', () => {
     const remoteEntries = [
-      '../../../frontend-dashboard-remote/src/main.tsx',
       '../../../frontend-dashboard-remote/src/ReputationDashboard.tsx',
-      '../../../frontend-wizard-remote/src/main.tsx',
       '../../../frontend-wizard-remote/src/CreateCommitmentWizard.tsx',
     ];
     for (const entry of remoteEntries) {

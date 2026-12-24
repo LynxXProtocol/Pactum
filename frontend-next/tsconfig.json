@@ -22,7 +22,7 @@
     "paths": {
       "@pactum/wallet": ["../packages/wallet/src/index.ts"],
       "@/*": ["../frontend/src/*"],
-      "@tanstack/react-query": ["../frontend/node_modules/@tanstack/react-query"]
+      "@tanstack/react-query": ["../frontend/node_modules/@tanstack/react-query", "../node_modules/@tanstack/react-query"]
     }
   },
   "include": [

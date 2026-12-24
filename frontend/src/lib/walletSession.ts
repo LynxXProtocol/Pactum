@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { signPayloadWithFreighter } from './crypto';
 import {
   PACTUM_NETWORK_PASSPHRASE,
@@ -5,7 +6,7 @@ import {
   type WalletSessionCoordinator,
 } from './wallet';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export interface SignInWithFreighterOptions {
   /** Expected wallet session epoch captured before requesting the challenge. */

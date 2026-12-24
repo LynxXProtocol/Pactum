@@ -1,3 +1,4 @@
+import { publicEnv } from '../../lib/publicEnv';
 import { ReceiptApiError, type PaymentReceipt } from './receiptTypes';
 import { assertPrivateReceipt } from './receiptValidation';
 
@@ -27,8 +28,8 @@ export interface HttpReceiptTransportOptions {
 }
 
 function defaultBaseUrl(): string {
-  const env = import.meta.env as Record<string, string | undefined> | undefined;
-  return env?.VITE_API_URL ?? 'http://localhost:3000';
+  const env = publicEnv as Record<string, string | undefined> | undefined;
+  return env?.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 }
 
 function errorForStatus(status: number, codeFromBody?: string): ReceiptApiError {

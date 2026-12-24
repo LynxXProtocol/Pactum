@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { Networks } from '@stellar/stellar-sdk';
 import {
   isConnected as freighterIsConnected,
@@ -61,7 +62,7 @@ export {
 export type WalletProvider = WalletProviderId;
 
 export const PACTUM_NETWORK_PASSPHRASE =
-  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_STELLAR_NETWORK_PASSPHRASE) ||
+  (publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE) ||
   Networks?.TESTNET ||
   'Test SDF Network ; September 2015';
 export const PACTUM_NETWORK_NAME = 'TESTNET';
@@ -88,8 +89,7 @@ export const walletSession = new WalletSessionCoordinator({
 /** Browser environment plus this deployment's optional providers. */
 export function getWalletEnvironment(): WalletEnvironment {
   const socialLoginConfigured = Boolean(
-    typeof import.meta !== 'undefined' &&
-      String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+    String(publicEnv.NEXT_PUBLIC_WEB3AUTH_CLIENT_ID ?? '').trim(),
   );
   return detectWalletEnvironment({ socialLoginConfigured });
 }

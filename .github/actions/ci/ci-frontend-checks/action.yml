@@ -17,7 +17,7 @@ runs:
       restore-keys: |
         ${{ runner.os }}-frontend-node-
   - name: Install frontend host and remote dependencies
-    run: npm ci -w frontend -w frontend-dashboard-remote -w frontend-wizard-remote -w packages/domain --include-workspace-root=false --include=optional
+    run: npm ci --include=optional
     shell: bash
   - name: Build shared domain dependency
     run: npm run build -w packages/domain
@@ -31,8 +31,7 @@ runs:
     run: npm test
     shell: bash
   - name: Build frontend
-    working-directory: frontend
-    run: npm run build
+    run: npm run build -w @pactum/next-frontend
     shell: bash
   - name: Install Playwright browsers
     working-directory: frontend

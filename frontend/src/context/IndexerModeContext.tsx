@@ -1,3 +1,4 @@
+import { publicEnv } from '../lib/publicEnv';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { indexerWorkerClient } from '../lib/indexerWorkerClient';
@@ -26,10 +27,10 @@ interface IndexerModeContextValue {
 const IndexerModeContext = createContext<IndexerModeContextValue | null>(null);
 const STORAGE_KEY = 'pactum-indexer-mode';
 
-const POLL_INTERVAL_MS = Number(import.meta.env.VITE_LOCAL_INDEXER_POLL_INTERVAL_MS) || 15_000;
+const POLL_INTERVAL_MS = Number(publicEnv.NEXT_PUBLIC_LOCAL_INDEXER_POLL_INTERVAL_MS) || 15_000;
 // ~1 day of Soroban ledgers at ~5s/ledger — how far back a freshly-enabled Local Indexer looks
 // when it has no stored cursor yet. Bounded by whatever the RPC provider actually retains.
-const LOOKBACK_LEDGERS = Number(import.meta.env.VITE_LOCAL_INDEXER_LOOKBACK_LEDGERS) || 17_280;
+const LOOKBACK_LEDGERS = Number(publicEnv.NEXT_PUBLIC_LOCAL_INDEXER_LOOKBACK_LEDGERS) || 17_280;
 
 function loadPersistedMode(): IndexerMode {
   if (typeof localStorage === 'undefined') return 'cloud';
@@ -76,10 +77,10 @@ export function IndexerModeProvider({ children }: { children: ReactNode }) {
 
     setSyncState('syncing');
     indexerWorkerClient.start({
-      rpcUrl: import.meta.env.VITE_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
-      contractId: import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
+      rpcUrl: publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL || DEFAULT_SOROBAN_RPC_URL,
+      contractId: publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID,
       networkPassphrase:
-        import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
+        publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE,
       pollIntervalMs: POLL_INTERVAL_MS,
       lookbackLedgers: LOOKBACK_LEDGERS,
     });

@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import {
   FeeBumpTransaction,
   Keypair,
@@ -220,8 +221,7 @@ export function createProviderSigners(): Record<WalletProviderId, TransactionSig
 
 export function getBrowserWalletEnvironment(): WalletEnvironment {
   const socialLoginConfigured = Boolean(
-    typeof import.meta !== 'undefined' &&
-      String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+    String(publicEnv.NEXT_PUBLIC_WEB3AUTH_CLIENT_ID ?? '').trim(),
   );
   return detectWalletEnvironment({ socialLoginConfigured });
 }

@@ -16,8 +16,8 @@ const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONM
 actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
 
 const ENABLED_GATE = resolvePrivateClaimFeatureGate({
-  VITE_ENABLE_PRIVATE_CLAIM_UI: 'true',
-  VITE_PRIVATE_CLAIM_CRYPTO_REVIEW_PASSED: 'true',
+  NEXT_PUBLIC_ENABLE_PRIVATE_CLAIM_UI: 'true',
+  NEXT_PUBLIC_PRIVATE_CLAIM_CRYPTO_REVIEW_PASSED: 'true',
 });
 
 interface Mounted {

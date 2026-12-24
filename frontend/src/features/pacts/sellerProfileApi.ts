@@ -1,3 +1,4 @@
+import { publicEnv } from '../../lib/publicEnv';
 import {
   SellerProfileError,
   SELLER_PROFILE_CONTRACT_VERSION,
@@ -556,8 +557,8 @@ export function parseLegacyCountersResponse(
 }
 
 function defaultBaseUrl(): string {
-  const env = import.meta.env as Record<string, string | undefined> | undefined;
-  return env?.VITE_API_URL ?? 'http://localhost:3000';
+  const env = publicEnv as Record<string, string | undefined> | undefined;
+  return env?.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 }
 
 function isAbortError(error: unknown): boolean {

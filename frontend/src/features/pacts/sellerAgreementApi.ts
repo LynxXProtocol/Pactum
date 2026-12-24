@@ -18,6 +18,7 @@ import {
   normalizeStellarInput,
   PACT_TERMS_HASH_VERSION,
 } from './sellerAgreementValidation';
+import { publicEnv } from '../../lib/publicEnv';
 
 export interface HttpSellerAgreementTransportOptions {
   readonly baseUrl?: string;
@@ -25,8 +26,7 @@ export interface HttpSellerAgreementTransportOptions {
 }
 
 function defaultBaseUrl(): string {
-  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
-  return env?.VITE_API_URL ?? 'http://localhost:3000';
+  return publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 }
 
 function mapHttpError(

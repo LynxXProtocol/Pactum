@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { useStore, type ContractEvent } from '../store/useStore';
 
 class WSClient {
@@ -10,8 +11,8 @@ class WSClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    // Assuming backend is at VITE_API_URL or same origin
-    const apiUrl = import.meta.env.VITE_API_URL ?? window.location.origin;
+    // Assuming backend is at NEXT_PUBLIC_API_URL or same origin
+    const apiUrl = publicEnv.NEXT_PUBLIC_API_URL ?? window.location.origin;
     // Replace http:// with ws:// and https:// with wss://
     this.url = apiUrl.replace(/^http/, 'ws') + '/ws';
   }

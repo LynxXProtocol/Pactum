@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { QueryClient } from '@tanstack/react-query';
 import { invalidatePrivateQueries as invalidatePrivateQueriesOnClient } from '../../../packages/wallet/src/index.ts';
 import { OptimisticConflictEngine } from './optimisticEngine';
@@ -40,9 +41,9 @@ export function invalidatePrivateQueries(): Promise<void> {
 /** Reconciles optimistic mutations against incoming Soroban chain events, per query key. */
 export const conflictEngine = new OptimisticConflictEngine(queryClient);
 
-// VITE_E2E_DIAGNOSTICS, not DEV: see the identical note in context/WalletContext.tsx. Off by
+// NEXT_PUBLIC_E2E_DIAGNOSTICS, not DEV: see the identical note in context/WalletContext.tsx. Off by
 // default in every real deployment.
-if (import.meta.env.VITE_E2E_DIAGNOSTICS === 'true') {
+if (publicEnv.NEXT_PUBLIC_E2E_DIAGNOSTICS === 'true') {
   // Referential-identity marker for e2e verification that remotes truly share this one
   // QueryClient instance, not just a functionally-similar copy. See WalletContext.tsx for the
   // same pattern applied to the shared wallet context.
