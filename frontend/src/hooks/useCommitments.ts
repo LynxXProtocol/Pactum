@@ -20,16 +20,18 @@ import { useWallet } from '@/context/WalletContext';
  */
 export function useCommitments(filters: CommitmentFilters = {}) {
   const { mode } = useIndexerMode();
-  const isLocal = mode === 'local';
   const { address, authToken, networkPassphrase, sessionEpoch, getAuthHeaders } = useWallet();
-
-  return useQuery({
-    queryKey: isLocal
-      ? commitmentKeys.localList(filters)
-      : authToken
-        ? [...commitmentKeys.list(filters), address, networkPassphrase, sessionEpoch, true]
-        : commitmentKeys.list(filters),
-    queryFn: ({ signal }) =>
-      isLocal ? listCommitments(filters) : fetchCommitments(filters, signal, getAuthHeaders()),
+  const scoped = { ...filters, address: address ?? undefined };
+  const query = useQuery({
+    queryKey: [...(mode === 'local' ? commitmentKeys.localList(scoped) : commitmentKeys.list(scoped)),
+      address, networkPassphrase, sessionEpoch, Boolean(authToken)],
+    enabled: Boolean(address && (mode === 'local' || authToken)),
+    queryFn: async ({ signal }) => {
+      if (!address) throw new Error('Connect a wallet.');
+      const rows = mode === 'local' ? await listCommitments(scoped)
+        : await fetchCommitments(scoped, signal, getAuthHeaders());
+      return rows.filter(row => row.issuer === address || row.counterparty === address);
+    },
   });
+  return { ...query, data: address && (mode === 'local' || authToken) ? query.data : undefined };
 }

@@ -18,8 +18,10 @@ const { Parser: CsvParser } = require('json2csv') as {
 import PDFDocument from 'pdfkit';
 import pool from '../db/timescale';
 import { logger } from '../logger/logger';
-import { toApiCommitment, type CommitmentOutcomeRow } from './commitments';
+import { defaultAuthService, toApiCommitment, type CommitmentOutcomeRow } from './commitments';
+import { requireAuth, subjectControlsAddress, type AuthService } from '../auth';
 
+export function createExportRouter(authService: AuthService = defaultAuthService): Router {
 const router = Router();
 
 /** Stellar public key pattern — 56-char base32 starting with G */
@@ -59,7 +61,7 @@ async function fetchAllCommitments(address: string) {
 }
 
 // ── GET /commitments/export/:address ──────────────────────────────────────────
-router.get('/:address', async (req: Request, res: Response): Promise<void> => {
+router.get('/:address', requireAuth(authService), async (req: Request, res: Response): Promise<void> => {
   const address = String(req.params['address'] ?? '');
   const format = String(req.query['format'] ?? '').toLowerCase() || 'csv';
 
@@ -69,6 +71,11 @@ router.get('/:address', async (req: Request, res: Response): Promise<void> => {
       error: 'Bad Request',
       message: 'address must be a valid Stellar public key (G… 56 characters).',
     });
+    return;
+  }
+
+  if (!subjectControlsAddress(req.auth, address)) {
+    res.status(403).json({ error: 'FORBIDDEN', message: 'This history belongs to another wallet.' });
     return;
   }
 
@@ -375,4 +382,7 @@ router.get('/:address', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
-export default router;
+return router;
+}
+
+export default createExportRouter();

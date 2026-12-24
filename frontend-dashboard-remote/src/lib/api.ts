@@ -60,7 +60,7 @@ interface StateProofResponse {
   proof: PactumStateProof;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);
@@ -92,19 +92,33 @@ export async function fetchReputationProof(
   return response.proof;
 }
 
-export function fetchCommitments(
+export async function fetchCommitments(
   filters: CommitmentFilters = {},
   signal?: AbortSignal,
+  token?: string,
 ): Promise<Commitment[]> {
-  const params = new URLSearchParams();
-
-  if (filters.status) params.set('status', filters.status);
-  if (filters.address) params.set('address', filters.address);
-  if (filters.page) params.set('page', filters.page.toString());
-  if (filters.limit) params.set('limit', filters.limit.toString());
-
-  const query = params.toString();
-  return request<Commitment[]>(`/commitments${query ? `?${query}` : ''}`, { signal });
+  if (!token || !filters.address) throw new Error('Sign in to view commitment history.');
+  const limit = Math.max(1, Math.min(filters.limit ?? 50, 100));
+  const params = new URLSearchParams({ limit: String(limit) });
+  const matches: Commitment[] = [];
+  const seen = new Set<string>();
+  const offset = Math.max(0, (filters.page ?? 1) - 1) * limit;
+  do {
+    const response = await request<Commitment[] | { items: Commitment[]; next_cursor?: string | null }>(
+      `/commitments?${params}`,
+      { signal, headers: { Authorization: `Bearer ${token}` } },
+    );
+    const rows = Array.isArray(response) ? response : response.items;
+    matches.push(...rows.filter(row =>
+      (row.issuer === filters.address || row.counterparty === filters.address) &&
+      (!filters.status || row.status === filters.status),
+    ));
+    const cursor = Array.isArray(response) ? null : response.next_cursor;
+    if (!cursor || seen.has(cursor) || matches.length >= offset + limit) break;
+    seen.add(cursor);
+    params.set('cursor', cursor);
+  } while (true);
+  return matches.slice(offset, offset + limit);
 }
 
 // ── Encrypted Terms API ──────────────────────────────────────────────────────
@@ -170,10 +184,12 @@ export async function exportCommitments(
   address: string,
   format: ExportFormat = 'csv',
   signal?: AbortSignal,
+  token?: string,
 ): Promise<void> {
+  if (!token) throw new Error('Sign in to export your history.');
   const url = `${API_BASE_URL}/commitments/export/${encodeURIComponent(address)}?format=${format}`;
 
-  const res = await fetch(url, { signal });
+  const res = await fetch(url, { signal, headers: { Authorization: `Bearer ${token}` } });
 
   if (!res.ok) {
     throw new Error(`Export failed: ${res.status} ${res.statusText}`);

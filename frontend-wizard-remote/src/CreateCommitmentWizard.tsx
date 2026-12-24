@@ -1,3 +1,4 @@
+import { signInWithFreighter } from 'host/walletSession';
 import './CreateCommitmentWizard.css';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useForm } from 'react-hook-form';
@@ -30,7 +31,7 @@ import {
 import { buildExplorerLink, explorerNetworkFromPassphrase } from '../../packages/payment-shared/src/explorerLinks';
 import { decodeSimulationError } from './lib/xdrDecode';
 import { formatDeadline, parseLocalDateTime } from './lib/deadline';
-import { postEncryptedTerms, createCommitment } from './lib/api';
+import { postEncryptedTerms } from './lib/api';
 import UserProfile from './components/UserProfile';
 import EncryptionConsentModal from './components/EncryptionConsentModal';
 import { SorobanErrorModal } from './components/SorobanErrorModal';
@@ -543,20 +544,20 @@ export default function CreateCommitmentWizard({
         throw simErr;
       }
 
-      // Best-effort registration with the backend so the dashboard can list
-      // the commitment before the indexer observes the chain event. Never
-      // masks on-chain failures below.
-      try {
-        setStatusMessage('Registering commitment...');
-        await createCommitment({
-          issuer: connectedAddress,
-          counterparty: data.counterparty,
-          termsHash: termsHashHex,
-          dueAt: dueAtSeconds,
+      // Only confirmed chain events should populate the index. Private terms
+      // require a verified session before the transaction is submitted.
+      let storageToken = wallet.authToken;
+      if (encryptResult && !storageToken) {
+        if (provider !== 'freighter') throw new Error('Connect Freighter to sign in for private storage.');
+        const session = await signInWithFreighter(connectedAddress, {
+          expectedEpoch: wallet.sessionEpoch,
+          expectedNetworkPassphrase: wallet.networkPassphrase ?? undefined,
         });
-      } catch (backendErr) {
-        console.warn('[CreateCommitmentWizard] Backend registration failed:', backendErr);
-        // Non-fatal: continue to Soroban submission even if backend is unavailable
+        wallet.setAuthSession(session.token, session.linkedAddresses, {
+          address: session.address, networkPassphrase: session.networkPassphrase,
+          expectedEpoch: session.epoch,
+        });
+        storageToken = session.token;
       }
 
       // Submit Soroban transaction to Stellar Testnet via the connected wallet.
@@ -585,7 +586,7 @@ export default function CreateCommitmentWizard({
             issuer: connectedAddress,
             counterparty: data.counterparty,
             ciphertext: encryptResult.ciphertext,
-          });
+          }, storageToken!);
         } catch (uploadErr) {
           console.warn('[CreateCommitmentWizard] Encrypted payload upload failed:', uploadErr);
           // Non-fatal: on-chain commitment is already confirmed

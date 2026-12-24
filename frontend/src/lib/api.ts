@@ -328,22 +328,24 @@ export async function fetchCommitments(
   signal?: AbortSignal,
   headers?: Record<string, string>,
 ): Promise<Commitment[]> {
-  const params = new URLSearchParams();
-
-  if (filters.status) params.set('status', filters.status);
-  if (filters.address) params.set('address', filters.address);
-  if (filters.page) params.set('page', filters.page.toString());
-  if (filters.limit) params.set('limit', filters.limit.toString());
-
-  const query = params.toString();
-  const res = await request<Commitment[] | CommitmentsResponse>(
-    `/commitments${query ? `?${query}` : ''}`,
-    { signal, headers },
-  );
-  if (Array.isArray(res)) {
-    return res;
-  }
-  return res?.items ?? [];
+  const params = new URLSearchParams({ limit: '100' });
+  const items: Commitment[] = [];
+  const seen = new Set<string>();
+  do {
+    const res = await request<Commitment[] | (CommitmentsResponse & { next_cursor?: string | null })>(
+      `/commitments?${params}`, { signal, headers },
+    );
+    const page = Array.isArray(res) ? res : res.items ?? [];
+    items.push(...page.filter(row =>
+      (!filters.address || row.issuer === filters.address || row.counterparty === filters.address) &&
+      (!filters.status || row.status === filters.status),
+    ));
+    const cursor = Array.isArray(res) ? null : res.next_cursor;
+    if (!cursor || seen.has(cursor)) break;
+    seen.add(cursor);
+    params.set('cursor', cursor);
+  } while (true);
+  return items;
 }
 
 /**

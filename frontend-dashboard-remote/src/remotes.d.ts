@@ -16,6 +16,7 @@ declare module 'host/WalletContext' {
 
   export interface WalletContextType {
     address: string | null;
+    authToken: string | null;
     provider: WalletProviderName | null;
     network?: string | null;
     networkPassphrase?: string | null;

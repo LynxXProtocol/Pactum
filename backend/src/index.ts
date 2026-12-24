@@ -257,7 +257,7 @@ app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
 app.use('/commitments/export', exportRouter);
-app.use('/pacts/profile', createProfileAccessRouter());
+app.use('/pacts/profile', requireAuth(sharedAuthService), createProfileAccessRouter());
 const redis = createRedisClientFromEnv();
 redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {

@@ -161,7 +161,7 @@ export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: Lan
                 <span>14 days</span>
               </div>
               <div className="pl-preview-bottom">
-                <div className="pl-role" aria-label="Choose your demo role">
+                {onOpenDemo && <div className="pl-role" aria-label="Choose your demo role">
                   <button
                     className={role === 'buyer' ? 'selected' : ''}
                     onClick={() => setRole('buyer')}
@@ -174,17 +174,17 @@ export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: Lan
                   >
                     I'm a contributor
                   </button>
-                </div>
-                <button className="pl-square" onClick={demo} aria-label="Explore the pact demo">
+                </div>}
+                <button className="pl-square" onClick={demo} aria-label={onOpenDemo ? "Explore the pact demo" : "Open workspace"}>
                   <ArrowRight size={20} />
                 </button>
               </div>
             </div>
             <div className="pl-hero-actions">
               <button onClick={demo}>
-                Explore a pact <ArrowUpRight size={14} />
+                {onOpenDemo ? "Explore a pact" : "Open workspace"} <ArrowUpRight size={14} />
               </button>
-              <span>No wallet needed. Just a little curiosity.</span>
+              <span>{onOpenDemo ? "Explore the simulated journey." : "Connect a wallet to view your records."}</span>
             </div>
           </div>
           <div className="pl-hero-foot">

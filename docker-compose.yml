@@ -86,6 +86,7 @@ services:
       dockerfile: backend/Dockerfile
     environment:
       NODE_ENV: production
+      AUTH_SESSION_SECRET: ${AUTH_SESSION_SECRET:-}
       PORT: 3000
       TIMESCALEDB_HOST: postgres
       TIMESCALEDB_PORT: 5432

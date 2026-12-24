@@ -30,28 +30,13 @@ export interface ReputationDashboardProps {
   onPactSignIn?: () => Promise<void>;
 }
 
-const PRESETS = [
-  {
-    label: 'Issuer Demo (GAJK...)',
-    address: 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C',
-  },
-  {
-    label: 'Counterparty (GB4U...)',
-    address: 'GB4UFBX57KE2RPEXB4NCPQHXL5UZL7HSFBVQ2YEZQDZ2DXR2X3CHHZX',
-  },
-  {
-    label: 'Empty Account (GNEW...)',
-    address: 'GNEWADDRESSWITHNOCOMMITMENTSHISTORY123456789012345678',
-  },
-];
-
 // Fixed-height rows: unlike the exploratory demo-data version of this component, real
 // `Commitment` rows have no variable-length description/notes to expand, so a constant estimate
 // is exact rather than a heuristic — no per-row measurement cache is needed.
 const ROW_HEIGHT = 88;
 
 export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
-  initialAddress = 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C',
+  initialAddress = '',
   onNavigateAddress,
   onLaunchCreate,
   onPactSignIn,
@@ -142,14 +127,19 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         page: pageNum,
         limit: itemsPerPage,
       };
-      const data = await fetchCommitments(filters, signal);
+      if (!wallet.authToken || wallet.address !== activeAddress) {
+        setCommitments([]);
+        setHasMore(false);
+        return [];
+      }
+      const data = await fetchCommitments(filters, signal, wallet.authToken);
 
       if (signal?.aborted) return;
       setCommitments((prev) => (isAppend ? [...prev, ...data] : data));
       setHasMore(data.length === itemsPerPage);
       return data;
     },
-    [activeAddress, statusFilter],
+    [activeAddress, statusFilter, wallet.address, wallet.authToken],
   );
 
   const loadMore = React.useCallback(async () => {
@@ -173,6 +163,12 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   }, [page, hasMore, loadCommitments]);
 
   useEffect(() => {
+    setCommitments([]);
+    setHasMore(false);
+    setReputation(null);
+    setReputationIntegrity(null);
+    setSecurityWarning(null);
+    if (!activeAddress) { setIsLoading(false); return; }
     const controller = new AbortController();
     abortRef.current = controller;
     const signal = controller.signal;
@@ -266,11 +262,11 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const strokeDashoffset = 226 - (226 * fulfillmentRate) / 100;
 
   const handleExport = async (format: ExportFormat) => {
-    if (isExporting) return;
+    if (isExporting || !wallet.authToken || wallet.address !== activeAddress) return;
     setIsExporting(format);
     setExportError(null);
     try {
-      await exportCommitments(activeAddress, format);
+      await exportCommitments(activeAddress, format, undefined, wallet.authToken);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Export failed. Please try again.';
       setExportError(message);
@@ -430,53 +426,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
           </button>
         </form>
 
-        {/* Quick Preset Pills */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            marginTop: '14px',
-            paddingTop: '14px',
-            borderTop: '1px solid #f1f5f9',
-            flexWrap: 'wrap',
-          }}
-        >
-          <span
-            style={{
-              fontSize: '11px',
-              fontWeight: '500',
-              color: '#94a3b8',
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-            }}
-          >
-            Quick Presets:
-          </span>
-          {PRESETS.map((preset) => (
-            <button
-              key={preset.address}
-              onClick={() => triggerAddressChange(preset.address)}
-              style={{
-                fontSize: '12px',
-                fontFamily: 'inherit',
-                padding: '6px 14px',
-                borderRadius: '100px',
-                border:
-                  activeAddress === preset.address ? '1.5px solid #7c8d55' : '1px solid #e4e8db',
-                background: activeAddress === preset.address ? '#edf1df' : '#f8f9f3',
-                color: activeAddress === preset.address ? '#3730a3' : '#475569',
-                fontWeight: activeAddress === preset.address ? '700' : '500',
-                cursor: 'pointer',
-                transition: 'all 0.16s ease',
-                boxShadow:
-                  activeAddress === preset.address ? '0 2px 8px rgba(99,102,241,0.18)' : 'none',
-              }}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
+
       </div>
 
       {/* ── Light Pastel Hero Identity Card ── */}
@@ -991,7 +941,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <button
                 aria-label="Export as CSV"
                 onClick={() => handleExport('csv')}
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || !wallet.authToken || wallet.address !== activeAddress}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1015,7 +965,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <button
                 aria-label="Export as PDF"
                 onClick={() => handleExport('pdf')}
-                disabled={isExporting !== null}
+                disabled={isExporting !== null || !wallet.authToken || wallet.address !== activeAddress}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1103,7 +1053,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
           </div>
         )}
 
-        {/* Empty State Requirement: "No commitments found for this address" */}
+        {/* Empty State Requirement: "{!wallet.authToken || wallet.address !== activeAddress ? 'Private commitment history' : 'No commitments found for this address'}" */}
         {commitments.length === 0 && !isLoading ? (
           <div style={{ padding: '72px 24px', textAlign: 'center' }}>
             <div
@@ -1136,8 +1086,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 margin: '0 auto 22px auto',
               }}
             >
-              This account currently has no registered commitment activity on Pactum Stellar
-              Testnet.
+              {!wallet.authToken || wallet.address !== activeAddress ? 'Sign in with the account to view its history.' : 'No indexed commitments for this account yet.'}
             </p>
             {onLaunchCreate && (
               <button

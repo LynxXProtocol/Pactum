@@ -60,7 +60,7 @@ interface StateProofResponse {
   proof: PactumStateProof;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);
@@ -149,10 +149,10 @@ export interface EncryptedTermsResponse {
  * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
  * The backend never receives plaintext — only an opaque encrypted blob.
  */
-export function postEncryptedTerms(payload: EncryptedTermsPayload): Promise<{ message: string }> {
+export function postEncryptedTerms(payload: EncryptedTermsPayload, token: string): Promise<{ message: string }> {
   return request<{ message: string }>('/commitments/encrypted', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(payload),
   });
 }

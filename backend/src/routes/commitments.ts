@@ -33,7 +33,7 @@ const encryptedPayloadSchema = z.object({
 
 type EncryptedPayloadInput = z.infer<typeof encryptedPayloadSchema>;
 
-const defaultAuthService = new AuthService({
+export const defaultAuthService = new AuthService({
   store: new PostgresAuthStore(pool),
 });
 
@@ -435,16 +435,23 @@ router.post(
   }
 
   try {
-    await pool.query(
+    const stored = await pool.query(
       `INSERT INTO encrypted_payloads (commitment_id, issuer, counterparty, ciphertext)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (commitment_id)
          DO UPDATE SET ciphertext = EXCLUDED.ciphertext,
                        issuer = EXCLUDED.issuer,
-                       counterparty = EXCLUDED.counterparty`,
+                       counterparty = EXCLUDED.counterparty
+         WHERE encrypted_payloads.issuer = EXCLUDED.issuer
+           AND encrypted_payloads.counterparty = EXCLUDED.counterparty
+         RETURNING commitment_id`,
       [commitmentId, issuer, counterparty, ciphertext],
     );
 
+    if (!stored.rowCount) {
+      res.status(409).json({ error: 'Conflict', message: 'This commitment already has different participants.' });
+      return;
+    }
     logger.info('Encrypted payload stored for commitment', { commitmentId, issuer });
 
     res.status(201).json({ message: 'Encrypted terms stored successfully.' });

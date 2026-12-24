@@ -31,9 +31,7 @@ export interface ProfileAccessRouterOptions {
 }
 
 function defaultResolveActor(req: Request): ActorContext | null {
-  const raw = req.header('x-pactum-actor-address');
-  if (!raw || !raw.trim()) return null;
-  return { address: raw.trim() };
+  return req.auth ? { address: req.auth.primaryAddress } : null;
 }
 
 function redactAddressForLog(address: string): string {

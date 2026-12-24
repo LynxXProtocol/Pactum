@@ -16,6 +16,10 @@ declare module 'host/WalletContext' {
 
   export interface WalletContextType {
     address: string | null;
+    authToken: string | null;
+    setAuthSession: (token: string, linked?: string[], options?: {
+      address?: string; networkPassphrase?: string; expectedEpoch?: number;
+    }) => void;
     provider: WalletProviderName | null;
     network?: string | null;
     networkPassphrase?: string | null;
@@ -54,4 +58,10 @@ declare module 'host/walletSigning' {
     intentId?: string;
     onStatusUpdate?: (message: string) => void;
   }): Promise<string>;
+}
+
+declare module 'host/walletSession' {
+  export function signInWithFreighter(address: string, options?: {
+    expectedEpoch?: number; expectedNetworkPassphrase?: string;
+  }): Promise<{ token: string; linkedAddresses: string[]; address: string; networkPassphrase: string; epoch?: number }>;
 }

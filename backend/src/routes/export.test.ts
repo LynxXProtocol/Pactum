@@ -13,7 +13,7 @@ import http from 'node:http';
 // The export router imports `pool` from '../db/timescale'. We replace the
 // module with a controllable stub so tests never touch a real database.
 
-const VALID_ADDRESS = 'GAJKUMA6V4MJKQPFM4MXNMWQZX3CTMK2KMMCSZQPK5JXBZWBZM7S4C';
+const VALID_ADDRESS = 'G' + 'A'.repeat(55);
 
 // A minimal fake commitment row that matches CommitmentOutcomeRow
 const FAKE_ROW = {
@@ -33,10 +33,11 @@ const FAKE_ROW = {
 function makeRequest(
   server: http.Server,
   path: string,
+  token: string | null = 'test',
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const addr = server.address() as { port: number };
-    const options = { hostname: '127.0.0.1', port: addr.port, path, method: 'GET' };
+    const options = { hostname: '127.0.0.1', port: addr.port, path, method: 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {} };
 
     const req = http.request(options, (res) => {
       const chunks: Buffer[] = [];
@@ -58,7 +59,7 @@ let server: http.Server;
 
 before(async () => {
   // Mock pool module (must happen before importing the route)
-  mock.module('../db/timescale', {
+  mock.module(require.resolve('../db/timescale'), {
     namedExports: {},
     defaultExport: {
       query: async () => ({ rows: [FAKE_ROW] }),
@@ -67,7 +68,10 @@ before(async () => {
 
   // Dynamically import *after* mocking
   const express = (await import('express')).default;
-  const { default: exportRouter } = await import('./export.js');
+  const { createExportRouter } = require('./export') as typeof import('./export');
+  const exportRouter = createExportRouter({
+    authenticateToken: async (token: string) => ({ primaryAddress: token === 'test' ? VALID_ADDRESS : 'G' + 'B'.repeat(55), linkedAddresses: [] }),
+  } as unknown as import('../auth').AuthService);
 
   const app = express();
   app.use('/commitments/export', exportRouter);
@@ -83,6 +87,11 @@ after(() => {
 });
 
 describe('GET /commitments/export/:address', () => {
+  it('rejects anonymous and unrelated wallet exports', async () => {
+    assert.equal((await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, null)).status, 401);
+    assert.equal((await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, 'other')).status, 403);
+  });
+
   describe('input validation', () => {
     it('rejects an invalid address with 400', async () => {
       const { status, body } = await makeRequest(server, '/commitments/export/not-a-stellar-key');

@@ -220,6 +220,7 @@ export class AuthService {
     // so linked addresses share the same primary subject and linked-address set.
     const linkedPrimary = await this.store.findPrimaryForAddress(address);
     const primaryAddress = linkedPrimary ?? address;
+    await this.store.ensureUser(primaryAddress);
     const linkedAddresses = await this.store.getLinkedAddresses(primaryAddress);
 
     const issuedAt = Math.floor(nowMs / 1000);

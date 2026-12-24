@@ -45,6 +45,7 @@ export default defineConfig(({ mode }) => {
           './WalletContext': './src/context/WalletContext.tsx',
           './queryClient': './src/lib/queryClient.ts',
           './walletSigning': './src/lib/walletSigning.ts',
+          './walletSession': './src/lib/walletSession.ts',
           // PACT-123 / #455: the dashboard remote renders the host-owned seller profile
           // presentation so both surfaces share one parser, privacy guard and workflow.
           './SellerProfilePanel': './src/features/pacts/SellerProfilePanel.tsx',

@@ -260,7 +260,10 @@ describe('Profile export and data-access controls (PACT-129 / Issue #461)', () =
     const service = new ProfileAccessService(repo);
     const app = express();
     app.use(express.json());
-    app.use('/pacts/profile', createProfileAccessRouter({ repository: repo, service }));
+    app.use('/pacts/profile', createProfileAccessRouter({ repository: repo, service, resolveActor: (req) => {
+      const address = req.header('X-Pactum-Actor-Address');
+      return address ? { address } : null;
+    } }));
 
     await new Promise<void>((resolve) => {
       server = app.listen(0, '127.0.0.1', () => resolve());
