@@ -15,23 +15,23 @@
     "@ledgerhq/hw-app-str": "^7.9.0",
     "@ledgerhq/hw-transport-web-ble": "^6.35.0",
     "@ledgerhq/hw-transport-webusb": "^6.35.0",
-    "@stellar/freighter-api": "^6.0.1",
+    "@stellar/freighter-api": "^6.0.2",
     "@stellar/stellar-sdk": "^16.2.0",
-    "@tanstack/react-query": "^5.108.7",
-    "lucide-react": "^1.91.0",
+    "@tanstack/react-query": "^5.108.9",
+    "lucide-react": "^1.94.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hook-form": "^7.93.0",
+    "react-hook-form": "^7.94.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "typescript": "~6.0.2"
   },
   "optionalDependencies": {
-    "@rolldown/binding-linux-x64-gnu": "^1.2.4",
-    "@rolldown/binding-wasm32-wasi": "^1.2.4"
+    "@rolldown/binding-linux-x64-gnu": "^1.5.1",
+    "@rolldown/binding-wasm32-wasi": "^1.5.1"
   }
 }
