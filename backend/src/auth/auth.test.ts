@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { describe, test } from 'node:test';
 import { Keypair } from '@stellar/stellar-sdk';
 import {
@@ -18,6 +19,20 @@ function signMessage(keypair: Keypair, message: string): string {
 }
 
 describe('Authenticated object-level authorization (#495)', () => {
+  test('verifies Albedo signatures bound to the account and challenge', async () => {
+    const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
+    const wallet = Keypair.random();
+    const challenge = await auth.issueChallenge({ address: wallet.publicKey() });
+    const digest = createHash('sha256').update(`${wallet.publicKey()}:${challenge.message}`).digest();
+    const signature = wallet.sign(digest).toString('base64');
+    assert.equal(verifyStellarSignature(wallet.publicKey(), challenge.message + '!', signature), false);
+    assert.equal(verifyStellarSignature(Keypair.random().publicKey(), challenge.message, signature), false);
+    const session = await auth.verifyChallengeAndCreateSession({
+      address: wallet.publicKey(), challengeId: challenge.challengeId, signature,
+    });
+    assert.equal((await auth.authenticateToken(session.token)).primaryAddress, wallet.publicKey());
+  });
+
   test('accepts a SEP-53 wallet signature for a single-use challenge', async () => {
     const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
     const wallet = Keypair.random();

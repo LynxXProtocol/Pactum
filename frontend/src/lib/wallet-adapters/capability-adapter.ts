@@ -89,7 +89,7 @@ const NO_CAPABILITIES: WalletCapabilities = Object.freeze({
 export const WALLET_CAPABILITIES: Readonly<Record<WalletProvider, WalletCapabilities>> =
   Object.freeze({
     freighter: Object.freeze({ transaction: true, authEntry: true, message: true }),
-    albedo: Object.freeze({ transaction: true, authEntry: false, message: false }),
+    albedo: Object.freeze({ transaction: true, authEntry: false, message: true }),
     ledger: Object.freeze({ transaction: true, authEntry: false, message: false }),
     web3auth: Object.freeze({ transaction: true, authEntry: false, message: false }),
     passkey: Object.freeze({ transaction: false, authEntry: false, message: false }),
@@ -342,6 +342,15 @@ export async function signMessageWithWallet(
 ): Promise<WalletMessageSignature> {
   assertWalletCapability(provider, 'message');
   const networkPassphrase = assertCanonicalNetworkPassphrase(options.networkPassphrase);
+
+  if (provider === 'albedo') {
+    const { default: albedo } = await import('@albedo-link/intent');
+    const result = await albedo.signMessage({ message, pubkey: options.address });
+    if (!result || result.pubkey !== options.address || !/^[a-fA-F0-9]{128}$/.test(result.message_signature)) {
+      throw new Error('Albedo returned an invalid message signature or a different account.');
+    }
+    return { signedMessage: Buffer.from(result.message_signature, 'hex').toString('base64'), signerAddress: result.pubkey };
+  }
 
   try {
     const kit = await selectKitWallet(provider as KitProvider);

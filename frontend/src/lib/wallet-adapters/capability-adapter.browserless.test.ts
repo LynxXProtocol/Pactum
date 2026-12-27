@@ -27,7 +27,7 @@ describe('browser-less wallet import', () => {
       authEntry: true,
       message: true,
     });
-    expect(adapter.supportsWalletCapability('albedo', 'message')).toBe(false);
+    expect(adapter.supportsWalletCapability('albedo', 'message')).toBe(true);
     expect(wallet.PACTUM_NETWORK_PASSPHRASE).toBe(Networks.TESTNET);
   });
 

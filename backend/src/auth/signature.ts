@@ -125,10 +125,12 @@ export function verifyStellarSignature(
     }
 
     const keypair = Keypair.fromPublicKey(normalized);
+    const albedoDigest = crypto.createHash('sha256').update(`${normalized}:${message}`, 'utf8').digest();
     // Wallets use SEP-53 message signatures. Retain raw Ed25519 verification
     // for existing clients that signed the original challenge bytes.
     return (
       keypair.verifyMessage(message, signatureBytes) ||
+      keypair.verify(albedoDigest, signatureBytes) ||
       keypair.verify(Buffer.from(message, 'utf8'), signatureBytes)
     );
   } catch {

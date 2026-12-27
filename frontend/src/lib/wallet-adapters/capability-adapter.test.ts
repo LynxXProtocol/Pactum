@@ -12,9 +12,12 @@ const mocks = vi.hoisted(() => ({
   signTransaction: vi.fn(),
   signAuthEntry: vi.fn(),
   signMessage: vi.fn(),
+  albedoSignMessage: vi.fn(),
   ledgerSign: vi.fn(),
   web3authSign: vi.fn(),
 }));
+
+vi.mock('@albedo-link/intent', () => ({ default: { signMessage: mocks.albedoSignMessage } }));
 
 vi.mock('@creit.tech/stellar-wallets-kit', () => ({
   StellarWalletsKit: {
@@ -95,7 +98,8 @@ describe('capability table', () => {
       authEntry: true,
       message: true,
     });
-    for (const provider of ['albedo', 'ledger', 'web3auth'] as const) {
+    expect(WALLET_CAPABILITIES.albedo.message).toBe(true);
+    for (const provider of ['ledger', 'web3auth'] as const) {
       expect(WALLET_CAPABILITIES[provider]).toEqual({
         transaction: true,
         authEntry: false,
@@ -113,7 +117,7 @@ describe('capability table', () => {
   });
 
   it('throws a typed error carrying the provider and capability', () => {
-    expect(() => assertWalletCapability('albedo', 'message')).toThrow(
+    expect(() => assertWalletCapability('ledger', 'message')).toThrow(
       UnsupportedWalletCapabilityError,
     );
     try {
@@ -243,6 +247,16 @@ describe('transaction signing boundary', () => {
 });
 
 describe('auth entry and message boundaries', () => {
+  it('signs Albedo messages for the requested account', async () => {
+    const hex = 'ab'.repeat(64);
+    mocks.albedoSignMessage.mockResolvedValueOnce({ pubkey: ADDRESS, message_signature: hex });
+    const result = await signMessageWithWallet('albedo', 'fixture-message', { address: ADDRESS });
+    expect(result.signedMessage).toBe(Buffer.from(hex, 'hex').toString('base64'));
+    expect(mocks.albedoSignMessage).toHaveBeenCalledWith({ message: 'fixture-message', pubkey: ADDRESS });
+    mocks.albedoSignMessage.mockResolvedValueOnce({ pubkey: 'other', message_signature: hex });
+    await expect(signMessageWithWallet('albedo', 'fixture-message', { address: ADDRESS })).rejects.toThrow();
+  });
+
   it('signs an auth entry for a provider that supports it', async () => {
     const signed = await signAuthEntryWithWallet('freighter', 'fixture-auth-entry-xdr', {
       address: ADDRESS,
@@ -268,7 +282,7 @@ describe('auth entry and message boundaries', () => {
 
   it('fails closed for an unsupported capability before touching the wallet', async () => {
     await expect(
-      signMessageWithWallet('albedo', 'fixture-message', { address: ADDRESS }),
+      signMessageWithWallet('ledger', 'fixture-message', { address: ADDRESS }),
     ).rejects.toBeInstanceOf(UnsupportedWalletCapabilityError);
 
     await expect(

@@ -710,7 +710,7 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         persistState(result.provider, result.address, nextNetworkPassphrase);
         setWatchingFreighter(result.provider === 'freighter');
       } catch (err) {
-        console.error(`[WalletContext] Connection error (${walletProvider}):`, err);
+        // Connection failures are displayed by the wallet dialog.
         if (err instanceof WalletConnectionError && err.code === 'NETWORK_MISMATCH') {
           setWatchingFreighter(walletProvider === 'freighter');
           clearPersistedAuthSession();
