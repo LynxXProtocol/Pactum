@@ -126,3 +126,4 @@ describe('Production Access & Supply-Chain Hardening (#515 / PACT-137)', () => {
     assert.equal(verifyArtifactProvenance(Buffer.from('tampered'), digest), false);
   });
 });
+

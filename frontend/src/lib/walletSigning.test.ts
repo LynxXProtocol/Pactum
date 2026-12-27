@@ -14,6 +14,7 @@ import {
   type TransactionSigner,
 } from '../../../packages/wallet/src/index.ts';
 import {
+  createProviderSigners,
   fingerprintTransactionXdr,
   verifySignedTransactionXdr,
 } from './walletSigning';
@@ -47,6 +48,14 @@ function signWith(xdr: string, keypair: Keypair): string {
 }
 
 describe('wallet transaction verification', () => {
+  it('fails closed when passkey transaction signing is unavailable', async () => {
+    await expect(createProviderSigners().passkey.signTransaction({
+      unsignedXdr: makeUnsignedTx(),
+      signerAddress: SIGNER.publicKey(),
+      networkPassphrase: Networks.TESTNET,
+    })).rejects.toMatchObject({ code: 'UNSUPPORTED_PROVIDER' });
+  });
+
   it('produces a stable canonical hash before and after signing', () => {
     const unsigned = makeUnsignedTx();
     const signed = signWith(unsigned, SIGNER);

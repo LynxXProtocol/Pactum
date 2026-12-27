@@ -71,7 +71,9 @@ describe('string-valued IDs and amounts', () => {
     expect(isPactAmountMinor('01')).toBe(false);
     expect(isPactAmountMinor('-1')).toBe(false);
     expect(isPactAmountMinor('1.5')).toBe(false);
-    expect(() => normalizePactAmountMinor(Number.MAX_SAFE_INTEGER + 1)).toThrow(ContractValidationError);
+    expect(() => normalizePactAmountMinor(Number.MAX_SAFE_INTEGER + 1)).toThrow(
+      ContractValidationError,
+    );
   });
 });
 
@@ -142,9 +144,7 @@ describe('versioned pact DTO v1', () => {
     });
 
     for (const state of ['active', 'refunded', 'cancelled'] as const) {
-      expect(() => toLegacyCommitment(lifecycleFixture(state))).toThrow(
-        ContractValidationError,
-      );
+      expect(() => toLegacyCommitment(lifecycleFixture(state))).toThrow(ContractValidationError);
     }
   });
 
@@ -211,6 +211,19 @@ describe('cursor response fixtures', () => {
       cursor: { time: '2026-12-15T00:00:00.000Z', id: 'comm_987654321' },
       legacy: true,
     });
+  });
+
+  it('uses the same wire format without a Node Buffer global', () => {
+    const cursor = { time: '2026-12-15T00:00:00.000Z', id: '42' };
+    const expected = Buffer.from(JSON.stringify({ v: 1, ...cursor })).toString('base64url');
+    const original = globalThis.Buffer;
+    try {
+      globalThis.Buffer = undefined as unknown as typeof Buffer;
+      expect(encodePactCursor(cursor)).toBe(expected);
+      expect(decodePactCursor(expected)).toEqual({ ok: true, cursor, legacy: false });
+    } finally {
+      globalThis.Buffer = original;
+    }
   });
 
   it('reports diagnosable cursor failures without throwing', () => {

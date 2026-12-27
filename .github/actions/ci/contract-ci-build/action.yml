@@ -1,0 +1,56 @@
+name: Optimized Wasm Build
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Install Rust 1.100.0 toolchain (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+    with:
+      targets: wasm32v1-none
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Cache Cargo registry and build target
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.cargo/registry
+        ~/.cargo/git
+        contracts/target
+      key: ${{ runner.os }}-cargo-build-${{ hashFiles('contracts/Cargo.lock') }}
+      restore-keys: |
+        ${{ runner.os }}-cargo-build-
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Build optimized Soroban Wasm contract
+    working-directory: contracts
+    run: cargo build --target wasm32v1-none --release -p registry -p timelock --locked
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Report Wasm size
+    id: size
+    working-directory: contracts
+    run: |
+      {
+        echo "| Contract | Bytes | Size |"
+        echo "|---|--:|--:|"
+        for wasm in target/wasm32v1-none/release/*.wasm; do
+          bytes=$(stat -c%s "$wasm")
+          echo "| \`$(basename "$wasm")\` | ${bytes} | $(numfmt --to=iec-i --suffix=B "${bytes}") |"
+        done
+      } > wasm-size.md
+      cat wasm-size.md >> "$GITHUB_STEP_SUMMARY"
+      cat wasm-size.md
+    shell: bash
+    env:
+      CARGO_TERM_COLOR: always
+  - name: Upload Wasm contract and size report
+    uses: actions/upload-artifact@v4
+    with:
+      name: soroban-contract-wasm
+      path: |
+        contracts/target/wasm32v1-none/release/*.wasm
+        contracts/wasm-size.md
+      if-no-files-found: error
+    env:
+      CARGO_TERM_COLOR: always

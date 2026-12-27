@@ -6,7 +6,11 @@ import {
   type WalletMethod,
   type WalletProviderId,
 } from './capabilities';
-import { WalletSigningError, isUserRejectionMessage, isWalletSigningError } from './signingErrors';
+import {
+  WalletSigningError,
+  isUserRejectionMessage,
+  isWalletSigningError,
+} from './errors';
 
 export interface SigningRequest {
   /** Stable id for this user-visible intent. Reused on retry/resume. */
@@ -242,9 +246,7 @@ export class WalletSigningGuard {
               expectedHash: existing.canonicalHash,
               actualHash: request.canonicalHash,
             },
-            actions: [
-              'Rebuild the transaction and show the new intent to the user before signing.',
-            ],
+            actions: ['Rebuild the transaction and show the new intent to the user before signing.'],
           },
         );
       }
@@ -391,16 +393,12 @@ export class WalletSigningGuard {
 
     if (!signed || !signed.signedXdr) {
       return fail(
-        new WalletSigningError(
-          'SIGNING_FAILED',
-          `${providerInfo.label} returned no signed transaction.`,
-          {
-            provider: request.provider,
-            method: 'transaction',
-            details: { intentId: request.intentId, attempt: record.attempts },
-            actions: ['Retry signing, or reconnect the wallet explicitly.'],
-          },
-        ),
+        new WalletSigningError('SIGNING_FAILED', `${providerInfo.label} returned no signed transaction.`, {
+          provider: request.provider,
+          method: 'transaction',
+          details: { intentId: request.intentId, attempt: record.attempts },
+          actions: ['Retry signing, or reconnect the wallet explicitly.'],
+        }),
       );
     }
 

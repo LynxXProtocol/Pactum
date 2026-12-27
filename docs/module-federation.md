@@ -86,6 +86,12 @@ _instance_ this way is necessary even with `@tanstack/react-query` itself dedupl
 `shared`: deduplicating the package doesn't stop two apps from each calling `new QueryClient()`
 independently and getting two different caches. Both mechanisms are needed together.
 
+PACT-123 / #455 adds one more host-exposed application module, `./SellerProfilePanel`
+(`frontend/src/features/pacts/SellerProfilePanel.tsx`), consumed by the dashboard remote as
+`host/SellerProfilePanel`. It is presentation code only (no shared singleton state), exposed so the
+dashboard lookup and the host's Seller Profile page share one paid-history parser, privacy guard
+and workflow instead of duplicating them in the remote.
+
 TypeScript can't see through `host/WalletContext` or `dashboard/ReputationDashboard` statically
 (they don't exist as real files from its perspective), so each package hand-maintains a narrow
 `src/remotes.d.ts` ambient declaration for exactly the exports it imports, instead of relying on

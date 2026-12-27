@@ -15,6 +15,11 @@
  */
 
 export { PactumClient } from './client.js';
+export {
+  validatePreparedTransaction,
+  type AllowedAuthTarget,
+  type PreparedTransactionValidationOptions,
+} from './transaction.js';
 export { PactBridgeBindings, RegistryBindings } from './payments/index.js';
 export { CommitmentStatus } from './types.js';
 export type {
@@ -35,8 +40,22 @@ export type {
   RegistryBindingMap,
 } from './payments/index.js';
 
-/** Canonical deployed contract address on Stellar testnet. */
-export { DEFAULT_CONTRACT_ID } from './networks.js';
+/** Canonical deployed contract address and deployment manifest helpers. */
+export {
+  DEFAULT_CONTRACT_ID,
+  DEPLOYMENT_MANIFESTS,
+  resolveDeployment,
+  resolveNetwork,
+} from './networks.js';
+export type {
+  ArtifactReviewMetadata,
+  ContractManifestEntry,
+  ManifestNetwork,
+  NetworkDeploymentManifest,
+  ResolveDeploymentOptions,
+  ResolvedContractDeployment,
+  ResolvedNetwork,
+} from './networks.js';
 
 // Zero-Trust State Proof Verifier
 export {
@@ -64,3 +83,30 @@ export type {
   VerificationResult,
   BatchVerificationResult,
 } from './verifier/stateProofVerifier.js';
+
+export {
+  PaidHistoryClient, PaidHistoryError, parsePaidHistoryProfile, parsePublicCompletionReceipt,
+  type PaidHistoryProfileV1, type PublicCompletionReceiptV1, type PaidHistoryErrorCode, type PaidHistoryFreshnessV1,
+} from './paidHistory.js';
+
+export {
+  describePaidHistoryType,
+  describeReceiptHistoryType,
+  getPublicReceiptExplorerLinks,
+  getPublicReceiptExplorerUrl,
+  type PaidHistoryType,
+  type PublicReceiptExplorerLinks,
+  type PublicReceiptKind,
+} from './payments/index.js';
+
+export {
+  evaluatePaidHistoryForConsumer,
+  inspectPaidHistoryForConsumer,
+  inspectPublicReceiptForConsumer,
+  TESTNET_REPUTATION_FIXTURES,
+  type ReputationConsumerDecision,
+  type ReputationConsumerPolicy,
+  type ReputationConsumerStatus,
+  type ReputationEvidenceType,
+  type ReputationSampleSize,
+} from './payments/reputation-example.js';

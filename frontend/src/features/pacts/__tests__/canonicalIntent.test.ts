@@ -6,7 +6,7 @@ import {
   formatAssetKey,
   formatTokenAmount,
 } from '../canonicalIntent';
-import type { ApprovalPactView } from '../types';
+import type { ApprovalPactView } from '../approvalTypes';
 
 const BUYER = 'GBUYERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const SELLER = 'GSELLERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

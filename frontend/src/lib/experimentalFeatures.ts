@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 /**
  * Explicit opt-in switches for experimental subsystems (Issue #401).
  *
@@ -8,7 +9,7 @@
  * - disabled by default in every build, including production — there is no
  *   implicit "on in dev" behaviour to surprise a deployment;
  * - enabled only by setting the feature's env var to the exact string
- *   `true` at build time (the same convention as `VITE_E2E_DIAGNOSTICS`);
+ *   `true` at build time (the same convention as `NEXT_PUBLIC_E2E_DIAGNOSTICS`);
  * - loaded lazily by their entrypoints only when enabled, so a disabled
  *   feature contributes no module, worker, service worker, or interval to
  *   startup. See `App.tsx` and `experimentalFeatures.test.ts`, which pins
@@ -34,9 +35,9 @@ export interface ExperimentalFeatures {
 
 /** Build-time env var that explicitly enables each experimental feature. */
 export const EXPERIMENTAL_FEATURE_ENV_VARS: Record<ExperimentalFeature, string> = {
-  mesh: 'VITE_EXPERIMENTAL_MESH',
-  rollup: 'VITE_EXPERIMENTAL_ROLLUP',
-  crdtBridge: 'VITE_EXPERIMENTAL_CRDT_BRIDGE',
+  mesh: 'NEXT_PUBLIC_EXPERIMENTAL_MESH',
+  rollup: 'NEXT_PUBLIC_EXPERIMENTAL_ROLLUP',
+  crdtBridge: 'NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE',
 };
 
 /** Human-readable name used in disabled-state UI and diagnostics. */
@@ -62,7 +63,7 @@ export function resolveExperimentalFeatures(
 
 /** The switches for this build, resolved once from Vite's env. */
 export const experimentalFeatures: ExperimentalFeatures = resolveExperimentalFeatures(
-  import.meta.env ?? {},
+  publicEnv ?? {},
 );
 
 export function isExperimentalFeatureEnabled(feature: ExperimentalFeature): boolean {

@@ -19,9 +19,7 @@ interface WalletAdapter {
 // Standard Stellar BIP-32 derivation path (SEP-0005, account 0).
 const LEDGER_STELLAR_PATH = "44'/148'/0'";
 
-type LedgerTransport =
-  | Awaited<ReturnType<typeof import('@ledgerhq/hw-transport-webusb').default.request>>
-  | Awaited<ReturnType<typeof import('@ledgerhq/hw-transport-web-ble').default.open>>;
+type LedgerTransport = import('@ledgerhq/hw-transport').default;
 type StellarApp = import('@ledgerhq/hw-app-str').default;
 
 let transport: LedgerTransport | null = null;
@@ -46,7 +44,10 @@ async function openTransport(): Promise<LedgerTransport> {
   if (hasWebUSB()) {
     const TransportWebUSB = (await import('@ledgerhq/hw-transport-webusb')).default;
     // request() always triggers the browser's native device-picker prompt.
-    transport = await TransportWebUSB.request();
+    // Cast through `unknown`: `hw-transport-webusb` and `hw-transport` resolve to
+    // two hoisted copies of `@ledgerhq/logs`, whose nominal `LocalTracer` private
+    // field makes the otherwise-identical `Transport` types non-assignable.
+    transport = (await TransportWebUSB.request()) as unknown as LedgerTransport;
   } else if (hasWebBluetooth()) {
     const BluetoothTransport = (await import('@ledgerhq/hw-transport-web-ble')).default;
     const descriptor = await new Promise<any>((resolve, reject) => {

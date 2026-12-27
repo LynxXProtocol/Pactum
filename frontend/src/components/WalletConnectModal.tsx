@@ -1,3 +1,4 @@
+import { publicEnv } from '../lib/publicEnv';
 import React, { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import './WalletConnectModal.css';
@@ -37,8 +38,7 @@ function providerDisplayName(provider: WalletProvider | null): string {
 
 function isSocialLoginConfigured(): boolean {
   return Boolean(
-    typeof import.meta !== 'undefined' &&
-    String(import.meta.env?.VITE_WEB3AUTH_CLIENT_ID ?? '').trim(),
+    String(publicEnv.NEXT_PUBLIC_WEB3AUTH_CLIENT_ID ?? '').trim(),
   );
 }
 
@@ -56,7 +56,17 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
   } = useWallet();
   const [copied, setCopied] = React.useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const connectionRequested = useRef(false);
   const socialConfigured = isSocialLoginConfigured();
+
+  useEffect(() => {
+    if (!isOpen) {
+      connectionRequested.current = false;
+    } else if (isConnected && connectionRequested.current) {
+      connectionRequested.current = false;
+      onClose();
+    }
+  }, [isOpen, isConnected, onClose]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -119,6 +129,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
   };
 
   const handleConnect = async (wallet: WalletProvider) => {
+    connectionRequested.current = true;
     await connectWallet(wallet);
   };
 
@@ -422,7 +433,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
                 title={
                   socialConfigured
                     ? 'Open Web3Auth — Google, Apple, GitHub, or email'
-                    : 'Set VITE_WEB3AUTH_CLIENT_ID to enable social login'
+                    : 'Set NEXT_PUBLIC_WEB3AUTH_CLIENT_ID to enable social login'
                 }
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -616,7 +627,7 @@ export const WalletConnectModal: React.FC<WalletConnectModalProps> = ({ isOpen, 
               </span>
             </button>
 
-            {errorCode === 'NOT_INSTALLED' && !error?.includes('VITE_WEB3AUTH') && (
+            {errorCode === 'NOT_INSTALLED' && !error?.includes('NEXT_PUBLIC_WEB3AUTH') && (
               <a
                 href={FREIGHTER_HOMEPAGE}
                 target="_blank"

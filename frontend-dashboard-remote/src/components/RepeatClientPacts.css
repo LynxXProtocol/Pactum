@@ -1,0 +1,141 @@
+.repeat-pacts-panel h2 {
+  margin: 0 0 8px;
+  color: #0f172a;
+  font-size: 20px;
+}
+
+.repeat-pacts-panel p {
+  color: #475569;
+  line-height: 1.5;
+}
+
+.repeat-pacts-list {
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.repeat-pacts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.repeat-pacts-list li > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.repeat-pacts-list span,
+.repeat-pacts-list small {
+  overflow-wrap: anywhere;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.repeat-pacts-form,
+.repeat-pacts-result {
+  display: grid;
+  gap: 12px;
+}
+
+.repeat-pacts-form label,
+.repeat-pacts-result label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.repeat-pacts-form input,
+.repeat-pacts-form textarea,
+.repeat-pacts-result input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 400;
+}
+
+.repeat-pacts-form textarea {
+  resize: vertical;
+}
+
+.repeat-pacts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+
+.repeat-pacts-address {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.repeat-pacts-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.repeat-pacts-secondary {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.repeat-pacts-terms {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.repeat-pacts-terms > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 140px) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.repeat-pacts-terms dt {
+  color: #64748b;
+  font-weight: 600;
+}
+
+.repeat-pacts-terms dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: #0f172a;
+}
+
+.repeat-pacts-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 560px) {
+  .repeat-pacts-panel {
+    padding: 16px !important;
+  }
+
+  .repeat-pacts-list li {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}

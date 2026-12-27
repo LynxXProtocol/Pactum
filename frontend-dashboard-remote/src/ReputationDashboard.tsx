@@ -1,15 +1,22 @@
+import { publicEnv } from '../../frontend/src/lib/publicEnv';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import UserProfile from './components/UserProfile';
+import RepeatClientPacts from './components/RepeatClientPacts';
 import { fetchCommitments, exportCommitments } from './lib/api';
 import type { Commitment, Reputation, ExportFormat } from './lib/api';
 import { fetchVerifiedReputation, type ReputationIntegrity } from './lib/verifiedReputation';
 import { ShieldCheck, Clock, AlertTriangle, Layers } from 'lucide-react';
+import { computeDeterministicReputation } from '../../packages/domain/src/reputation';
 // Consumed from the host over Module Federation, not a local relative import: the host owns and
 // exposes the single WalletContext module instance so every remote reads the exact same Provider
 // state instead of bundling (and silently desyncing from) its own copy. See
 // docs/module-federation.md.
 import { useWallet } from 'host/WalletContext';
+// PACT-123 / #455: seller profile and sample-size presentation is owned by the host's
+// `features/pacts` module and exposed over Module Federation, so this remote never
+// re-implements the paid-history parser, privacy guard or legacy-separation rules.
+import SellerProfilePanel from 'host/SellerProfilePanel';
 // A plain npm import, unlike WalletContext above — @tanstack/react-query is marked as a `shared`
 // singleton in vite.config.ts, so Module Federation dedupes it at runtime instead of this remote
 // bundling its own copy. That match matters for more than bundle size: useQueryClient() reads
@@ -21,6 +28,7 @@ export interface ReputationDashboardProps {
   initialAddress?: string;
   onNavigateAddress?: (address: string) => void;
   onLaunchCreate?: () => void;
+  onPactSignIn?: () => Promise<void>;
 }
 
 // Fixed-height rows: unlike the exploratory demo-data version of this component, real
@@ -32,6 +40,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   initialAddress = '',
   onNavigateAddress,
   onLaunchCreate,
+  onPactSignIn,
 }) => {
   const [searchQuery, setSearchQuery] = useState(initialAddress);
   const [activeAddress, setActiveAddress] = useState(initialAddress);
@@ -70,9 +79,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   // a real remote's `useQuery`/`useMutation` calls would depend on.
   const contextQueryClient = useQueryClient();
   useEffect(() => {
-    // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
+    // NEXT_PUBLIC_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
     // via `vite preview` too. See frontend/src/contexts/WalletContext.tsx for the full rationale.
-    if (import.meta.env.VITE_E2E_DIAGNOSTICS === 'true') {
+    if (publicEnv.NEXT_PUBLIC_E2E_DIAGNOSTICS === 'true') {
       const w = window as unknown as Record<string, unknown>;
       w.__PACTUM_DASHBOARD_SEEN_WALLET_MODULE_ID__ = wallet.contextModuleId;
       w.__PACTUM_DASHBOARD_SEEN_QUERY_CLIENT__ = contextQueryClient;
@@ -119,19 +128,19 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
         page: pageNum,
         limit: itemsPerPage,
       };
-      if (!wallet.storageSession || wallet.address !== activeAddress) {
+      if (!wallet.authToken || wallet.address !== activeAddress) {
         setCommitments([]);
         setHasMore(false);
         return [];
       }
-      const data = await fetchCommitments(filters, signal, wallet.storageSession.token);
+      const data = await fetchCommitments(filters, signal, wallet.authToken);
 
       if (signal?.aborted) return;
       setCommitments((prev) => (isAppend ? [...prev, ...data] : data));
       setHasMore(data.length === itemsPerPage);
       return data;
     },
-    [activeAddress, statusFilter, wallet.address, wallet.storageSession],
+    [activeAddress, statusFilter, wallet.address, wallet.authToken],
   );
 
   const loadMore = React.useCallback(async () => {
@@ -160,10 +169,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
     setReputation(null);
     setReputationIntegrity(null);
     setSecurityWarning(null);
-    if (!activeAddress) {
-      setIsLoading(false);
-      return;
-    }
+    if (!activeAddress) { setIsLoading(false); return; }
     const controller = new AbortController();
     abortRef.current = controller;
     const signal = controller.signal;
@@ -201,7 +207,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
     initializeData();
 
     return () => controller.abort();
-  }, [activeAddress, statusFilter, loadCommitments]);
+  }, [activeAddress, statusFilter, loadCommitments, wallet.sessionEpoch]);
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -247,15 +253,21 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
   const calculatedPending = reputation
     ? reputation.total - (reputation.fulfilled + reputation.late + reputation.breached)
     : 0;
-  const fulfillmentRate = totalCount > 0 ? Math.round((fulfilledCount / totalCount) * 100) : 0;
+  const deterministicReputation = computeDeterministicReputation({
+    fulfilled: Math.max(0, Math.trunc(fulfilledCount)),
+    late: Math.max(0, Math.trunc(lateCount)),
+    breached: Math.max(0, Math.trunc(breachedCount)),
+  });
+  const sampleSize = deterministicReputation.sampleSize;
+  const fulfillmentRate = deterministicReputation.ratesPercent.onTimePercent;
   const strokeDashoffset = 226 - (226 * fulfillmentRate) / 100;
 
   const handleExport = async (format: ExportFormat) => {
-    if (isExporting || wallet.address !== activeAddress || !wallet.storageSession) return;
+    if (isExporting || !wallet.authToken || wallet.address !== activeAddress) return;
     setIsExporting(format);
     setExportError(null);
     try {
-      await exportCommitments(activeAddress, format, undefined, wallet.storageSession.token);
+      await exportCommitments(activeAddress, format, undefined, wallet.authToken);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Export failed. Please try again.';
       setExportError(message);
@@ -333,6 +345,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
       >
         {wallet.isConnected ? `Wallet: ${wallet.address}` : 'Wallet: not connected'}
       </div>
+
+      <RepeatClientPacts onSignIn={onPactSignIn} />
 
       {/* ── Search Bar Section ── */}
       <div
@@ -412,6 +426,8 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             Lookup Account
           </button>
         </form>
+
+
       </div>
 
       {/* ── Light Pastel Hero Identity Card ── */}
@@ -498,7 +514,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 letterSpacing: '0.06em',
               }}
             >
-              Reliability Score
+              On-Time Rate (Legacy Counters, n={sampleSize})
             </div>
             <div
               style={{
@@ -508,7 +524,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                   fulfillmentRate >= 70 ? '#16a34a' : fulfillmentRate >= 40 ? '#d97706' : '#dc2626',
               }}
             >
-              {totalCount > 0 ? `${fulfillmentRate}%` : 'N/A'}
+              {sampleSize > 0 ? `${fulfillmentRate}%` : 'N/A'}
             </div>
           </div>
           <div
@@ -551,6 +567,22 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* ── Policy-Verified Seller Profile (PACT-123 / #455) ── */}
+      <div
+        data-dashboard-section="seller-profile"
+        style={{
+          background: '#ffffff',
+          border: '1px solid #e2e8f0',
+          borderRadius: '24px',
+          padding: '24px',
+          marginBottom: '24px',
+          boxShadow: '0 2px 10px rgba(0,0,0,0.03)',
+          minWidth: 0,
+        }}
+      >
+        <SellerProfilePanel address={activeAddress} />
       </div>
 
       {/* ── Soft Pastel Scorecards Grid ── */}
@@ -910,9 +942,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <button
                 aria-label="Export as CSV"
                 onClick={() => handleExport('csv')}
-                disabled={
-                  isExporting !== null || wallet.address !== activeAddress || !wallet.storageSession
-                }
+                disabled={isExporting !== null || !wallet.authToken || wallet.address !== activeAddress}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -936,9 +966,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
               <button
                 aria-label="Export as PDF"
                 onClick={() => handleExport('pdf')}
-                disabled={
-                  isExporting !== null || wallet.address !== activeAddress || !wallet.storageSession
-                }
+                disabled={isExporting !== null || !wallet.authToken || wallet.address !== activeAddress}
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1026,7 +1054,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
           </div>
         )}
 
-        {/* Empty State Requirement: "{wallet.address !== activeAddress || !wallet.storageSession ? 'Private commitment history' : 'No commitments found for this address'}" */}
+        {/* Empty State Requirement: "{!wallet.authToken || wallet.address !== activeAddress ? 'Private commitment history' : 'No commitments found for this address'}" */}
         {commitments.length === 0 && !isLoading ? (
           <div style={{ padding: '72px 24px', textAlign: 'center' }}>
             <div
@@ -1049,9 +1077,7 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
             <h4
               style={{ fontSize: '18px', fontWeight: '500', color: '#30372a', margin: '0 0 6px 0' }}
             >
-              {wallet.address !== activeAddress || !wallet.storageSession
-                ? 'Private commitment history'
-                : 'No commitments found for this address'}
+              No commitments found for this address
             </h4>
             <p
               style={{
@@ -1061,11 +1087,9 @@ export const ReputationDashboard: React.FC<ReputationDashboardProps> = ({
                 margin: '0 auto 22px auto',
               }}
             >
-              {wallet.address !== activeAddress || !wallet.storageSession
-                ? 'Sign in with the account to view its commitment history.'
-                : 'This account currently has no indexed commitment activity.'}
+              {!wallet.authToken || wallet.address !== activeAddress ? 'Sign in with the account to view its history.' : 'No indexed commitments for this account yet.'}
             </p>
-            {onLaunchCreate && wallet.storageSession && (
+            {onLaunchCreate && (
               <button
                 onClick={onLaunchCreate}
                 style={{

@@ -10,16 +10,16 @@ import {
 
 /**
  * Focused component coverage for the experimental entrypoint states
- * (Issue #401). The test build sets no VITE_EXPERIMENTAL_* vars, so these
+ * (Issue #401). The test build sets no NEXT_PUBLIC_EXPERIMENTAL_* vars, so these
  * exercise the production-default disabled state: explicit, accessible,
  * diagnosable, and rendered without touching the feature itself (no wallet
  * connection required, plain wrapping text for narrow layouts).
  */
 describe('ExperimentalDisabledNotice', () => {
   it.each([
-    ['mesh', 'VITE_EXPERIMENTAL_MESH=true'],
-    ['rollup', 'VITE_EXPERIMENTAL_ROLLUP=true'],
-    ['crdtBridge', 'VITE_EXPERIMENTAL_CRDT_BRIDGE=true'],
+    ['mesh', 'NEXT_PUBLIC_EXPERIMENTAL_MESH=true'],
+    ['rollup', 'NEXT_PUBLIC_EXPERIMENTAL_ROLLUP=true'],
+    ['crdtBridge', 'NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE=true'],
   ] as const)('renders an accessible disabled state for %s', (feature, switchHint) => {
     const html = renderToStaticMarkup(<ExperimentalDisabledNotice feature={feature} />);
     expect(html).toContain('role="status"');

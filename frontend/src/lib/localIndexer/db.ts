@@ -1,4 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+import { formatOnChainId } from '@pactum/domain';
 
 import type { Commitment, CommitmentFilters } from '@/lib/api';
 
@@ -40,15 +41,17 @@ function getDb(): Promise<IDBPDatabase<PactumLocalIndexerDB>> {
         commitments.createIndex('by-issuer', 'issuer');
         commitments.createIndex('by-counterparty', 'counterparty');
         db.createObjectStore(META_STORE);
-      } else if (oldVersion < 2) {
+      } else if (oldVersion === 1) {
+        // Preserve existing cached records while replacing numeric IndexedDB keys
+        // with canonical decimal strings. The cursor remains valid during the upgrade transaction.
         const store = transaction.objectStore(COMMITMENTS_STORE);
         void (async () => {
           let cursor = await store.openCursor();
           while (cursor) {
-            const value = cursor.value;
-            if (typeof cursor.primaryKey === 'number') {
+            if (typeof cursor.key === 'number') {
+              const value = { ...cursor.value, id: formatOnChainId(cursor.key) };
               await cursor.delete();
-              await store.put({ ...value, id: String(cursor.primaryKey) });
+              await store.put(value);
             }
             cursor = await cursor.continue();
           }
@@ -78,11 +81,11 @@ export async function upsertCommitment(commitment: Commitment): Promise<void> {
  * commitment straight from the contract.
  */
 export async function patchCommitmentStatus(
-  id: string | number,
+  id: number | string,
   updates: { status: Commitment['status']; outcome?: Commitment['outcome'] },
 ): Promise<void> {
   const db = await getDb();
-  const existing = await db.get(COMMITMENTS_STORE, String(id));
+  const existing = await db.get(COMMITMENTS_STORE, formatOnChainId(id));
   if (!existing) return;
   await db.put(COMMITMENTS_STORE, {
     ...existing,
@@ -107,9 +110,7 @@ function matchesFilters(commitment: Commitment, filters: CommitmentFilters): boo
 export async function listCommitments(filters: CommitmentFilters = {}): Promise<Commitment[]> {
   const db = await getDb();
   const all = await db.getAll(COMMITMENTS_STORE);
-  const filtered = all
-    .filter((c) => matchesFilters(c, filters))
-    .sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? 1 : BigInt(a.id) > BigInt(b.id) ? -1 : 0));
+  const filtered = all.filter((c) => matchesFilters(c, filters)).sort((a, b) => { const left = BigInt(a.id); const right = BigInt(b.id); return left === right ? 0 : left > right ? -1 : 1; });
 
   if (!filters.limit) return filtered;
   const page = filters.page && filters.page > 0 ? filters.page : 1;

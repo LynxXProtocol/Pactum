@@ -2,28 +2,30 @@
   "name": "@pactum/next-frontend",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "26.x"
+  },
   "scripts": {
-    "dev": "next dev --webpack --hostname localhost -p 5001",
+    "dev": "next dev --webpack -p 3000",
     "build": "next build --webpack",
-    "start": "next start --hostname localhost -p 5001"
+    "start": "next start -p 3000"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.3.5",
+    "buffer": "^6.0.3",
+    "crypto-browserify": "^3.12.1",
     "next": "^16.0.0",
     "postcss": "^8.5.35",
+    "process": "^0.11.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "buffer": "6.0.3",
-    "process": "0.11.10",
-    "stream-browserify": "3.0.0",
-    "crypto-browserify": "3.12.1",
-    "util": "0.12.5"
+    "stream-browserify": "^3.0.0",
+    "util": "^0.12.5"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.3"
+    "typescript": "^5.9.3"
   }
 }

@@ -1,9 +1,10 @@
+import { publicEnv } from './publicEnv';
 import { browserTracingIntegration, captureException, init, withScope } from '@sentry/react';
 
 /**
  * Sentry frontend integration (Issue #210).
  *
- * Sentry is only initialised when a DSN is configured via `VITE_SENTRY_DSN`
+ * Sentry is only initialised when a DSN is configured via `NEXT_PUBLIC_SENTRY_DSN`
  * (see frontend/.env.example). This keeps development and CI behaviour
  * identical to before — no telemetry, no network calls, no behaviour change —
  * while giving production deployments professional crash reporting, React
@@ -79,7 +80,7 @@ export function scrubEvent(event: any, _hint: any): any {
 
 /** DSN read from the Vite environment, or an empty string when unset. */
 export function sentryDsn(): string {
-  return import.meta.env.VITE_SENTRY_DSN ?? '';
+  return publicEnv.NEXT_PUBLIC_SENTRY_DSN ?? '';
 }
 
 /**
@@ -96,8 +97,8 @@ export function initSentry(): boolean {
   try {
     init({
       dsn,
-      environment: import.meta.env.MODE,
-      release: import.meta.env.VITE_SENTRY_RELEASE || undefined,
+      environment: publicEnv.MODE,
+      release: publicEnv.NEXT_PUBLIC_SENTRY_RELEASE || undefined,
       integrations: [browserTracingIntegration()],
       tracesSampleRate: 0.2,
       beforeSend: scrubEvent,

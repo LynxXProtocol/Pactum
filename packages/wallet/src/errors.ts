@@ -52,3 +52,37 @@ export class AuthorityError extends Error {
 export function isAuthorityError(value: unknown): value is AuthorityError {
   return value instanceof AuthorityError;
 }
+
+/** Safe, typed failures from the wallet signing boundary. */
+export type WalletSigningErrorCode =
+  | 'DUPLICATE_SIGNING' | 'INTENT_MISMATCH' | 'INVALID_REQUEST' | 'INVALID_SIGNATURE'
+  | 'NETWORK_MISMATCH' | 'PROVIDER_UNAVAILABLE' | 'SIGNER_MISMATCH' | 'SIGNING_FAILED'
+  | 'STALE_TRANSACTION' | 'UNSUPPORTED_METHOD' | 'UNSUPPORTED_PROVIDER' | 'USER_REJECTED';
+
+export class WalletSigningError extends Error {
+  readonly code: WalletSigningErrorCode;
+  readonly provider?: string;
+  readonly method?: string;
+  readonly details: Readonly<Record<string, unknown>>;
+  readonly actions: readonly string[];
+
+  constructor(code: WalletSigningErrorCode, message: string, options: {
+    provider?: string; method?: string; details?: Record<string, unknown>; actions?: readonly string[];
+  } = {}) {
+    super(message);
+    this.name = 'WalletSigningError';
+    this.code = code;
+    this.provider = options.provider;
+    this.method = options.method;
+    this.details = options.details ?? {};
+    this.actions = options.actions ?? [];
+  }
+}
+
+export function isWalletSigningError(value: unknown): value is WalletSigningError {
+  return value instanceof WalletSigningError;
+}
+
+export function isUserRejectionMessage(message: string): boolean {
+  return /reject|denied|declined|cancelled|canceled/i.test(message);
+}

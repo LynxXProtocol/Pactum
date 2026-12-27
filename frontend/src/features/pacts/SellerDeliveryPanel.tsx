@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
-import type { ProofDeliveryRevision, DeliverySubmission, UploadableFile } from './types';
+import type {
+  DeliveryRevision,
+  DeliverySubmission,
+  UploadableFile,
+} from './types';
 import {
   createHttpDeliveryTransport,
   idempotencyKey,
@@ -100,7 +104,7 @@ export interface SellerDeliveryViewProps {
   onCancelConfirm?: () => void;
   onConfirm?: () => void;
   onDismissNotice?: () => void;
-  onOpenEvidence?: (revision: ProofDeliveryRevision) => void;
+  onOpenEvidence?: (revision: DeliveryRevision) => void;
   localError?: string | null;
 }
 
@@ -179,7 +183,8 @@ export function SellerDeliveryView({
     sellerAddress,
     pactId,
   } = state;
-  const selectedRevision = submission?.revisions.find((r) => r.id === selectedRevisionId) ?? null;
+  const selectedRevision =
+    submission?.revisions.find((r) => r.id === selectedRevisionId) ?? null;
   const canConfirmDraft = isDraftRevision(submission, selectedRevisionId);
   const isSubmitted = submission?.status === 'submitted' || submission?.status === 'accepted';
   const history = submission ? [...submission.revisions].reverse() : [];
@@ -198,13 +203,7 @@ export function SellerDeliveryView({
         >
           <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: 0 }}>Proof of delivery · Pact #{pactId}</h3>
-            <p
-              style={{
-                margin: '4px 0 0',
-                fontSize: '12px',
-                color: 'var(--text-secondary, #64748b)',
-              }}
-            >
+            <p style={{ margin: '4px 0 0', fontSize: '12px', color: 'var(--text-secondary, #64748b)' }}>
               Seller {truncateAddress(sellerAddress)} · private evidence stays behind authenticated
               access.
             </p>
@@ -288,10 +287,7 @@ export function SellerDeliveryView({
         )}
 
         {!submission && (
-          <div
-            role="status"
-            style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: '10px' }}
-          >
+          <div role="status" style={{ padding: '10px 12px', background: '#f8fafc', borderRadius: '10px' }}>
             <strong>No proof of delivery yet.</strong>
             <div style={{ fontSize: '13px', color: 'var(--text-secondary, #475569)' }}>
               Upload the first revision. It stays a draft until you explicitly confirm it.
@@ -320,14 +316,7 @@ export function SellerDeliveryView({
         )}
 
         {/* Upload form */}
-        <div
-          style={{
-            display: 'grid',
-            gap: '8px',
-            borderTop: '1px solid var(--border, #e2e8f0)',
-            paddingTop: '12px',
-          }}
-        >
+        <div style={{ display: 'grid', gap: '8px', borderTop: '1px solid var(--border, #e2e8f0)', paddingTop: '12px' }}>
           <label htmlFor="delivery-evidence-file" style={{ fontWeight: 700, fontSize: '13px' }}>
             {submission ? 'Upload a new revision' : 'Upload evidence'}
           </label>
@@ -441,14 +430,7 @@ export function SellerDeliveryView({
                       overflowWrap: 'anywhere',
                     }}
                   >
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        gap: '6px',
-                        alignItems: 'center',
-                      }}
-                    >
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
                       <strong>Revision #{revision.number}</strong>
                       <span
                         style={badgeStyle(
@@ -572,29 +554,15 @@ export function SellerDeliveryView({
             </h3>
             <p style={{ margin: 0, fontSize: '13px' }}>
               You are about to submit <strong>Revision #{selectedRevision.number}</strong> with{' '}
-              <strong>{selectedRevision.evidence.fileName}</strong> (
-              {formatBytes(selectedRevision.evidence.sizeBytes)}).
+              <strong>{selectedRevision.evidence.fileName}</strong> ({formatBytes(selectedRevision.evidence.sizeBytes)}).
             </p>
-            <p
-              style={{
-                margin: 0,
-                fontSize: '13px',
-                color: '#92400e',
-                background: '#fffbeb',
-                border: '1px solid #fde68a',
-                borderRadius: '8px',
-                padding: '10px',
-              }}
-            >
-              After you confirm, this revision is submitted to the counterparty and cannot be
-              edited. Upload a new revision to correct it.
+            <p style={{ margin: 0, fontSize: '13px', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px' }}>
+              After you confirm, this revision is submitted to the counterparty and cannot be edited. Upload a new revision to correct it.
             </p>
             <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-secondary, #64748b)' }}>
               Evidence stays private and is available only through authenticated access.
             </p>
-            <div
-              style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-end' }}
-            >
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'flex-end' }}>
               <button
                 type="button"
                 style={buttonStyle}
@@ -605,10 +573,7 @@ export function SellerDeliveryView({
               </button>
               <button
                 type="button"
-                style={{
-                  ...primaryButtonStyle,
-                  opacity: confirm.status === 'confirming' ? 0.65 : 1,
-                }}
+                style={{ ...primaryButtonStyle, opacity: confirm.status === 'confirming' ? 0.65 : 1 }}
                 onClick={onConfirm}
                 disabled={confirm.status === 'confirming'}
               >
@@ -668,6 +633,7 @@ export default function SellerDeliveryPanel({
     }
     load();
     return () => loadAbortRef.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pactId, sellerAddress, transportImpl]);
 
   useEffect(() => {
@@ -743,7 +709,7 @@ export default function SellerDeliveryPanel({
       .catch((error: unknown) => dispatch({ type: 'CONFIRM_FAILED', error }));
   };
 
-  const handleOpenEvidence = (revision: ProofDeliveryRevision) => {
+  const handleOpenEvidence = (revision: DeliveryRevision) => {
     if (!sellerAddress) return;
     transportImpl
       .openPrivateEvidence({

@@ -20,9 +20,7 @@
       "get": {
         "summary": "Service Health Check",
         "description": "Returns the health status and current server timestamp.",
-        "tags": [
-          "System"
-        ],
+        "tags": ["System"],
         "responses": {
           "200": {
             "description": "Service is operational",
@@ -40,10 +38,7 @@
                       "format": "date-time"
                     }
                   },
-                  "required": [
-                    "status",
-                    "timestamp"
-                  ]
+                  "required": ["status", "timestamp"]
                 }
               }
             }
@@ -55,9 +50,7 @@
       "get": {
         "summary": "Service Readiness Probe",
         "description": "Reports whether the API can serve traffic. Returns 200 only when every configured dependency is reachable, and 503 otherwise. A configured Redis cluster that failed to initialize is reported as down (never as ready); an unconfigured Redis is reported as skipped. Compose gates dependent services on this endpoint.",
-        "tags": [
-          "System"
-        ],
+        "tags": ["System"],
         "responses": {
           "200": {
             "description": "All configured dependencies are reachable",
@@ -68,42 +61,28 @@
                   "properties": {
                     "status": {
                       "type": "string",
-                      "enum": [
-                        "ready"
-                      ]
+                      "enum": ["ready"]
                     },
                     "checks": {
                       "type": "object",
                       "properties": {
                         "redis": {
                           "type": "string",
-                          "enum": [
-                            "ok",
-                            "skipped"
-                          ]
+                          "enum": ["ok", "skipped"]
                         },
                         "postgres": {
                           "type": "string",
-                          "enum": [
-                            "ok"
-                          ]
+                          "enum": ["ok"]
                         }
                       },
-                      "required": [
-                        "redis",
-                        "postgres"
-                      ]
+                      "required": ["redis", "postgres"]
                     },
                     "timestamp": {
                       "type": "string",
                       "format": "date-time"
                     }
                   },
-                  "required": [
-                    "status",
-                    "checks",
-                    "timestamp"
-                  ]
+                  "required": ["status", "checks", "timestamp"]
                 }
               }
             }
@@ -117,44 +96,28 @@
                   "properties": {
                     "status": {
                       "type": "string",
-                      "enum": [
-                        "not_ready"
-                      ]
+                      "enum": ["not_ready"]
                     },
                     "checks": {
                       "type": "object",
                       "properties": {
                         "redis": {
                           "type": "string",
-                          "enum": [
-                            "ok",
-                            "down",
-                            "skipped"
-                          ]
+                          "enum": ["ok", "down", "skipped"]
                         },
                         "postgres": {
                           "type": "string",
-                          "enum": [
-                            "ok",
-                            "down"
-                          ]
+                          "enum": ["ok", "down"]
                         }
                       },
-                      "required": [
-                        "redis",
-                        "postgres"
-                      ]
+                      "required": ["redis", "postgres"]
                     },
                     "timestamp": {
                       "type": "string",
                       "format": "date-time"
                     }
                   },
-                  "required": [
-                    "status",
-                    "checks",
-                    "timestamp"
-                  ]
+                  "required": ["status", "checks", "timestamp"]
                 }
               }
             }
@@ -166,9 +129,7 @@
       "get": {
         "summary": "Prometheus Metrics Scraping Endpoint",
         "description": "Exposes Prometheus system and application metrics.",
-        "tags": [
-          "System"
-        ],
+        "tags": ["System"],
         "responses": {
           "200": {
             "description": "Prometheus metrics",
@@ -187,9 +148,7 @@
       "get": {
         "summary": "List Commitments",
         "description": "Fetch and filter commitments across actors, status, or templates.",
-        "tags": [
-          "Commitments"
-        ],
+        "tags": ["Commitments"],
         "parameters": [
           {
             "name": "template",
@@ -198,12 +157,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "Freeform",
-                "RefundDeposit",
-                "SLAGuarantee",
-                "MilestoneCheckIn"
-              ]
+              "enum": ["Freeform", "RefundDeposit", "SLAGuarantee", "MilestoneCheckIn"]
             }
           },
           {
@@ -262,9 +216,7 @@
       "post": {
         "summary": "Create Commitment",
         "description": "Create a new on-chain or off-chain commitment.",
-        "tags": [
-          "Commitments"
-        ],
+        "tags": ["Commitments"],
         "requestBody": {
           "required": true,
           "content": {
@@ -322,9 +274,7 @@
       "get": {
         "summary": "Get Commitment by ID",
         "description": "Retrieve detailed state of a commitment by ID.",
-        "tags": [
-          "Commitments"
-        ],
+        "tags": ["Commitments"],
         "parameters": [
           {
             "name": "id",
@@ -359,9 +309,7 @@
       "put": {
         "summary": "Update Commitment by ID",
         "description": "Update the parameters or state of an existing commitment.",
-        "tags": [
-          "Commitments"
-        ],
+        "tags": ["Commitments"],
         "parameters": [
           {
             "name": "id",
@@ -408,9 +356,7 @@
       "get": {
         "summary": "Get Account Reputation",
         "description": "Query trust score and reputation summary for a Stellar address.",
-        "tags": [
-          "Reputation"
-        ],
+        "tags": ["Reputation"],
         "parameters": [
           {
             "name": "address",
@@ -450,9 +396,18 @@
     "/reputation/export/certificate": {
       "post": {
         "summary": "Export Reputation Certificate (Verifiable Credential)",
-        "description": "Generates a KMS-signed Verifiable Credential token for a DID.",
-        "tags": [
-          "Reputation"
+        "description": "Generates a KMS-signed Verifiable Credential containing verified reputation data. PACT-088: Credentials now derive from verified facts only (on-chain trust score + PACT-005 paid-history evaluation). Requires authentication and ownership of the address.",
+        "tags": ["Reputation"],
+        "parameters": [
+          {
+            "name": "X-Pactum-Actor-Address",
+            "in": "header",
+            "required": true,
+            "description": "Authenticated Stellar address of the caller (must match body address)",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -461,27 +416,21 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "did": {
+                  "address": {
                     "type": "string",
-                    "example": "did:pactum:GABC123..."
-                  },
-                  "trustScore": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 100
+                    "pattern": "^G[A-Z2-7]{55}$",
+                    "example": "GABC123...",
+                    "description": "Stellar address to generate certificate for"
                   }
                 },
-                "required": [
-                  "did",
-                  "trustScore"
-                ]
+                "required": ["address"]
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Certificate generated successfully",
+            "description": "Certificate generated successfully with verified data",
             "content": {
               "application/json": {
                 "schema": {
@@ -491,23 +440,53 @@
                       "type": "string"
                     },
                     "certificate": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "JWT-encoded W3C Verifiable Credential"
+                    },
+                    "verifiedData": {
+                      "type": "object",
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "trustScore": {
+                          "type": "number",
+                          "nullable": true,
+                          "description": "On-chain trust score (null if archived or unavailable)"
+                        },
+                        "paidHistoryEligible": {
+                          "type": "boolean"
+                        },
+                        "policyVersion": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid Stellar address format"
+          },
+          "401": {
+            "description": "Missing authentication header"
+          },
+          "403": {
+            "description": "Caller does not own the requested address"
+          },
+          "500": {
+            "description": "Failed to generate certificate"
           }
         }
       }
     },
-    "/api/analytics": {
-      "get": {
+    "/pacts": {
+      "post": {
         "summary": "Get Network Analytics",
         "description": "Aggregated analytics for commitments, volumes, and dispute ratios.",
-        "tags": [
-          "Analytics"
-        ],
+        "tags": ["Analytics"],
         "responses": {
           "200": {
             "description": "Network analytics",
@@ -526,9 +505,7 @@
       "post": {
         "summary": "Submit Delivery Revision (Seller)",
         "description": "Records an immutable delivery revision for a funded payment pact. Requires Seller role via X-Actor-Address and an Idempotency-Key.",
-        "tags": [
-          "Payment Pacts"
-        ],
+        "tags": ["Payment Pacts"],
         "security": [
           {
             "ActorAddress": []
@@ -664,9 +641,7 @@
       "post": {
         "summary": "Approve Delivery Revision (Buyer)",
         "description": "Binds buyer approval to an exact delivery revision and contentDigest. Requires Buyer role via X-Actor-Address.",
-        "tags": [
-          "Payment Pacts"
-        ],
+        "tags": ["Payment Pacts"],
         "security": [
           {
             "ActorAddress": []
@@ -779,9 +754,7 @@
       "get": {
         "summary": "Assess Deadline Escalation Eligibility",
         "description": "Deterministically assesses whether a pact is past dueAt + accepted policy graceSeconds and eligible for buyer escalation.",
-        "tags": [
-          "Payment Pacts"
-        ],
+        "tags": ["Payment Pacts"],
         "parameters": [
           {
             "name": "pactId",
@@ -818,9 +791,7 @@
       "post": {
         "summary": "Open Deadline Escalation (Buyer)",
         "description": "Opens a buyer deadline escalation (refund or dispute) once dueAt + graceSeconds has elapsed.",
-        "tags": [
-          "Payment Pacts"
-        ],
+        "tags": ["Payment Pacts"],
         "security": [
           {
             "ActorAddress": []
@@ -914,9 +885,7 @@
       "post": {
         "summary": "Withdraw Deadline Escalation (Buyer)",
         "description": "Withdraws an open deadline escalation for a payment pact.",
-        "tags": [
-          "Payment Pacts"
-        ],
+        "tags": ["Payment Pacts"],
         "security": [
           {
             "ActorAddress": []
@@ -1014,27 +983,15 @@
             "minimum": 0
           }
         },
-        "required": [
-          "issuer",
-          "counterparty",
-          "terms_hash",
-          "due_at"
-        ]
+        "required": ["issuer", "counterparty", "terms_hash", "due_at"]
       },
       "ApiError": {
         "type": "object",
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "properties": {
           "error": {
             "type": "object",
-            "required": [
-              "code",
-              "message",
-              "status",
-              "correlationId"
-            ],
+            "required": ["code", "message", "status", "correlationId"],
             "properties": {
               "code": {
                 "type": "string"
@@ -1058,11 +1015,7 @@
       },
       "SubmitDeliveryRequest": {
         "type": "object",
-        "required": [
-          "expectedRevision",
-          "content",
-          "evidence"
-        ],
+        "required": ["expectedRevision", "content", "evidence"],
         "properties": {
           "expectedRevision": {
             "type": "integer",
@@ -1092,9 +1045,7 @@
       },
       "ApproveDeliveryRequest": {
         "type": "object",
-        "required": [
-          "contentDigest"
-        ],
+        "required": ["contentDigest"],
         "properties": {
           "contentDigest": {
             "type": "string",
@@ -1107,10 +1058,7 @@
         "properties": {
           "remedy": {
             "type": "string",
-            "enum": [
-              "refund",
-              "dispute"
-            ]
+            "enum": ["refund", "dispute"]
           }
         }
       },
@@ -1159,11 +1107,7 @@
       },
       "DeliverySubmissionResponse": {
         "type": "object",
-        "required": [
-          "correlationId",
-          "duplicate",
-          "revision"
-        ],
+        "required": ["correlationId", "duplicate", "revision"],
         "properties": {
           "correlationId": {
             "type": "string"
@@ -1178,13 +1122,7 @@
       },
       "DeliveryApproval": {
         "type": "object",
-        "required": [
-          "pactId",
-          "revision",
-          "buyer",
-          "contentDigest",
-          "approvedAt"
-        ],
+        "required": ["pactId", "revision", "buyer", "contentDigest", "approvedAt"],
         "properties": {
           "pactId": {
             "type": "string"
@@ -1205,11 +1143,7 @@
       },
       "DeliveryApprovalResponse": {
         "type": "object",
-        "required": [
-          "correlationId",
-          "duplicate",
-          "approval"
-        ],
+        "required": ["correlationId", "duplicate", "approval"],
         "properties": {
           "correlationId": {
             "type": "string"
@@ -1270,21 +1204,13 @@
           },
           "deliveryState": {
             "type": "string",
-            "enum": [
-              "no_delivery",
-              "awaiting_approval",
-              "approval_stale",
-              "approved"
-            ]
+            "enum": ["no_delivery", "awaiting_approval", "approval_stale", "approved"]
           },
           "remedies": {
             "type": "array",
             "items": {
               "type": "string",
-              "enum": [
-                "refund",
-                "dispute"
-              ]
+              "enum": ["refund", "dispute"]
             }
           },
           "policyId": {
@@ -1301,10 +1227,7 @@
       },
       "DeadlineAssessmentResponse": {
         "type": "object",
-        "required": [
-          "correlationId",
-          "assessment"
-        ],
+        "required": ["correlationId", "assessment"],
         "properties": {
           "correlationId": {
             "type": "string"
@@ -1341,10 +1264,7 @@
           },
           "remedy": {
             "type": "string",
-            "enum": [
-              "refund",
-              "dispute"
-            ]
+            "enum": ["refund", "dispute"]
           },
           "dueAt": {
             "type": "integer"
@@ -1371,16 +1291,11 @@
           },
           "reputationEffect": {
             "type": "string",
-            "enum": [
-              "none"
-            ]
+            "enum": ["none"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "open",
-              "withdrawn"
-            ]
+            "enum": ["open", "withdrawn"]
           },
           "withdrawnAt": {
             "type": "integer",
@@ -1390,11 +1305,7 @@
       },
       "EscalationResponse": {
         "type": "object",
-        "required": [
-          "correlationId",
-          "duplicate",
-          "escalation"
-        ],
+        "required": ["correlationId", "duplicate", "escalation"],
         "properties": {
           "correlationId": {
             "type": "string"
@@ -1409,10 +1320,7 @@
       },
       "EscalationWithdrawResponse": {
         "type": "object",
-        "required": [
-          "correlationId",
-          "escalation"
-        ],
+        "required": ["correlationId", "escalation"],
         "properties": {
           "correlationId": {
             "type": "string"

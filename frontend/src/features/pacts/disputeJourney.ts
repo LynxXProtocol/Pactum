@@ -2,7 +2,7 @@ import type {
   EvidencePermission,
   MoneyStatus,
   ParticipantRole,
-} from './types';
+} from './disputeTypes';
 
 export function deriveParticipantRole(
   viewerAddress: string | null | undefined,

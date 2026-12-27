@@ -1,0 +1,102 @@
+{
+  "incidentPlan": {
+    "incidentId": "INC-2026-12-18-PILOT-01",
+    "network": "testnet",
+    "badReleaseTag": "v1.4.2-rc1",
+    "rollbackTargetTag": "v1.4.1",
+    "ownership": {
+      "incidentCommander": "oncall-sre-primary",
+      "intakePauseOwner": "pause-guardian-ops",
+      "reconciliationOwner": "settlement-indexer-ops",
+      "userCommsOwner": "developer-relations-support"
+    },
+    "appRollback": {
+      "services": ["api", "ui", "indexer", "ttl-monitor"],
+      "databaseMigrationPolicy": "additive-only",
+      "mutatesOnChainEscrow": false
+    },
+    "contractUpgrade": {
+      "involved": true,
+      "timelockDelaySeconds": 604800,
+      "recoveryAction": "guardian_cancel_queued_proposal"
+    },
+    "intakeControls": {
+      "pauseNewIntake": true,
+      "keepExitsOpen": true,
+      "keepTtlMonitorActive": true
+    }
+  },
+  "expectedUnsettledTotalStroops": "210000000",
+  "canonicalEscrows": [
+    {
+      "pactId": "pactum:testnet:funded:0101",
+      "unsettledAmount": "100000000"
+    },
+    {
+      "pactId": "pactum:testnet:disputed:0102",
+      "unsettledAmount": "60000000"
+    },
+    {
+      "pactId": "pactum:testnet:partial:0103",
+      "unsettledAmount": "50000000"
+    }
+  ],
+  "degradedChainEvents": [
+    {
+      "eventId": "ev-101-fund",
+      "ledger": 1001,
+      "pactId": "pactum:testnet:funded:0101",
+      "asset": "XLM",
+      "type": "pact.funded",
+      "amount": "100000000",
+      "approvedSource": true
+    },
+    {
+      "eventId": "ev-102-fund",
+      "ledger": 1002,
+      "pactId": "pactum:testnet:disputed:0102",
+      "asset": "XLM",
+      "type": "pact.funded",
+      "amount": "60000000",
+      "approvedSource": true
+    }
+  ],
+  "reconciledChainEvents": [
+    {
+      "eventId": "ev-101-fund",
+      "ledger": 1001,
+      "pactId": "pactum:testnet:funded:0101",
+      "asset": "XLM",
+      "type": "pact.funded",
+      "amount": "100000000",
+      "approvedSource": true
+    },
+    {
+      "eventId": "ev-102-fund",
+      "ledger": 1002,
+      "pactId": "pactum:testnet:disputed:0102",
+      "asset": "XLM",
+      "type": "pact.funded",
+      "amount": "60000000",
+      "approvedSource": true
+    },
+    {
+      "eventId": "ev-103-fund",
+      "ledger": 1003,
+      "pactId": "pactum:testnet:partial:0103",
+      "asset": "XLM",
+      "type": "pact.funded",
+      "amount": "80000000",
+      "approvedSource": true
+    },
+    {
+      "eventId": "ev-103-settle",
+      "ledger": 1004,
+      "pactId": "pactum:testnet:partial:0103",
+      "asset": "XLM",
+      "type": "pact.settled",
+      "amount": "30000000",
+      "approvedSource": true
+    }
+  ]
+}

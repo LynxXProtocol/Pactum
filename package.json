@@ -5,13 +5,12 @@
   "description": "Pactum Trust Layer Monorepo",
   "packageManager": "npm@10.9.9",
   "engines": {
-    "node": ">=22.22.0 <23",
+    "node": ">=26.15.1 <27",
     "npm": "10.9.9"
   },
   "workspaces": [
     "backend",
     "frontend",
-    "frontend-next",
     "frontend-dashboard-remote",
     "frontend-wizard-remote",
     "sdk/js",
@@ -20,7 +19,8 @@
     "packages/domain",
     "packages/settlement",
     "evm",
-    "zk"
+    "zk",
+    "frontend-next"
   ],
   "scripts": {
     "lint": "eslint \"**/*.{ts,tsx,js,jsx}\" --ignore-path .eslintignore",
@@ -31,7 +31,12 @@
     "test:ids": "node scripts/ci/check-numeric-ids.test.mjs",
     "prepare": "husky || true",
     "check:reproducible": "node scripts/ci/check-reproducible-installs.mjs",
-    "test:reproducible": "node --test scripts/ci/check-reproducible-installs.test.mjs"
+    "test:reproducible": "node --test scripts/ci/check-reproducible-installs.test.mjs",
+    "check:handbook": "node scripts/ci/check-operations-handbook.mjs",
+    "test:handbook": "node --test scripts/ci/check-operations-handbook.test.mjs",
+    "check:manifests": "node config/networks/validate.mjs check",
+    "test:manifests": "node --test config/networks/validate.test.mjs",
+    "generate:abi": "node config/networks/validate.mjs generate-abi"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.75.0",
@@ -40,8 +45,8 @@
     "husky": "^9.0.0",
     "lint-staged": "^15.2.0",
     "prettier": "^3.10.3",
-    "typescript": "^5.4.0",
-    "yjs": "^13.6.33"
+    "tinyspy": "^4.0.6",
+    "typescript": "^5.4.0"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [
@@ -53,6 +58,17 @@
     ]
   },
   "overrides": {
-    "lodash": "^4.18.1"
+    "lodash": "^4.18.1",
+    "@jridgewell/sourcemap-codec": "^1.6.0",
+    "@ledgerhq/logs": "6.19.0",
+    "ws@^8": "^8.23.4",
+    "@reown/appkit-wallet": {
+      "zod": "4.6.7"
+    },
+    "undici": "^6.29.2",
+    "semver@^7": "^7.8.6",
+    "uuid@<11": "^11.1.1",
+    "axios": "^1.23.0",
+    "es-toolkit@^1": "^1.53.1"
   }
 }

@@ -37,13 +37,7 @@ function makeRequest(
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }> {
   return new Promise((resolve, reject) => {
     const addr = server.address() as { port: number };
-    const options = {
-      hostname: '127.0.0.1',
-      port: addr.port,
-      path,
-      method: 'GET',
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    };
+    const options = { hostname: '127.0.0.1', port: addr.port, path, method: 'GET', headers: token ? { Authorization: `Bearer ${token}` } : {} };
 
     const req = http.request(options, (res) => {
       const chunks: Buffer[] = [];
@@ -74,12 +68,9 @@ before(async () => {
 
   // Dynamically import *after* mocking
   const express = (await import('express')).default;
-  const { createExportRouter } = await import('./export');
+  const { createExportRouter } = require('./export') as typeof import('./export');
   const exportRouter = createExportRouter({
-    authenticateToken: async (token: string) => ({
-      primaryAddress: token === 'test' ? VALID_ADDRESS : 'G' + 'B'.repeat(55),
-      linkedAddresses: [],
-    }),
+    authenticateToken: async (token: string) => ({ primaryAddress: token === 'test' ? VALID_ADDRESS : 'G' + 'B'.repeat(55), linkedAddresses: [] }),
   } as unknown as import('../auth').AuthService);
 
   const app = express();
@@ -97,14 +88,8 @@ after(() => {
 
 describe('GET /commitments/export/:address', () => {
   it('rejects anonymous and unrelated wallet exports', async () => {
-    assert.equal(
-      (await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, null)).status,
-      401,
-    );
-    assert.equal(
-      (await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, 'other')).status,
-      403,
-    );
+    assert.equal((await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, null)).status, 401);
+    assert.equal((await makeRequest(server, `/commitments/export/${VALID_ADDRESS}`, 'other')).status, 403);
   });
 
   describe('input validation', () => {

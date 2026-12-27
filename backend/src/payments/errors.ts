@@ -13,6 +13,7 @@ export type ApplicationErrorCode =
   | 'SERVICE_UNAVAILABLE'
   | 'TRANSACTION_FAILED'
   | 'IDEMPOTENCY_KEY_REQUIRED'
+  | 'EVIDENCE_REFERENCE_INVALID'
   | 'INTERNAL_ERROR';
 
 export interface ApiErrorBody {
@@ -70,6 +71,8 @@ const APP_SAFE_MESSAGES: Readonly<Partial<Record<ApplicationErrorCode, string>>>
   SERVICE_UNAVAILABLE: 'The service is temporarily unavailable. Please retry shortly.',
   TRANSACTION_FAILED: 'Blockchain transaction submission failed.',
   IDEMPOTENCY_KEY_REQUIRED: 'An Idempotency-Key header or idempotencyKey field is required.',
+  EVIDENCE_REFERENCE_INVALID:
+    'Every evidence id must name evidence the pact seller uploaded to this pact.',
   INTERNAL_ERROR: 'An unexpected internal error occurred.',
 };
 
@@ -83,6 +86,7 @@ const APP_STATUS_BY_CODE: Readonly<Partial<Record<ApplicationErrorCode, number>>
   SERVICE_UNAVAILABLE: 503,
   TRANSACTION_FAILED: 502,
   IDEMPOTENCY_KEY_REQUIRED: 400,
+  EVIDENCE_REFERENCE_INVALID: 422,
   INTERNAL_ERROR: 500,
 };
 
@@ -117,12 +121,7 @@ export class AppError extends Error {
     details?: Record<string, unknown>;
     cause?: unknown;
   }) {
-    super(
-      options.internalMessage ??
-        options.safeMessage ??
-        APP_SAFE_MESSAGES[options.code] ??
-        'Payment pact operation rejected.',
-    );
+    super(options.internalMessage ?? options.safeMessage ?? APP_SAFE_MESSAGES[options.code]);
     this.name = 'AppError';
     this.code = options.code;
     this.status = options.status ?? APP_STATUS_BY_CODE[options.code] ?? 500;
@@ -176,7 +175,7 @@ export function toAppError(err: unknown): AppError {
       safeMessage: APP_SAFE_MESSAGES.VALIDATION_ERROR,
       internalMessage: err.message,
       details: {
-        fields: err.errors.map((issue) => ({
+        fields: err.issues.map((issue) => ({
           field: issue.path.join('.'),
           message: issue.message,
         })),

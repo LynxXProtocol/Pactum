@@ -200,7 +200,10 @@ describe('PaymentPactService HTTP Integration (PACT-021)', () => {
       });
       assert.equal(approve2.status, 200);
       assert.equal(((await approve2.json()) as any).approval.revision, 2);
-      assert.equal(ctx.service.ledger.getSettlementApprovalState('pact-int-001').status, 'approved');
+      assert.equal(
+        (await ctx.service.getSettlementApprovalState('pact-int-001')).status,
+        'approved',
+      );
     } finally {
       await ctx.close();
     }

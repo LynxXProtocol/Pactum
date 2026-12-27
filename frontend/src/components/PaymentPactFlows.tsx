@@ -30,10 +30,39 @@ import type {
   ScreenId,
 } from '../lib/paymentPactFlow';
 import './PaymentPactFlows.css';
+import { parseLocalDateTime } from '../lib/deadlinePresentation';
+import {
+  buildTransactionPreview,
+  DISPUTE_STAKE_AMOUNT_RAW,
+  type MoneyAction,
+} from '../lib/transactionPreview';
+import { TransactionPreviewSummary } from '../features/pacts/components/TransactionPreviewDialog';
+import { StatusBadge } from './StatusBadge';
+import { resolveMobileFlowPaymentState } from '../lib/statusPresentation';
 
-const DEFAULT_DELIVER_BY = new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000)
-  .toISOString()
-  .slice(0, 16);
+/** Decimal fixture amount -> exact atomic amount (7 decimals), no floats. */
+function toAtomicAmount(decimal: string): string {
+  const [whole, frac = ''] = decimal.split('.');
+  return `${whole}${frac.padEnd(7, '0').slice(0, 7)}`.replace(/^0+(?=\d)/, '');
+}
+
+const PREVIEW_ACTIONS: Partial<Record<PactAction, MoneyAction>> = {
+  create: 'create',
+  accept: 'accept',
+  fund: 'fund',
+  submit: 'submit_delivery',
+  approve: 'approve_release',
+  refund: 'refund',
+  dispute: 'dispute',
+};
+
+function toLocalDateTimeValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+// Use local calendar fields so the default keeps the same instant when parsed back.
+const DEFAULT_DELIVER_BY = toLocalDateTimeValue(new Date((FIXTURE_NOW + 5 * DAY_SECONDS) * 1000));
 
 const SCENARIO_TONE: Record<FlowScenario, string> = {
   ready: 'ready',
@@ -71,11 +100,14 @@ function statusTone(status: Pact['status']): string {
 }
 
 function StatusChip({ status }: { status: Pact['status'] }) {
+  const { paymentState } = resolveMobileFlowPaymentState(status);
   return (
-    <span className={`pact-chip tone-${statusTone(status)}`}>
-      <span className="pact-chip-dot" aria-hidden="true" />
-      {status}
-    </span>
+    <StatusBadge
+      status={paymentState}
+      label={status}
+      size="sm"
+      className={`pact-chip tone-${statusTone(status)}`}
+    />
   );
 }
 
@@ -94,8 +126,8 @@ function parseInitialScenario(value: string | null): FlowScenario {
 }
 
 function fieldDateToSeconds(value: string): number {
-  const parsed = Date.parse(`${value}:00Z`);
-  return Number.isNaN(parsed) ? Number.NaN : Math.floor(parsed / 1000);
+  const parsed = parseLocalDateTime(value);
+  return parsed ? Math.floor(parsed.getTime() / 1000) : Number.NaN;
 }
 
 export default function PaymentPactFlows() {
@@ -345,7 +377,7 @@ export default function PaymentPactFlows() {
             </div>
             <div className="pact-field">
               <label className="pact-label" htmlFor="pact-deliver-by">
-                Deliver by (UTC)
+                Deliver by (your local time)
               </label>
               <input
                 id="pact-deliver-by"
@@ -355,6 +387,7 @@ export default function PaymentPactFlows() {
                 onChange={(event) => setDeliverBy(event.target.value)}
               />
             </div>
+            <p className="pact-hint">The deadline is saved as a UTC timestamp. Each participant sees it in their own local timezone, with the timezone name shown.</p>
           </div>
           <div className="pact-field">
             <label className="pact-label" htmlFor="pact-seller">
@@ -708,7 +741,59 @@ export default function PaymentPactFlows() {
     );
   };
 
-  const primaryDisabled = !primaryGate?.allowed || !walletConnected;
+  // PACT-105: consistent preview (signer/network/token/amounts/destination/
+  // warnings) for every money action in this flow, before approval.
+  const transactionPreview = useMemo(() => {
+    if (!screen.action) return null;
+    const action = PREVIEW_ACTIONS[screen.action];
+    if (!action) return null;
+    const movesFunds = ['fund', 'approve_release', 'refund'].includes(action);
+    const isDispute = action === 'dispute';
+    const destination =
+      action === 'refund' || action === 'accept' ? activePact.buyer : activePact.seller;
+    return buildTransactionPreview({
+      intent: {
+        action,
+        signerAddress: walletConnected
+          ? role === 'buyer'
+            ? activePact.buyer
+            : activePact.seller
+          : null,
+        networkPassphrase: 'Test SDF Network ; September 2015',
+        token:
+          movesFunds || action === 'create' || isDispute
+            ? { code: isDispute ? 'XLM' : activePact.asset, assetId: 'native', decimals: 7, supported: true }
+            : null,
+        amounts: isDispute
+          ? [{ label: 'Dispute stake', amountRaw: DISPUTE_STAKE_AMOUNT_RAW }]
+          : movesFunds || action === 'create'
+            ? [{ label: 'Escrow amount', amountRaw: toAtomicAmount(activePact.amount) }]
+            : [],
+        destination: isDispute ? 'Pactum registry (dispute stake escrow)' : destination,
+        warnings:
+          scenario === 'rejected'
+            ? ['The wallet or network rejected the last action. No funds moved.']
+            : [],
+        destinationLabel:
+          action === 'fund'
+            ? 'Escrow for seller'
+            : action === 'refund'
+              ? 'Refund to buyer'
+              : action === 'approve_release'
+                ? 'Release to seller'
+                : isDispute
+                  ? 'Dispute stake escrow'
+                  : 'Counterparty',
+      },
+      phase:
+        scenario === 'pending' ? 'loading' : scenario === 'unavailable' ? 'error' : undefined,
+      errorMessage:
+        scenario === 'unavailable' ? 'Payment Pacts is unavailable. Nothing was sent.' : undefined,
+    });
+  }, [activePact, role, scenario, screen.action, walletConnected]);
+
+  const primaryDisabled =
+    !primaryGate?.allowed || !walletConnected || transactionPreview?.canConfirm === false;
   const primaryLabel = screen.action ? actionLabel(screen.action) : '';
   const showPrimary = Boolean(screen.action);
   const showKeyboard = resolution.keyboardOpen;
@@ -947,6 +1032,13 @@ export default function PaymentPactFlows() {
                 </div>
               </div>
             </div>
+
+            {transactionPreview && (
+              <div className="pact-preview" style={{ padding: '0 16px 12px' }}>
+                <h4 style={{ margin: '12px 0 4px' }}>Transaction preview</h4>
+                <TransactionPreviewSummary preview={transactionPreview} />
+              </div>
+            )}
 
             <div className="pact-actionbar">
               {primaryGate && showPrimary && !primaryDisabled && (

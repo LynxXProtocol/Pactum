@@ -1,0 +1,126 @@
+{
+  "version": "pact-154.v1",
+  "issueNumber": 520,
+  "threatModelVersion": "pact-004.v1",
+  "threatModelRef": "docs/security/funds-and-authority-threat-model.md",
+  "securityPolicyRef": "SECURITY.md",
+  "sourceArtifacts": [
+    {
+      "id": "registry-reentrancy",
+      "path": "contracts/registry/src/reentrancy.rs",
+      "layer": "Layer 1: Soroban Registry Contract",
+      "owner": "contracts-maintainers"
+    },
+    {
+      "id": "registry-lib",
+      "path": "contracts/registry/src/lib.rs",
+      "layer": "Layer 1: Soroban Registry Contract",
+      "owner": "contracts-maintainers"
+    },
+    {
+      "id": "pact-bridge",
+      "path": "contracts/pact_bridge/src/lib.rs",
+      "layer": "Layer 4: Non-custodial Escrow Bridge",
+      "owner": "contracts-maintainers"
+    },
+    {
+      "id": "timelock",
+      "path": "contracts/timelock/src/lib.rs",
+      "layer": "Layer 4: Upgrade Governance Timelock",
+      "owner": "contracts-maintainers"
+    },
+    {
+      "id": "settlement-threat-model",
+      "path": "packages/settlement/src/threatModel.ts",
+      "layer": "Layer 4: Settlement Authority & Replay Guard",
+      "owner": "settlement-maintainers"
+    },
+    {
+      "id": "backend-hardening",
+      "path": "backend/src/security/hardening.ts",
+      "layer": "Layer 2: Access & Supply-Chain Hardening",
+      "owner": "backend-maintainers"
+    },
+    {
+      "id": "scoped-signing",
+      "path": "backend/src/kms/scopedSigning.ts",
+      "layer": "Layer 2: Scoped Sponsor/Resolver KMS",
+      "owner": "backend-maintainers"
+    },
+    {
+      "id": "security-audit-ci",
+      "path": ".github/workflows/ci.yml",
+      "layer": "Supply-Chain CI Gate",
+      "owner": "devops-security"
+    },
+    {
+      "id": "security-policy",
+      "path": "SECURITY.md",
+      "layer": "Disclosure & Severity Policy",
+      "owner": "security-maintainers"
+    }
+  ],
+  "invariants": [
+    "Every state-mutating Soroban registry entry point acquires reentrancy::enter(&env) before require_auth and releases reentrancy::exit(&env) after state commit.",
+    "PactBridge binds accepted terms digests to immutable escrow implementations (immutable == true) and rejects duplicate escrow-to-pact reuse.",
+    "TimelockContract enforces MIN_DELAY = 7 days (604800s) on registry Wasm upgrades; pause_guardian is strictly constrained to IntakePaused and cannot pause exits.",
+    "AuthorityBoundaryGuard and ServiceAccessGuard separate authentication from authorization, bind every decision to canonical account/pact resources, reject stale/replayed jti credentials, and serialize concurrent (pactId, action) mutations.",
+    "Zero secret seeds (S...), private keys, tokens, or private agreement terms appear in logs, error envelopes, fixtures, or review artifacts."
+  ],
+  "findings": [
+    {
+      "id": "SEC-2026-001",
+      "severity": "high",
+      "component": "contracts/registry/src/lib.rs & contracts/Cargo.lock",
+      "summary": "Baseline registry crate fails cargo build/test on main (emit_settlement_lifecycle signature mismatch and Cargo.lock missing pact_bridge), preventing clean Soroban test verification.",
+      "owner": "contracts-maintainers",
+      "status": "open_unknown",
+      "launchDisposition": "block_launch",
+      "remediationScope": "Fix baseline registry event signature and lockfile sync before money-moving release.",
+      "verificationRef": "cd contracts && cargo test --workspace --locked"
+    },
+    {
+      "id": "SEC-2026-002",
+      "severity": "high",
+      "component": "backend/src/payments/errors.ts",
+      "summary": "Backend payment error map is missing newly added SettlementErrorCode variants from @pactum/settlement, failing strict TypeScript compilation for service.test.ts.",
+      "owner": "backend-maintainers",
+      "status": "open_unknown",
+      "launchDisposition": "block_launch",
+      "remediationScope": "Align backend/src/payments/errors.ts mapping with packages/settlement/src/errors.ts before production rollout.",
+      "verificationRef": "cd backend && node -r ts-node/register --test src/payments/service.test.ts"
+    },
+    {
+      "id": "SEC-2026-003",
+      "severity": "medium",
+      "component": "packages/settlement/src/threatModel.ts & backend/src/security/hardening.ts",
+      "summary": "In-memory replay (seenJtis) and concurrency lock sets are single-process only; multi-replica production requires durable PostgreSQL unique constraints via TransactionIntentStore.",
+      "owner": "platform-security",
+      "status": "re_scoped",
+      "launchDisposition": "re_scoped_post_pilot",
+      "remediationScope": "Single-instance pilot uses in-memory guards; wire durable PostgreSQL TransactionIntentStore (PACT-072) before multi-replica scaling.",
+      "verificationRef": "backend/src/payments/transactionIntentStore.ts"
+    },
+    {
+      "id": "SEC-2026-004",
+      "severity": "medium",
+      "component": "frontend/src/features/pacts/privateClaimGate.ts",
+      "summary": "Private-claim presentation UI requires independent crypto and privacy review (PACT-149) before user-facing activation.",
+      "owner": "zk-maintainers",
+      "status": "mitigated",
+      "launchDisposition": "clear",
+      "verificationRef": "resolvePrivateClaimFeatureGate fails closed (disabled by default) unless VITE_PRIVATE_CLAIM_CRYPTO_REVIEW_PASSED=true"
+    },
+    {
+      "id": "SEC-2026-005",
+      "severity": "low",
+      "component": ".github/workflows/",
+      "summary": "Third-party GitHub Actions references use major version tags rather than 40-char immutable commit SHAs across legacy workflows.",
+      "owner": "devops-security",
+      "status": "re_scoped",
+      "launchDisposition": "re_scoped_post_pilot",
+      "remediationScope": "Pin all third-party workflow actions to 40-char commit SHAs under release promotion hardening (PACT-138 / #462).",
+      "verificationRef": "auditSupplyChainPinning in backend/src/security/hardening.ts"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   PostgresProfileAccessRepository,
   ProfileAccessError,
   ProfileAccessService,
+  PUBLIC_PROFILE_PUBLICATION_NOTICE,
   type ActorContext,
   type ProfileAccessRepository,
 } from './profileAccessService';
@@ -21,7 +22,11 @@ import {
 export interface ProfileAccessRouterOptions {
   repository?: ProfileAccessRepository;
   service?: ProfileAccessService;
-  /** Resolve a verified actor from trusted authentication middleware. */
+  /**
+   * Optional custom actor resolver (e.g. session/JWT middleware integration).
+   * Defaults to reading the `X-Pactum-Actor-Address` header; missing header
+   * returns null so protected endpoints fail closed with 401.
+   */
   resolveActor?: (req: Request) => ActorContext | null;
 }
 
@@ -64,7 +69,9 @@ function handleProfileError(
   });
 }
 
-export function createProfileAccessRouter(options: ProfileAccessRouterOptions = {}): Router {
+export function createProfileAccessRouter(
+  options: ProfileAccessRouterOptions = {},
+): Router {
   const router = Router();
   const repo = options.repository ?? new PostgresProfileAccessRepository(pool);
   const service = options.service ?? new ProfileAccessService(repo);
@@ -121,6 +128,7 @@ export function createProfileAccessRouter(options: ProfileAccessRouterOptions = 
         version: updated.version,
         appDataDeletedAt: updated.dataDeletedAt,
         updatedAt: updated.updatedAt,
+        publicChainVisibilityNotice: PUBLIC_PROFILE_PUBLICATION_NOTICE,
       });
     } catch (err) {
       handleProfileError(err, res, 'update_access', address);

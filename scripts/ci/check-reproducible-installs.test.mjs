@@ -158,6 +158,14 @@ describe('Reproducible install guard (Pactum #402)', () => {
     expectFailure(root, /no fallback installs/);
   });
 
+  it('checks composite actions for unsafe dependency installs', () => {
+    const root = buildFixture();
+    const dir = path.join(root, '.github/actions/example');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'action.yml'), 'runs:\n  steps:\n    - run: npm ci || npm install\n');
+    expectFailure(root, /no fallback installs/);
+  });
+
   it('rejects floating Node and Rust versions in workflows', () => {
     const root = buildFixture();
     const file = path.join(root, '.github/workflows/ci.yml');

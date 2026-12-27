@@ -1,4 +1,11 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportError } from '../lib/errorReporting';
+import {
+  classifyAppError,
+  toSupportDiagnostic,
+  type AppErrorDescriptor,
+} from '../features/pacts/appErrors';
+import { AppErrorNotice } from '../features/pacts/components/AppErrorNotice';
 
 interface RemoteErrorBoundaryProps {
   /** Human-readable name of the remote module being loaded, shown in the fallback UI. */
@@ -7,60 +14,64 @@ interface RemoteErrorBoundaryProps {
 }
 
 interface RemoteErrorBoundaryState {
-  error: Error | null;
+  descriptor: AppErrorDescriptor | null;
 }
 
 /**
  * Catches failures loading or rendering a federated remote module (network failure, the remote's
  * dev server not running, a version mismatch in a shared dependency, ...) so one remote going
  * down degrades gracefully instead of white-screening the whole host application.
+ *
+ * PACT-111: the fallback says whether the module is unreachable or broke while rendering, gives a
+ * support reference, and reports only a redacted diagnostic under that reference.
  */
 export class RemoteErrorBoundary extends Component<
   RemoteErrorBoundaryProps,
   RemoteErrorBoundaryState
 > {
-  state: RemoteErrorBoundaryState = { error: null };
+  state: RemoteErrorBoundaryState = { descriptor: null };
 
-  static getDerivedStateFromError(error: Error): RemoteErrorBoundaryState {
-    return { error };
+  static getDerivedStateFromError(error: unknown): RemoteErrorBoundaryState {
+    return { descriptor: classifyAppError(error, { kind: 'read', operation: 'Load module' }) };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error(`[remote:${this.props.remoteName}] failed to load`, error, info.componentStack);
+    const base =
+      this.state.descriptor ?? classifyAppError(error, { kind: 'read', operation: 'Load module' });
+    const descriptor = { ...base, operation: `Load ${this.props.remoteName} module` };
+    reportError(
+      new Error(`[${descriptor.supportReference}] remote ${this.props.remoteName} failed`),
+      {
+        ...toSupportDiagnostic(descriptor, error),
+        componentStack: info.componentStack ?? undefined,
+      },
+    );
   }
 
   private retry = () => {
-    this.setState({ error: null });
+    this.setState({ descriptor: null });
   };
 
   render() {
-    if (this.state.error) {
-      return (
-        <div className="inline-alert warning" role="alert">
-          <svg
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M8 2L1 14h14L8 2z" />
-            <path d="M8 6v4M8 11.5v.5" />
-          </svg>
-          <div>
-            <strong>{this.props.remoteName}</strong> module failed to load. It may be unavailable or
-            still deploying.
-            <div style={{ marginTop: '8px' }}>
-              <button className="btn btn-secondary btn-sm" onClick={this.retry}>
-                Retry
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-    return this.props.children;
+    const { descriptor } = this.state;
+    if (descriptor === null) return this.props.children;
+    const unreachable = descriptor.category === 'unavailable';
+    return (
+      <AppErrorNotice
+        descriptor={{
+          ...descriptor,
+          recovery: 'retry-read',
+          title: `${this.props.remoteName} module failed to load`,
+          message: unreachable
+            ? 'The module could not be downloaded. It may be unavailable or still deploying.'
+            : 'The module loaded but stopped with an error. Your agreements are not affected.',
+          nextStep: unreachable
+            ? 'Check your connection and retry. The rest of Pactum keeps working.'
+            : 'Retry. If it fails again, contact support with the reference below.',
+        }}
+        onRetry={this.retry}
+      />
+    );
   }
 }
 

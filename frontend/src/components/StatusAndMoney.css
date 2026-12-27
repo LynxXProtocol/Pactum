@@ -1,0 +1,553 @@
+/* ==========================================================================
+   Shared Status Badges & Precision-Safe Money Formatting (PACT-022 / #364)
+   - WCAG AA high-contrast tokens for light and dark themes
+   - Text + distinct SVG icon + distinct border pattern (never color-only)
+   - Tabular numerals & narrow-screen overflow safety
+   - Forced-colors (Windows High Contrast) safe
+   ========================================================================== */
+
+:root {
+  --status-reserved-fg: #0c4a6e;
+  --status-reserved-bg: #e0f2fe;
+  --status-reserved-border: #0284c7;
+
+  --status-released-fg: #14532d;
+  --status-released-bg: #dcfce7;
+  --status-released-border: #15803d;
+
+  --status-refunded-fg: #78350f;
+  --status-refunded-bg: #fef3c7;
+  --status-refunded-border: #b45309;
+
+  --status-pending-fg: #334155;
+  --status-pending-bg: #f1f5f9;
+  --status-pending-border: #64748b;
+
+  --status-draft-fg: #475569;
+  --status-draft-bg: #f8fafc;
+  --status-draft-border: #94a3b8;
+
+  --status-cancelled-fg: #3f3f46;
+  --status-cancelled-bg: #f4f4f5;
+  --status-cancelled-border: #71717a;
+
+  --status-disputed-fg: #581c87;
+  --status-disputed-bg: #f3e8ff;
+  --status-disputed-border: #7e22ce;
+
+  --status-unknown-fg: #991b1b;
+  --status-unknown-bg: #fee2e2;
+  --status-unknown-border: #dc2626;
+}
+
+:root[data-theme='dark'],
+.dark {
+  --status-reserved-fg: #bae6fd;
+  --status-reserved-bg: rgba(14, 165, 233, 0.18);
+  --status-reserved-border: #38bdf8;
+
+  --status-released-fg: #bbf7d0;
+  --status-released-bg: rgba(34, 197, 94, 0.18);
+  --status-released-border: #4ade80;
+
+  --status-refunded-fg: #fde68a;
+  --status-refunded-bg: rgba(245, 158, 11, 0.18);
+  --status-refunded-border: #fbbf24;
+
+  --status-pending-fg: #e2e8f0;
+  --status-pending-bg: rgba(148, 163, 184, 0.16);
+  --status-pending-border: #94a3b8;
+
+  --status-draft-fg: #cbd5e1;
+  --status-draft-bg: rgba(148, 163, 184, 0.12);
+  --status-draft-border: #94a3b8;
+
+  --status-cancelled-fg: #d4d4d8;
+  --status-cancelled-bg: rgba(161, 161, 170, 0.16);
+  --status-cancelled-border: #a1a1aa;
+
+  --status-disputed-fg: #e9d5ff;
+  --status-disputed-bg: rgba(168, 85, 247, 0.22);
+  --status-disputed-border: #c084fc;
+
+  --status-unknown-fg: #fecaca;
+  --status-unknown-bg: rgba(239, 68, 68, 0.22);
+  --status-unknown-border: #f87171;
+}
+
+/* ── Shared Status Badge ── */
+.pact-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 9999px;
+  border-width: 1.5px;
+  border-style: solid;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  max-width: 100%;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.pact-status-badge--sm {
+  font-size: 11px;
+  padding: 2px 8px 2px 6px;
+  gap: 4px;
+}
+
+.pact-status-badge--border-solid {
+  border-style: solid;
+}
+.pact-status-badge--border-dashed {
+  border-style: dashed;
+}
+.pact-status-badge--border-dotted {
+  border-style: dotted;
+}
+.pact-status-badge--border-double {
+  border-style: double;
+  border-width: 3px;
+  padding: 2.5px 9px 2.5px 7px;
+}
+
+.pact-status-badge--reserved {
+  color: var(--status-reserved-fg);
+  background: var(--status-reserved-bg);
+  border-color: var(--status-reserved-border);
+}
+
+.pact-status-badge--released {
+  color: var(--status-released-fg);
+  background: var(--status-released-bg);
+  border-color: var(--status-released-border);
+}
+
+.pact-status-badge--refunded {
+  color: var(--status-refunded-fg);
+  background: var(--status-refunded-bg);
+  border-color: var(--status-refunded-border);
+}
+
+.pact-status-badge--pending,
+.pact-status-badge--loading {
+  color: var(--status-pending-fg);
+  background: var(--status-pending-bg);
+  border-color: var(--status-pending-border);
+}
+
+.pact-status-badge--draft {
+  color: var(--status-draft-fg);
+  background: var(--status-draft-bg);
+  border-color: var(--status-draft-border);
+}
+
+.pact-status-badge--cancelled {
+  color: var(--status-cancelled-fg);
+  background: var(--status-cancelled-bg);
+  border-color: var(--status-cancelled-border);
+}
+
+.pact-status-badge--disputed {
+  color: var(--status-disputed-fg);
+  background: var(--status-disputed-bg);
+  border-color: var(--status-disputed-border);
+}
+
+.pact-status-badge--unknown {
+  color: var(--status-unknown-fg);
+  background: var(--status-unknown-bg);
+  border-color: var(--status-unknown-border);
+}
+
+.pact-status-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.pact-status-badge--sm .pact-status-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.pact-status-badge__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pact-legacy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-width: 1.5px;
+}
+
+/* ── Shared Money Amount ── */
+.pact-money {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  font-weight: 600;
+  color: var(--text-primary, #1d1d1f);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+.pact-money--sm {
+  font-size: 12.5px;
+}
+
+.pact-money--md {
+  font-size: 14.5px;
+}
+
+.pact-money--lg {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pact-money__value {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+
+.pact-money__sign {
+  margin-right: 1px;
+  font-weight: 700;
+}
+
+.pact-money__fraction {
+  opacity: 0.88;
+}
+
+.pact-money__asset {
+  font-size: 0.82em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  opacity: 0.82;
+}
+
+.pact-money--credit,
+.pact-money--released {
+  color: var(--status-released-fg);
+}
+
+.pact-money--reserved {
+  color: var(--status-reserved-fg);
+}
+
+.pact-money--refunded {
+  color: var(--status-refunded-fg);
+}
+
+.pact-money--debit {
+  color: var(--text-primary, #1d1d1f);
+}
+
+.pact-money--pending {
+  color: var(--status-pending-fg);
+}
+
+.pact-money__semantic-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid currentColor;
+  background: transparent;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.pact-money--empty {
+  color: var(--text-secondary, #64748b);
+  font-weight: 500;
+}
+
+.pact-money--loading {
+  align-items: center;
+}
+
+.pact-money__skeleton {
+  display: inline-block;
+  width: 88px;
+  height: 1em;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--status-pending-bg) 25%,
+    rgba(148, 163, 184, 0.28) 50%,
+    var(--status-pending-bg) 75%
+  );
+  background-size: 200% 100%;
+  animation: pact-money-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes pact-money-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.pact-money--invalid {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1.5px solid var(--status-unknown-border);
+  background: var(--status-unknown-bg);
+  color: var(--status-unknown-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pact-money__icon {
+  flex-shrink: 0;
+}
+
+/* ── Design Reference Surface (/design/status-and-money) ── */
+.pact-sm-ref {
+  display: grid;
+  gap: 20px;
+  max-width: 1120px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pact-sm-ref--grayscale {
+  filter: grayscale(100%);
+}
+
+.pact-sm-ref__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 16px);
+  background: var(--bg-card, rgba(255, 255, 255, 0.8));
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+}
+
+.pact-sm-ref__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pact-sm-ref__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  min-height: 36px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.14));
+  background: var(--bg-input, #ffffff);
+  color: var(--text-primary, #1d1d1f);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pact-sm-ref__btn[aria-pressed='true'] {
+  background: var(--accent, #1d1d1f);
+  color: var(--bg, #ffffff);
+  border-color: var(--accent, #1d1d1f);
+}
+
+.pact-sm-ref__banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 14px);
+  border: 1.5px solid var(--status-pending-border);
+  background: var(--status-pending-bg);
+  color: var(--status-pending-fg);
+  font-size: 13.5px;
+}
+
+.pact-sm-ref__banner--error {
+  border-color: var(--status-unknown-border);
+  background: var(--status-unknown-bg);
+  color: var(--status-unknown-fg);
+}
+
+.pact-sm-ref__banner--wallet {
+  border-style: dashed;
+  border-color: var(--status-refunded-border);
+  background: var(--status-refunded-bg);
+  color: var(--status-refunded-fg);
+}
+
+.pact-sm-ref__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+}
+
+.pact-sm-ref__card {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--bg-card, rgba(255, 255, 255, 0.78));
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+  min-width: 0;
+}
+
+.pact-sm-ref__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pact-sm-ref__meta {
+  font-size: 12px;
+  color: var(--text-secondary, #64748b);
+  line-height: 1.45;
+  margin: 0;
+}
+
+.pact-sm-ref__code {
+  font-family: 'SF Mono', ui-monospace, 'Cascadia Code', monospace;
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg, #f5f5f7);
+  color: var(--text-primary, #1d1d1f);
+  overflow-wrap: anywhere;
+}
+
+.pact-sm-ref__table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md, 14px);
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+  background: var(--bg-card, rgba(255, 255, 255, 0.78));
+}
+
+.pact-sm-ref__list {
+  display: grid;
+  gap: 10px;
+}
+
+.pact-sm-ref__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1.4fr);
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--bg-card, rgba(255, 255, 255, 0.78));
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+  min-width: 0;
+}
+
+.pact-sm-ref__playground {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-md, 14px);
+  background: var(--bg-card, rgba(255, 255, 255, 0.78));
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+}
+
+.pact-sm-ref__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 12px;
+}
+
+.pact-sm-ref__field {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pact-sm-ref__field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary, #475569);
+}
+
+.pact-sm-ref__field input,
+.pact-sm-ref__field select {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--separator-opaque, rgba(0, 0, 0, 0.14));
+  background: var(--bg-input, #ffffff);
+  color: var(--text-primary, #1d1d1f);
+  font-size: 13.5px;
+}
+
+.pact-sm-ref__preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--bg, #f5f5f7);
+  border: 1px solid var(--separator-opaque, rgba(0, 0, 0, 0.08));
+  min-width: 0;
+}
+
+.pact-sm-ref__legacy-box {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md, 14px);
+  border: 1.5px dashed var(--status-refunded-border);
+  background: var(--bg-card, rgba(255, 255, 255, 0.78));
+}
+
+@media (max-width: 720px) {
+  .pact-sm-ref__row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pact-money__skeleton {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .pact-status-badge,
+  .pact-legacy-badge,
+  .pact-money--invalid,
+  .pact-money__semantic-tag {
+    forced-color-adjust: auto;
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+  }
+}

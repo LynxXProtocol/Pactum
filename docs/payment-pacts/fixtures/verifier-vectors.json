@@ -1,0 +1,178 @@
+{
+  "schema": "pactum-verifier-vectors/v1",
+  "description": "Verifier conformance vectors for the authenticated reputation snapshot layer, replayed by zk/src/snapshot/vector-harness.ts. Each vector mutates one field of the base request and must produce the rejection code named in `expect`.",
+  "entries": [
+    {
+      "holderAddress": "GBOBPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "stateCommitment": "cd4d5a9b5c12801aa302b9337ac727ed8b1a81967e0f176de3f53973b6552d31"
+    },
+    {
+      "holderAddress": "GALICEPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "stateCommitment": "6f6d4f675e1b62cb6b4cc1e162ce21276c7e991e97216c768dbe06563799b63f"
+    },
+    {
+      "holderAddress": "GCAROLPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "stateCommitment": "8f46668e1224d847288d1d03bd6083f64299c9a9e9f2729b6cb5ea6abb0419f6"
+    }
+  ],
+  "domain": {
+    "networkId": "stellar-testnet",
+    "registryId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+    "schemaVersion": 1,
+    "epoch": 42,
+    "eligibilityDefinitionHash": "20b4ed897333269ae8cb36be9beb3d4fb492bff1ddcf91e2de30f374562a77ad"
+  },
+  "snapshot": {
+    "version": 2,
+    "domain": {
+      "networkId": "stellar-testnet",
+      "registryId": "CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E",
+      "schemaVersion": 1,
+      "epoch": 42,
+      "eligibilityDefinitionHash": "20b4ed897333269ae8cb36be9beb3d4fb492bff1ddcf91e2de30f374562a77ad"
+    },
+    "merkleRoot": "3f90ff3d96d49bc5d4be711f19892e2e3896e722a3efa91bbd8d223d1385a872",
+    "boundRoot": "ce4ffa74211627eb5bacecdfb6c765a3a23ab4cf039e68cae34b636a12f6fc13",
+    "evidenceHash": "e7a4311db60940af2fc8a6122f3acd963b4825345361aa3b28cfcdbbb83fae89",
+    "publishedLedger": 1000,
+    "expiresAtLedger": 1100,
+    "revoked": false,
+    "rootAuthority": "GBDV7QJ5ZQ5VQZQ5VQZQ5VQZQ5VQZQ5VQZQ5VQZQ5VQZQ5VQZQ5VQZQ"
+  },
+  "policy": {
+    "currentLedger": 1050,
+    "minAcceptedVersion": 2,
+    "maxSnapshotAgeLedgers": 100
+  },
+  "proof": {
+    "snapshotVersion": 2,
+    "claimedBoundRoot": "ce4ffa74211627eb5bacecdfb6c765a3a23ab4cf039e68cae34b636a12f6fc13",
+    "holderAddress": "GALICEPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "stateCommitment": "6f6d4f675e1b62cb6b4cc1e162ce21276c7e991e97216c768dbe06563799b63f",
+    "leafHash": "708bce43e3d6bf2d2f89e74740adf27bf28842e1aed74d47f735febbf295a22b",
+    "merklePath": [
+      {
+        "hash": "5dc7bd691798f20d55b6852e6b0ccf795fa34479dc435c8f765c9b7c57edfd47",
+        "position": "right"
+      },
+      {
+        "hash": "e6346c1ab2728c8392a377658dd1ea9af879b79fc92b8ec6b640dae3b3d5c235",
+        "position": "right"
+      }
+    ],
+    "claimNullifier": "nullifier-alice-001"
+  },
+  "vectors": [
+    {
+      "id": "VEC-SNAP-001",
+      "why": "A holder with a real inclusion path against the anchored root is accepted.",
+      "expect": "valid",
+      "mutate": {
+        "kind": "none"
+      }
+    },
+    {
+      "id": "VEC-SNAP-002",
+      "why": "A proof whose leaf hash does not commit to the claimed holder is rejected.",
+      "expect": "WRONG_HOLDER",
+      "mutate": {
+        "kind": "tamperLeafHash"
+      }
+    },
+    {
+      "id": "VEC-SNAP-003",
+      "why": "A proof re-pointed at a root the verifier did not authenticate is rejected.",
+      "expect": "WRONG_ROOT",
+      "mutate": {
+        "kind": "wrongClaimedBoundRoot"
+      }
+    },
+    {
+      "id": "VEC-SNAP-004",
+      "why": "A valid path belonging to another holder (hostile witness) is rejected.",
+      "expect": "HOSTILE_WITNESS",
+      "mutate": {
+        "kind": "substituteMerklePath",
+        "holder": "GCAROLPRIMARYAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "id": "VEC-SNAP-005",
+      "why": "A revoked snapshot version stops verifying immediately, even inside its window.",
+      "expect": "SNAPSHOT_REVOKED",
+      "mutate": {
+        "kind": "revokeSnapshot"
+      }
+    },
+    {
+      "id": "VEC-SNAP-006",
+      "why": "A version below the verifier floor is rejected even though the proof is valid.",
+      "expect": "STALE_VERSION",
+      "mutate": {
+        "kind": "raiseMinAcceptedVersion",
+        "minAcceptedVersion": 3
+      }
+    },
+    {
+      "id": "VEC-SNAP-007",
+      "why": "A snapshot past its expiry ledger is rejected.",
+      "expect": "SNAPSHOT_EXPIRED",
+      "mutate": {
+        "kind": "advanceLedger",
+        "currentLedger": 1200
+      }
+    },
+    {
+      "id": "VEC-SNAP-008",
+      "why": "The same snapshot root presented under another network does not verify.",
+      "expect": "DOMAIN_MISMATCH",
+      "mutate": {
+        "kind": "switchNetwork",
+        "networkId": "stellar-mainnet"
+      }
+    },
+    {
+      "id": "VEC-SNAP-009",
+      "why": "A version the verifier has no anchored snapshot for is rejected, not assumed fresh.",
+      "expect": "UNKNOWN_SNAPSHOT",
+      "mutate": {
+        "kind": "detachSnapshot"
+      }
+    },
+    {
+      "id": "VEC-SNAP-010",
+      "why": "A structurally invalid proof is rejected before any hashing is attempted.",
+      "expect": "MALFORMED_PROOF",
+      "mutate": {
+        "kind": "malformedNullifier"
+      }
+    },
+    {
+      "id": "VEC-SNAP-011",
+      "why": "An oversized nullifier is rejected on payload size, before any hashing.",
+      "expect": "RESOURCE_LIMIT_EXCEEDED",
+      "mutate": {
+        "kind": "padNullifier",
+        "length": 9000
+      }
+    },
+    {
+      "id": "VEC-SNAP-012",
+      "why": "A Merkle path deeper than the verifier accepts is rejected on depth alone.",
+      "expect": "RESOURCE_LIMIT_EXCEEDED",
+      "mutate": {
+        "kind": "oversizedMerklePath",
+        "depth": 40
+      }
+    },
+    {
+      "id": "VEC-SNAP-013",
+      "why": "Resubmitting the same proof consumes the nullifier and is rejected as a replay.",
+      "expect": "REPLAY_DETECTED",
+      "mutate": {
+        "kind": "none"
+      },
+      "submissions": 2
+    }
+  ]
+}

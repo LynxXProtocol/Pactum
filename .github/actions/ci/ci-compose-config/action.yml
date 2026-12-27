@@ -1,0 +1,16 @@
+name: Compose Config Validation
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Validate docker-compose.yml
+    run: docker compose -f docker-compose.yml config --quiet
+    shell: bash
+  - name: Validate compose with the e2e overlay
+    run: |
+      # The overlay references .env.e2e (required: false); create a stub
+      # first, matching the e2e-sandbox workflow, so validation never
+      # depends on the file already existing.
+      touch .env.e2e
+      docker compose -f docker-compose.yml -f docker-compose.e2e.yml config --quiet
+    shell: bash

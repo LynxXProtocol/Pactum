@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "policyId": "payment-pacts-pilot-workload-budget-v1",
+  "network": "testnet",
+  "legacyClaimReplaced": {
+    "unverifiedRps": 10000,
+    "unverifiedP99Ms": 15,
+    "sources": ["backend/examples/load-test-cagg.js", "backend/scripts/load-reputation.js"],
+    "reason": "Legacy k6/autocannon benchmarks assumed 10,000 req/s at P99 < 15ms on a single cached reputation GET without measuring Payment Pacts write/escrow/indexer/contract/browser flows, provider quotas, or saturation shedding."
+  },
+  "pilotLoadProfile": {
+    "activePacts": 500,
+    "sustainedApiRps": 25,
+    "burstProbeRps": 50,
+    "saturationProbeRps": 150,
+    "concurrency": 10,
+    "sampleRequestsPerFlow": 100
+  },
+  "budgets": {
+    "apiLatency": {
+      "readFlow": {
+        "targetRps": 25,
+        "maxP95Ms": 25,
+        "maxP99Ms": 50,
+        "maxErrorRate": 0
+      },
+      "writeFlow": {
+        "targetRps": 15,
+        "maxP95Ms": 40,
+        "maxP99Ms": 80,
+        "maxErrorRate": 0
+      }
+    },
+    "providerQuotas": {
+      "apiReadRpmPerActor": 100,
+      "apiWriteRpmPerActor": 10,
+      "sponsorshipMaxTxPerDay": 50,
+      "sponsorshipMaxTxPerMonth": 1200,
+      "sponsorshipMaxStroopsPerMonth": 300000000,
+      "sorobanRpcMaxRps": 20,
+      "sorobanRpcMaxRetriesPerCall": 3,
+      "indexerMaxBatchLedgersPerSync": 50,
+      "maxActivePacts": 1000
+    },
+    "contractResources": {
+      "sorobanTxMaxCpuInstructions": 100000000,
+      "sorobanTxMaxMemBytes": 41943040,
+      "operations": {
+        "create_commitment": {
+          "maxCpuInstructions": 5000000,
+          "maxMemBytes": 2097152,
+          "maxWriteBytes": 2048,
+          "maxFeeStroops": 250000
+        },
+        "bind_escrow": {
+          "maxCpuInstructions": 6000000,
+          "maxMemBytes": 2621440,
+          "maxWriteBytes": 2560,
+          "maxFeeStroops": 300000
+        },
+        "mark_funded": {
+          "maxCpuInstructions": 3500000,
+          "maxMemBytes": 1572864,
+          "maxWriteBytes": 1536,
+          "maxFeeStroops": 200000
+        },
+        "attest": {
+          "maxCpuInstructions": 4000000,
+          "maxMemBytes": 1572864,
+          "maxWriteBytes": 1536,
+          "maxFeeStroops": 210000
+        },
+        "dispute": {
+          "maxCpuInstructions": 5500000,
+          "maxMemBytes": 2097152,
+          "maxWriteBytes": 2048,
+          "maxFeeStroops": 250000
+        },
+        "resolve_dispute": {
+          "maxCpuInstructions": 6500000,
+          "maxMemBytes": 2621440,
+          "maxWriteBytes": 2560,
+          "maxFeeStroops": 300000
+        }
+      }
+    },
+    "browserResponsiveness": {
+      "typingValidationMaxP95Ms": 16,
+      "flowTransitionMaxP95Ms": 8,
+      "inboxSliceMaxP95Ms": 16,
+      "inboxMaxPageSize": 50,
+      "virtualizedMaxDomRows": 30,
+      "zkLocalProofMaxManifestBytes": 65536,
+      "zkLocalProofMaxWasmBytes": 16777216,
+      "zkLocalProofMaxZkeyBytes": 67108864,
+      "zkLocalProofMaxStagePrepP95Ms": 50
+    }
+  },
+  "saturationAndDegradation": {
+    "requireRateLimit429WithRetryAfter": true,
+    "requireSponsorship402WithSelfPay": true,
+    "requireRpcFailoverOn429OrTimeout": true,
+    "requireIndexerBoundedBatchUnderBacklog": true,
+    "requireZkAbortCancellation": true,
+    "maxSaturationP99Ms": 150,
+    "maxSaturationErrorRate5xx": 0
+  },
+  "dependencyAssumptions": {
+    "PACT-077": {
+      "issue": "#428",
+      "status": "open",
+      "assumption": "Paginated pact inbox exposes stable cursor pagination capped at page size <= 50 with as-of ledger metadata."
+    },
+    "PACT-083": {
+      "issue": "#434",
+      "status": "open",
+      "assumption": "Action-specific rate limits enforce actor/source quotas returning HTTP 429 + Retry-After and fail boundedly when cache is unavailable."
+    },
+    "PACT-099": {
+      "issue": "#440",
+      "status": "open",
+      "assumption": "Role-aware home inbox renders <= 50 items per page and <= 30 virtualized DOM rows with explicit loading/empty/error/stale states."
+    },
+    "PACT-133": {
+      "issue": "#511",
+      "status": "merged",
+      "assumption": "Pinned testnet staging stack and deploy/payment-pacts/benchmark-evidence.sample.json caps (50 tx/day, 1200 tx/month, 300M stroops/month) remain canonical."
+    },
+    "contracts-registry": {
+      "status": "baseline-broken-on-main",
+      "assumption": "contracts/registry/src/lib.rs currently has baseline compile errors on main; contract resource checks validate deterministic metering fixtures aligned with gas_benchmark_create_and_attest and Soroban protocol ceilings."
+    }
+  }
+}

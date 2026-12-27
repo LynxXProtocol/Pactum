@@ -1,7 +1,7 @@
 use soroban_sdk::contracterror;
 
 /// Custom errors for the Pactum registry contract.
-#[contracterror]
+#[contracterror(export = false)]
 #[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(u32)]
 pub enum Error {
@@ -143,5 +143,82 @@ pub enum Error {
     /// The provider deployment has been quarantined after an incompatible
     /// upgrade; new bindings are refused while existing exit procedures remain
     /// available.
+    ProviderQuarantined = 62,
+}
+
+// Soroban limits exported error enums to 50 cases. These specification
+// groups retain the original runtime error numbers and behavior.
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum RegistryErrorCodes {
+    DueAtInPast = 1,
+    CommitmentNotFound = 2,
+    AlreadyResolved = 3,
+    Unauthorized = 4,
+    InvalidOutcome = 5,
+    AlreadyInitialized = 6,
+    NotArbitrator = 7,
+    DisputeWindowExpired = 8,
+    InvalidTransition = 9,
+    NotInitialized = 10,
+    NotAuthorized = 11,
+    Overflow = 12,
+    ReentrantCall = 13,
+    UpgradeAdminNotSet = 14,
+    UpgradeAdminAlreadySet = 15,
+    SchemaDowngrade = 16,
+    UnsupportedSchemaVersion = 17,
+    MigrationNotEnabled = 18,
+    BatchTooLarge = 19,
+    InvalidMilestoneCount = 20,
+    InvalidMilestoneIndex = 21,
+    MilestoneAlreadyAttested = 22,
+    MilestoneOutOfOrder = 23,
+    EmptyArbitratorSet = 24,
+    AlreadyVoted = 25,
+    InsufficientStake = 26,
+    UnbondingPending = 27,
+    UnbondingNotElapsed = 28,
+    DisputeActive = 29,
+    StakingTokenNotSet = 30,
+    ZeroAmount = 31,
+    NotAttestor = 32,
+    AttestorAlreadyVoted = 33,
+    ThresholdInvalid = 34,
+    VotingClosed = 35,
+    VotesNotMet = 36,
+    UseVotingResolution = 37,
+    ProtocolPaused = 38,
+    ReputationArchived = 39,
+    DisputeTokenNotSet = 40,
+    InvalidDisputeStakeAmount = 41,
+    RollupChallengePending = 42,
+    RollupProofInvalid = 43,
+    OracleNotInitialized = 44,
+    NotAdmin = 45,
+    AdminAlreadySet = 46,
+    InvalidRangeProof = 47,
+    IntakePaused = 48,
+    ExitPaused = 49,
+    NotPauseGuardian = 50,
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum SettlementErrorCodes {
+    PactBridgeNotSet = 51,
+    NotPactBridge = 52,
+    InvalidSettlementEvidence = 53,
+    PaidOutcomeAlreadyFinalized = 54,
+    SelfAttestationForbidden = 55,
+    UnsupportedEventVersion = 56,
+    InvalidEventPayload = 57,
+    EventVersionMismatch = 58,
+    ProviderImplementationNotPinned = 59,
+    ProviderImplementationMismatch = 60,
+    UnsupportedProviderUpgrade = 61,
     ProviderQuarantined = 62,
 }

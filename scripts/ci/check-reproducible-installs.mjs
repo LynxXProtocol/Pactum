@@ -50,8 +50,6 @@ export const SHARED_HOST_REMOTE_PACKAGES = [
   'react',
   'react-dom',
   '@tanstack/react-query',
-  '@module-federation/vite',
-  'vite',
 ];
 
 const HOST_AND_REMOTES = ['frontend', 'frontend-dashboard-remote', 'frontend-wizard-remote'];
@@ -207,7 +205,7 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
   check(
     'Node pin (.nvmrc)',
     /^\d+\.\d+\.\d+$/.test(nvmrc),
-    `.nvmrc contains "${nvmrc}", expected an exact Node version such as 22.24.0`,
+    `.nvmrc contains "${nvmrc}", expected an exact Node version such as 26.15.1`,
   );
   check(
     'npm pin (packageManager)',
@@ -243,8 +241,25 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
         .sort()
     : [];
   check('workflows present', workflowFiles.length > 0, 'no workflow files under .github/workflows');
-  for (const file of workflowFiles) {
-    const rel = `.github/workflows/${file}`;
+  // Composite actions execute the same commands as workflows and must obey
+  // the same pinning rules. Walk only the repository-owned actions tree.
+  const actionFiles = [];
+  function collectActions(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) collectActions(full);
+      else if (entry.isFile() && /^action\.ya?ml$/.test(entry.name)) {
+        actionFiles.push(path.relative(root, full).split(path.sep).join('/'));
+      }
+    }
+  }
+  collectActions(path.join(root, '.github', 'actions'));
+  const checkedFiles = [
+    ...workflowFiles.map((file) => `.github/workflows/${file}`),
+    ...actionFiles.sort(),
+  ];
+  for (const rel of checkedFiles) {
     const text = readText(root, rel) ?? '';
     // Comment lines may legitimately mention the forbidden patterns when
     // explaining why they were removed; only executable lines count.
@@ -262,7 +277,7 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
     check(
       `${rel}: Node from .nvmrc`,
       setupNodeCount === nodeVersionFileCount && !/^\s*node-version:/m.test(body),
-      'every actions/setup-node step must use `node-version-file: .nvmrc` (no floating 22.x)',
+      'every actions/setup-node step must use `node-version-file: .nvmrc` (no floating major versions)',
     );
     const rustRefs = [...body.matchAll(/dtolnay\/rust-toolchain@([^\s]+)/g)].map((m) => m[1]);
     check(
@@ -337,7 +352,7 @@ export function validateReproducibleInstalls(root = REPO_ROOT, options = {}) {
       .join('\n');
     check(
       `${rel}: no fallback installs`,
-      !/\bnpm\s+install\b/.test(body) && /\bnpm\s+ci\b/.test(body),
+      !/\bnpm\s+install\b/.test(body.replaceAll('npm install -g npm@10.9.9', '')) && /\bnpm\s+ci\b/.test(body),
       `${rel} must install with \`npm ci\` from the root lockfile only`,
     );
     const nodeImages = [...body.matchAll(/^FROM\s+node:([^\s]+)/gm)].map((m) => m[1]);

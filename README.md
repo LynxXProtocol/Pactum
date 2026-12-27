@@ -1,5 +1,5 @@
 <div align="center">
-<img width="753" height="280" alt="Group 104" src="https://github.com/user-attachments/assets/ee5a0b90-840c-4f65-b17b-7f2b36feaa90" />
+<img width="1672" height="941" alt="Pactum&#39;s soft sage-gold brand banner" src="https://github.com/user-attachments/assets/08d1ec07-1a53-4acc-acf6-e50cd46a5b80" />
 
 # Pactum
 
@@ -38,7 +38,7 @@ Think of a freelancer and a client agreeing on a deliverable. They can see the a
 | **Commitment history**       | See recorded commitments and their outcomes.                                     | The Soroban registry and indexer form the existing commitment-history foundation.                                                          |
 | **Privacy research**         | Explore ways to verify a claim without exposing every detail.                    | The repository contains a zero-knowledge reputation proof project; it is not a claim that every pact is private.                           |
 
-Features and interfaces can change as the product develops. See the [open issues](https://github.com/LynxXProtocol/Pactum/issues) and [Payment Pacts documentation](./docs/payment-pacts/README.md) for current work.
+Features and interfaces can change as the product develops. See the [open issues](https://github.com/LynxXProtocol/Pactum/issues), [Payment Pacts documentation](./docs/payment-pacts/README.md), and the [Settlement Failure & Recovery Matrix](./docs/payment-pacts/settlement-failure-recovery-matrix.md) for current work and recovery guidance.
 
 ## How a payment pact is intended to work
 
@@ -64,8 +64,8 @@ The non-financial Payment Pacts demo is the easiest way to explore the experienc
 
 Once the frontend is running locally, open:
 
-- [Buyer walkthrough](http://localhost:5173/demo/pacts/buyer)
-- [Seller walkthrough](http://localhost:5173/demo/pacts/seller)
+- [Buyer walkthrough](http://localhost:3000/demo/pacts/buyer)
+- [Seller walkthrough](http://localhost:3000/demo/pacts/seller)
 
 See the [demo guide](./docs/pacts-demo-mode.md) for the simulated scenarios and safety boundary.
 
@@ -114,19 +114,16 @@ cd Pactum
 nvm use
 npm ci
 
-# Build the shared domain package and start the web app.
+# Build shared packages and start the Next.js web app.
 npm run build --workspace @pactum/domain
-npm run dev --workspace frontend
+npm run build --workspace @pactum/settlement
+npm run dev --workspace @pactum/next-frontend
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Some screens use separately served dashboard and wizard remotes. In separate terminals, start them with:
-
-```bash
-npm run dev --workspace @pactum/dashboard-remote
-npm run dev --workspace @pactum/wizard-remote
-```
-
-See [module federation](./docs/module-federation.md) and [reproducible installs](./docs/reproducible-installs.md) for the workspace setup and pinned tooling.
+Open [http://localhost:3000](http://localhost:3000). Next.js serves the
+landing page, dashboard and wizard together. See the
+[Next.js setup guide](./frontend-next/README.md) and
+[reproducible installs](./docs/reproducible-installs.md).
 
 ### Run services with Docker
 
@@ -168,6 +165,8 @@ This address is a testnet reference, not a production deployment or a guarantee 
 - [Simulated buyer and seller demo](./docs/pacts-demo-mode.md)
 - [Wallet recovery](./docs/wallet-recovery.md)
 - [Environment and network manifests](./docs/environment-manifests.md)
+- [Reputation interpretation guidance](./docs/payment-pacts/reputation-interpretation.md)
+- [Paid-history reputation policy](./docs/paid-history-reputation.md)
 - [Zero-knowledge reputation proofs](./docs/zk-reputation-proofs.md)
 - [Module federation](./docs/module-federation.md)
 - [Reproducible installs](./docs/reproducible-installs.md)
@@ -175,7 +174,7 @@ This address is a testnet reference, not a production deployment or a guarantee 
 
 ## Contributing
 
-Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
+Pactum is open source, and contributors are welcome. Browse the [issues](https://github.com/LynxXProtocol/Pactum/issues), check the scope and dependencies, and follow the [contributing guide](./CONTRIBUTING.md) and [contributor PR template guide](./docs/payment-pacts/contributor-pr-template.md) before opening a pull request. For Stellar Wave issues, follow the assignment and issue-linking instructions in the issue.
 
 ## Security
 

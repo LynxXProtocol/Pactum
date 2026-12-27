@@ -13,26 +13,25 @@ import { useWallet } from '@/context/WalletContext';
  * Deliberately has no static dependency on the experimental CRDT sync
  * bridge (`lib/crdt`, Issue #401): importing its store here instantiated
  * Yjs + IndexedDB + BroadcastChannel on every startup. When the bridge is
- * explicitly enabled (`VITE_EXPERIMENTAL_CRDT_BRIDGE=true`), it hydrates
+ * explicitly enabled (`NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE=true`), it hydrates
  * this query's cache itself via `useSyncCache`; when disabled (production
  * default), the query simply starts in its normal loading state and fills
  * from the backend / Local Indexer.
  */
 export function useCommitments(filters: CommitmentFilters = {}) {
   const { mode } = useIndexerMode();
-  const { address, storageSession } = useWallet();
-  const isLocal = mode === 'local';
-  const scopedFilters = { ...filters, address: address ?? undefined };
-
+  const { address, authToken, networkPassphrase, sessionEpoch, getAuthHeaders } = useWallet();
+  const scoped = { ...filters, address: address ?? undefined };
   const query = useQuery({
-    queryKey: isLocal
-      ? commitmentKeys.localList(scopedFilters)
-      : commitmentKeys.list(scopedFilters),
-    enabled: Boolean(address && storageSession),
-    queryFn: ({ signal }) => {
-      if (!address || !storageSession) throw new Error('Sign in to view your commitments.');
-      return isLocal ? listCommitments(scopedFilters) : fetchCommitments(scopedFilters, signal);
+    queryKey: [...(mode === 'local' ? commitmentKeys.localList(scoped) : commitmentKeys.list(scoped)),
+      address, networkPassphrase, sessionEpoch, Boolean(authToken)],
+    enabled: Boolean(address && (mode === 'local' || authToken)),
+    queryFn: async ({ signal }) => {
+      if (!address) throw new Error('Connect a wallet.');
+      const rows = mode === 'local' ? await listCommitments(scoped)
+        : await fetchCommitments(scoped, signal, getAuthHeaders());
+      return rows.filter(row => row.issuer === address || row.counterparty === address);
     },
   });
-  return { ...query, data: address && storageSession ? query.data : undefined };
+  return { ...query, data: address && (mode === 'local' || authToken) ? query.data : undefined };
 }

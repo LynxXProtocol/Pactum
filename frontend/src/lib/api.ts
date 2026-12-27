@@ -1,5 +1,5 @@
+import { publicEnv } from './publicEnv';
 import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
-import { readAuthSession } from './authSession';
 export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
@@ -72,9 +72,7 @@ const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> =
  * Fails closed when the id or timestamp is not a safe non-negative integer.
  */
 export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
-  if (formatOnChainId(commitment.id) !== commitment.id) {
-    throw new Error('Commitment id cannot be represented exactly as a string id');
-  }
+  formatOnChainId(commitment.id);
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
   }
@@ -108,6 +106,10 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
   };
 }
 
+/** Discriminated union of event kinds emitted by a pact. */
+export type PactEventKind =
+  'created' | 'attested' | 'disputed' | 'resolved' | 'payment' | 'notification';
+
 export interface Reputation {
   address: string;
   fulfilled: number;
@@ -130,6 +132,29 @@ export interface Commitment {
   encrypted?: boolean;
   /** Optional payment snapshot; older API responses do not include it. */
   payment_lifecycle?: PactPaymentLifecycleV1;
+}
+
+/**
+ * A single event in a pact's lifecycle timeline.
+ *
+ * - `work`         – issuer / counterparty state changes (created, attested, disputed, resolved)
+ * - `money`        – on-chain payment or fund-movement (payment)
+ * - `notification` – off-chain informational signal (notification)
+ */
+export interface PactEvent {
+  id: string;
+  pact_id: number;
+  kind: PactEventKind;
+  /** ISO-8601 timestamp */
+  timestamp: string;
+  /** Human-readable description; must not contain private terms */
+  label: string;
+  /** Optional ledger sequence or transaction hash */
+  ledger_ref?: string | null;
+  /** Whether this event has been finalised on-chain */
+  is_on_chain: boolean;
+  /** Actor address responsible for this event (redacted to first+last 4 chars before display) */
+  actor?: string | null;
 }
 
 export interface CommitmentFilters {
@@ -182,7 +207,7 @@ interface StateProofResponse {
 // Matches the backend's actual default port (docker-compose.yml PORT: 3000,
 // host-mapped ${BACKEND_PORT:-3000}:3000) -- 4000 was stale and pointed at
 // nothing, which silently dropped every commitments-list fetch.
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 export interface ApiErrorDetail {
   code: string;
@@ -208,11 +233,30 @@ export class ApiRequestError extends Error {
   }
 }
 
+function getStoredAuthToken(): string | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem('pactum_auth_session');
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { token?: unknown };
+    return typeof parsed?.token === 'string' && parsed.token.length > 0 ? parsed.token : null;
+  } catch {
+    return null;
+  }
+}
+
+function withAuthHeaders(init?: RequestInit): RequestInit {
+  const token = getStoredAuthToken();
+  if (!token) return init ?? {};
+  const headers = new Headers(init?.headers);
+  if (!headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return { ...init, headers };
+}
+
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const headers = new Headers(options?.headers);
-  const session = readAuthSession();
-  if (session) headers.set('Authorization', `Bearer ${session.token}`);
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE_URL}${path}`, withAuthHeaders(options));
   const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
 
   if (!res.ok) {
@@ -283,24 +327,20 @@ export async function fetchReputationProof(
 export async function fetchCommitments(
   filters: CommitmentFilters = {},
   signal?: AbortSignal,
+  headers?: Record<string, string>,
 ): Promise<Commitment[]> {
-  const params = new URLSearchParams({ limit: String(Math.min(filters.limit ?? 100, 100)) });
+  const params = new URLSearchParams({ limit: '100' });
   const items: Commitment[] = [];
   const seen = new Set<string>();
   do {
-    const res = await request<
-      Commitment[] | (CommitmentsResponse & { next_cursor?: string | null })
-    >(`/commitments?${params.toString()}`, { signal });
-    const page = Array.isArray(res) ? res : (res.items ?? []);
-    items.push(
-      ...page.filter(
-        (item) =>
-          (!filters.address ||
-            item.issuer === filters.address ||
-            item.counterparty === filters.address) &&
-          (!filters.status || item.status === filters.status),
-      ),
+    const res = await request<Commitment[] | (CommitmentsResponse & { next_cursor?: string | null })>(
+      `/commitments?${params}`, { signal, headers },
     );
+    const page = Array.isArray(res) ? res : res.items ?? [];
+    items.push(...page.filter(row =>
+      (!filters.address || row.issuer === filters.address || row.counterparty === filters.address) &&
+      (!filters.status || row.status === filters.status),
+    ));
     const cursor = Array.isArray(res) ? null : res.next_cursor;
     if (!cursor || seen.has(cursor)) break;
     seen.add(cursor);
@@ -318,12 +358,10 @@ export async function fetchCommitmentById(
   id: OnChainId | bigint | number,
 ): Promise<Commitment | null> {
   const canonicalId = formatOnChainId(id);
-  const headers = new Headers();
-  const session = readAuthSession();
-  if (session) headers.set('Authorization', `Bearer ${session.token}`);
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`, {
-    headers,
-  });
+  const res = await fetch(
+    `${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`,
+    withAuthHeaders(),
+  );
   if (res.status === 404) {
     return null;
   }
@@ -371,6 +409,17 @@ export interface EncryptedTermsResponse {
   createdAt: string;
 }
 
+export function fetchCommitment(id: string | number, signal?: AbortSignal): Promise<Commitment> {
+  return request<Commitment>(`/commitments/${encodeURIComponent(id)}`, { signal });
+}
+
+export function fetchPactEvents(
+  pactId: string | number,
+  signal?: AbortSignal,
+): Promise<PactEvent[]> {
+  return request<PactEvent[]>(`/commitments/${encodeURIComponent(pactId)}/events`, { signal });
+}
+
 /**
  * Stores an AES-GCM ciphertext blob on the backend for a confirmed commitment.
  * The backend never receives plaintext — only an opaque encrypted blob.
@@ -396,4 +445,24 @@ export function fetchEncryptedTerms(
     `/commitments/${encodeURIComponent(commitmentId)}/encrypted`,
     { signal },
   );
+}
+
+export type FeeSponsorshipStatus = 'pending' | 'success' | 'failed';
+
+export interface FeeSponsorshipResult {
+  innerHash: string;
+  transactionHash: string | null;
+  status: FeeSponsorshipStatus;
+}
+
+export function submitSponsoredTransaction(transactionXdr: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>('/api/sponsorship', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ transactionXdr }),
+  });
+}
+
+export function fetchSponsorshipStatus(innerHash: string): Promise<FeeSponsorshipResult> {
+  return request<FeeSponsorshipResult>(`/api/sponsorship/${encodeURIComponent(innerHash)}`);
 }

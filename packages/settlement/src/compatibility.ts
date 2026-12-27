@@ -24,12 +24,7 @@ import {
   type EscrowReadRequest,
   type EscrowStateSnapshot,
 } from './provider.js';
-import {
-  assertNoSecretMaterial,
-  isValidAccountAddress,
-  isValidContractAddress,
-  isValidEscrowAddress,
-} from './strkey.js';
+import { assertNoSecretMaterial, isValidAccountAddress, isValidEscrowAddress } from './strkey.js';
 
 const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
 const MAX_TRUSTLESS_WORK_PLATFORM_FEE_BPS = 9_900;
@@ -254,7 +249,7 @@ export const PINNED_TESTNET_ARTIFACTS = Object.freeze({
       apiBaseUrl: 'https://dev.api.trustlesswork.com',
       apiVersion: '1.0',
       endpoints: Object.freeze([
-        'PactBridge.bind_escrow',
+        'PactBridge.bind_escrow_v2',
         'POST /deployer/single-release',
         'POST /escrow/single-release/fund-escrow',
         'POST /escrow/single-release/approve-milestone',
@@ -911,7 +906,8 @@ export class SimulatedTestnetEscrowAdapter implements EscrowProviderAdapter {
         pactId: ctx.pactId,
       });
     }
-    const isParty = ctx.signerAddress === this.config.buyer || ctx.signerAddress === this.config.seller;
+    const isParty =
+      ctx.signerAddress === this.config.buyer || ctx.signerAddress === this.config.seller;
     const isResolver = ctx.signerAddress === this.config.resolver;
 
     if (!isParty && !isResolver) {
@@ -961,9 +957,13 @@ export class SimulatedTestnetEscrowAdapter implements EscrowProviderAdapter {
 
     if (this.status === 'disputed') {
       if (ctx.signerAddress !== this.config.resolver) {
-        fail('RESOLVER_ROLE_REQUIRED', 'Only the designated resolver can refund a disputed escrow.', {
-          pactId: ctx.pactId,
-        });
+        fail(
+          'RESOLVER_ROLE_REQUIRED',
+          'Only the designated resolver can refund a disputed escrow.',
+          {
+            pactId: ctx.pactId,
+          },
+        );
       }
       const { protocolFee, platformFee } = this.computeFees(this.fundedAmount);
       const buyerRefund = this.fundedAmount - protocolFee - platformFee;
@@ -1022,7 +1022,8 @@ export function evaluateEscrowProviderCompatibility(
       code: 'MISSING_ESCROW_CUSTODY',
       severity: 'blocker',
       detail: 'Contract does not hold, fund, release, or refund escrowed funds.',
-      mitigation: 'Keep as commitment/reputation registry only; pair with PactBridge + escrow provider.',
+      mitigation:
+        'Keep as commitment/reputation registry only; pair with PactBridge + escrow provider.',
     });
   }
 
@@ -1046,7 +1047,9 @@ export function evaluateEscrowProviderCompatibility(
       mitigation:
         'Disclose fee/resolver requirement in accepted policy or use Pactum Native Soroban Escrow.',
     });
-    requiredMitigations.push('Enforce explicit mutual-cancellation policy disclosure or native cancel_and_refund.');
+    requiredMitigations.push(
+      'Enforce explicit mutual-cancellation policy disclosure or native cancel_and_refund.',
+    );
   }
 
   if (!profile.roleProfile.allowsResolverToOpenDispute) {
@@ -1092,7 +1095,9 @@ export function evaluateEscrowProviderCompatibility(
       mitigation:
         'Restrict pilot to G-account signers on this provider and route C-accounts to Pactum Native Soroban Escrow.',
     });
-    requiredMitigations.push('Restrict provider pilot to G-accounts; fail closed on C-account signers.');
+    requiredMitigations.push(
+      'Restrict provider pilot to G-accounts; fail closed on C-account signers.',
+    );
   }
 
   if (!profile.semantics.partialFundingGuarded) {
@@ -1101,7 +1106,8 @@ export function evaluateEscrowProviderCompatibility(
       severity: 'blocker',
       detail:
         'Provider fund-escrow accepts arbitrary positive amounts without enforcing exact agreed pact amount.',
-      mitigation: 'Enforce ExactAmountFunding pre-balance == 0n and post-balance === pact.amount checks.',
+      mitigation:
+        'Enforce ExactAmountFunding pre-balance == 0n and post-balance === pact.amount checks.',
     });
   }
 
@@ -1111,7 +1117,8 @@ export function evaluateEscrowProviderCompatibility(
       severity: 'mitigable',
       detail:
         'Provider REST API models amount as JS number rather than integer smallest-unit decimal strings/i128.',
-      mitigation: 'Convert and verify exact stroop amounts via integer arithmetic before signing XDR.',
+      mitigation:
+        'Convert and verify exact stroop amounts via integer arithmetic before signing XDR.',
     });
     requiredMitigations.push('Verify XDR ScVal i128 stroop amounts before signing.');
   }
@@ -1248,11 +1255,7 @@ async function exerciseProfileLifecycle(
   await runStep('dispute', () => disputeBoundary.dispute(mkCtx('d-dispute', 3, buyer)));
   await runStep('refund', () =>
     disputeBoundary.refund(
-      mkCtx(
-        'd-refund',
-        4,
-        profileId === 'pactum-native-escrow' ? resolver : resolver,
-      ),
+      mkCtx('d-refund', 4, profileId === 'pactum-native-escrow' ? resolver : resolver),
     ),
   );
 

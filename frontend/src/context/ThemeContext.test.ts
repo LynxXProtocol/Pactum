@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { resolveTheme, applyTheme } from './ThemeContext';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { resolveTheme, applyTheme, type ResolvedTheme } from './ThemeContext';
 
 function mockMatchMedia(dark: boolean) {
   vi.stubGlobal('window', {
@@ -11,7 +11,7 @@ function mockMatchMedia(dark: boolean) {
   });
 }
 
-export function mockLocalStorage() {
+function mockLocalStorage() {
   const store: Record<string, string> = {};
   const ls = {
     getItem: (key: string) => (key in store ? store[key] : null),
@@ -37,7 +37,7 @@ function mockDocument() {
     textContent: '',
   };
   const root = {
-    classList: { toggle: vi.fn(), remove: vi.fn() },
+    classList: { remove: vi.fn() },
     dataset: {} as Record<string, string>,
     style: { colorScheme: '' },
   };
@@ -51,19 +51,26 @@ function mockDocument() {
   return { root, style };
 }
 
-describe('light theme', () => {
+describe('resolveTheme', () => {
+  beforeEach(() => mockLocalStorage());
   afterEach(() => vi.unstubAllGlobals());
 
-  it('uses the product light theme for all preferences', () => {
+  it('always resolves to light for every preference', () => {
     mockMatchMedia(true);
     expect(resolveTheme('light')).toBe('light');
     expect(resolveTheme('dark')).toBe('light');
     expect(resolveTheme('system')).toBe('light');
+    mockMatchMedia(false);
+    expect(resolveTheme('system')).toBe('light');
   });
+});
 
-  it('applies the light theme to the document', () => {
+describe('applyTheme', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(['light', 'dark'] as ResolvedTheme[])('keeps %s requests in light mode', (theme) => {
     const { root } = mockDocument();
-    applyTheme('dark');
+    applyTheme(theme);
     expect(root.classList.remove).toHaveBeenCalledWith('dark');
     expect(root.dataset.theme).toBe('light');
     expect(root.style.colorScheme).toBe('light');

@@ -1,0 +1,26 @@
+name: Soroban Fraud Verifier (cargo test)
+description: Existing CI checks grouped under a single area.
+runs:
+  using: composite
+  steps:
+  - name: Install Rust 1.100.0 (rust-toolchain.toml)
+    uses: dtolnay/rust-toolchain@1.100.0
+    with:
+      targets: wasm32-unknown-unknown
+  - name: Cache Cargo registry
+    uses: actions/cache@v4
+    with:
+      path: |
+        ~/.cargo/registry
+        ~/.cargo/git
+        contracts/target
+      key: ${{ runner.os }}-cargo-fraud-${{ hashFiles('contracts/fraud_verifier/Cargo.toml') }}
+      restore-keys: ${{ runner.os }}-cargo-fraud-
+  - name: Build WASM artifact
+    working-directory: contracts/fraud_verifier
+    run: cargo build --target wasm32-unknown-unknown --release --locked
+    shell: bash
+  - name: Run tests
+    working-directory: contracts/fraud_verifier
+    run: cargo test --features testutils --locked 2>&1
+    shell: bash

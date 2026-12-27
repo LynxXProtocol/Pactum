@@ -83,6 +83,32 @@ describe('account recovery', () => {
     );
   });
 
+  it('marks recovery protected only when one credential can be lost and the threshold survives', async () => {
+    const harness = createHarness({ recoveryThreshold: 2 });
+    const { account, credentialId } = await bootstrapAccount(harness);
+    expect((await harness.store.getRecoveryReadiness(account)).status).toBe('at-risk');
+
+    const second = await harness.store.enroll({
+      account,
+      operationId: 'op-2',
+      nonce: 2,
+      label: 'Second device',
+      seed: 'second-device',
+      authorizerCredentialId: credentialId,
+    });
+    expect((await harness.store.getRecoveryReadiness(account)).status).toBe('at-risk');
+
+    await harness.store.enroll({
+      account,
+      operationId: 'op-3',
+      nonce: 3,
+      label: 'Third device',
+      seed: 'third-device',
+      authorizerCredentialId: second.authority.credentials.find((item) => item.id !== credentialId)!.id,
+    });
+    expect((await harness.store.getRecoveryReadiness(account)).status).toBe('protected');
+  });
+
   it('refuses a recovery naming a lost credential that is not on the account', async () => {
     const harness = createHarness();
     const { account, credentialId: primaryId } = await bootstrapAccount(harness);

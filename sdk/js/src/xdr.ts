@@ -53,10 +53,27 @@ export function encodeI128(value: bigint): xdr.ScVal {
 
 /** Encode a Soroban symbol argument. */
 export function encodeSymbol(value: string): xdr.ScVal {
-  if (!/^[\x00-\x7f]{1,32}$/.test(value)) {
+  if (
+    value.length < 1 ||
+    value.length > 32 ||
+    Array.from(value).some((char) => char.charCodeAt(0) > 127)
+  ) {
     throw new Error('encodeSymbol: expected a 1-32 character ASCII symbol.');
   }
   return xdr.ScVal.scvSymbol(value);
+}
+
+/** Encode the V2 provider identity as a Soroban contract struct. */
+export function encodeProviderIdentity(identity: {
+  provider: string;
+  version: number;
+  code_hash: string;
+}): xdr.ScVal {
+  return xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: encodeSymbol('code_hash'), val: encodeBytes32(identity.code_hash) }),
+    new xdr.ScMapEntry({ key: encodeSymbol('provider'), val: encodeAddress(identity.provider) }),
+    new xdr.ScMapEntry({ key: encodeSymbol('version'), val: encodeU32(identity.version) }),
+  ]);
 }
 
 /** Encode a boolean argument. */
@@ -70,9 +87,7 @@ export function encodeBool(value: boolean): xdr.ScVal {
 export function encodeBytes32(hex: string): xdr.ScVal {
   const normalized = hex.startsWith('0x') ? hex.slice(2) : hex;
   if (!/^[0-9a-fA-F]{64}$/.test(normalized)) {
-    throw new Error(
-      'encodeBytes32: expected a 32-byte hexadecimal string (64 hex characters).',
-    );
+    throw new Error('encodeBytes32: expected a 32-byte hexadecimal string (64 hex characters).');
   }
   const buf = Buffer.from(normalized, 'hex');
   return xdr.ScVal.scvBytes(buf);

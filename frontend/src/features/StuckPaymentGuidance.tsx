@@ -1,10 +1,10 @@
 /**
  * StuckPaymentGuidance Component
- *
+ * 
  * Displays contextual guidance when a commitment payment is stuck, unresolvedbefore the
  * deadline, or eligible for escalation (refund/dispute). Guides users toward recovery actions
  * based on settlement eligibility.
- *
+ * 
  * This component consumes settlement module types (DeadlineAssessment, EscalationEligibility)
  * to render accurate, actionable UI without color-only status indicators.
  */
@@ -35,7 +35,13 @@ export interface CommitmentWithAssessment {
   userRole?: 'buyer' | 'seller' | 'other';
   /** Settlement eligibility state derived from deadline and delivery status */
   escalationEligibility?:
-    'not_due' | 'eligible' | 'delivered' | 'not_funded' | 'settled' | 'frozen' | 'invalid_due_time';
+    | 'not_due'
+    | 'eligible'
+    | 'delivered'
+    | 'not_funded'
+    | 'settled'
+    | 'frozen'
+    | 'invalid_due_time';
   /** Seconds overdue; 0 if not yet due */
   overdueSeconds?: number;
   /** Deadline (dueAt + grace) in seconds; determines when escalation is allowed */
@@ -54,7 +60,9 @@ interface StuckPaymentGuidanceProps {
  * Returns localized, actionable help text based on escalation eligibility.
  * Does not use color alone to communicate status.
  */
-function getGuidanceMessage(commitment: CommitmentWithAssessment): {
+function getGuidanceMessage(
+  commitment: CommitmentWithAssessment,
+): {
   headline: string;
   body: string;
   primaryAction: string;
@@ -71,7 +79,7 @@ function getGuidanceMessage(commitment: CommitmentWithAssessment): {
         helpUrl: '/help/stuck-payment-escalation',
       };
 
-    case 'not_due': {
+    case 'not_due':
       const secondsUntilDue = dueAt - now;
       const daysUntilDue = Math.ceil(secondsUntilDue / 86400);
       return {
@@ -80,7 +88,6 @@ function getGuidanceMessage(commitment: CommitmentWithAssessment): {
         primaryAction: 'View details',
         helpUrl: '/help/commitment-timeline',
       };
-    }
 
     case 'delivered':
       return {
@@ -138,6 +145,9 @@ function getGuidanceMessage(commitment: CommitmentWithAssessment): {
 function getStatusLabel(commitment: CommitmentWithAssessment): string {
   const { status, escalationEligibility } = commitment;
 
+  if (escalationEligibility === 'not_due') {
+    return 'On track';
+  }
   if (escalationEligibility === 'invalid_due_time') {
     return 'Invalid timeline';
   }
@@ -309,7 +319,7 @@ export const StuckPaymentGuidance: React.FC<StuckPaymentGuidanceProps> = ({
               }}
             />
             {statusLabel}
-            {commitment.overdueSeconds && commitment.overdueSeconds > 0 && (
+            {(commitment.overdueSeconds ?? 0) > 0 && (
               <>
                 <span
                   style={{
@@ -321,8 +331,8 @@ export const StuckPaymentGuidance: React.FC<StuckPaymentGuidanceProps> = ({
                   }}
                 />
                 <span>
-                  {Math.floor(commitment.overdueSeconds / 86400)} day
-                  {Math.floor(commitment.overdueSeconds / 86400) !== 1 ? 's' : ''} overdue
+                  {Math.floor((commitment.overdueSeconds ?? 0) / 86400)} day
+                  {Math.floor((commitment.overdueSeconds ?? 0) / 86400) !== 1 ? 's' : ''} overdue
                 </span>
               </>
             )}

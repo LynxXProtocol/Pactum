@@ -141,7 +141,7 @@ test.beforeEach(async ({ page }) => {
 test.describe('Wallet Connection Flow (#45)', () => {
   test('connects with Freighter, shows truncated address, and disconnects', async ({ page }) => {
     await installFreighterMock(page);
-    await page.goto('/');
+    await page.goto('/app');
 
     const connectBtn = page.getByRole('button', { name: 'Connect Wallet' });
     await expect(connectBtn).toBeVisible();
@@ -167,7 +167,7 @@ test.describe('Wallet Connection Flow (#45)', () => {
 
   test('connects with Albedo as an alternative provider', async ({ page }) => {
     await installAlbedoMock(page);
-    await page.goto('/');
+    await page.goto('/app');
 
     await page.getByRole('button', { name: 'Connect Wallet' }).click();
     await expect(page.getByText('Web-based Stellar wallet (no extension)')).toBeVisible();
@@ -179,7 +179,7 @@ test.describe('Wallet Connection Flow (#45)', () => {
 
   test('connection state persists across a page reload', async ({ page }) => {
     await installFreighterMock(page);
-    await page.goto('/');
+    await page.goto('/app');
 
     await page.getByRole('button', { name: 'Connect Wallet' }).click();
     await page.getByRole('button', { name: /Freighter/ }).click();
@@ -191,13 +191,13 @@ test.describe('Wallet Connection Flow (#45)', () => {
   });
 
   test('prompts to install Freighter when the extension is missing', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/app');
 
     await page.getByRole('button', { name: 'Connect Wallet' }).click();
     await page.getByRole('button', { name: /Freighter/ }).click();
 
     // Install modal with a link to freighter.app
-    await expect(page.getByText('Freighter Extension Needed')).toBeVisible();
+    await expect(page.getByText(/Freighter wasn’t detected in this browser/)).toBeVisible();
     const installLink = page.getByRole('link', { name: 'Install Freighter Wallet' }).first();
     await expect(installLink).toBeVisible();
     await expect(installLink).toHaveAttribute('href', 'https://www.freighter.app/');
@@ -208,7 +208,7 @@ test.describe('Wallet Connection Flow (#45)', () => {
       network: 'PUBLIC',
       passphrase: 'Public Global Stellar Network ; September 2015',
     });
-    await page.goto('/');
+    await page.goto('/app');
 
     await page.getByRole('button', { name: 'Connect Wallet' }).click();
     await page.getByRole('button', { name: /Freighter/ }).click();

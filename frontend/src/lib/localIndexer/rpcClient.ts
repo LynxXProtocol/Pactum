@@ -48,7 +48,7 @@ export function createSorobanIndexerRpcClient(
         fee: BASE_FEE,
         networkPassphrase: config.networkPassphrase,
       })
-        .addOperation(contract.call('get_commitment', nativeToScVal(id, { type: 'u64' })))
+        .addOperation(contract.call('get_commitment', nativeToScVal(BigInt(id), { type: 'u64' })))
         .setTimeout(30)
         .build();
 

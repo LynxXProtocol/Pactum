@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 import { verifyPactumStateProof } from './stateProofVerifier';
 import { fetchReputationProof, type Reputation } from './api';
 import {
@@ -46,9 +47,9 @@ export async function fetchVerifiedReputation(
       throw new DOMException('Request aborted', 'AbortError');
     }
 
-    const expectedContractId = import.meta.env.VITE_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID;
+    const expectedContractId = publicEnv.NEXT_PUBLIC_PACTUM_CONTRACT_ID || DEFAULT_CONTRACT_ID;
     const expectedNetwork =
-      import.meta.env.VITE_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE;
+      publicEnv.NEXT_PUBLIC_STELLAR_NETWORK_PASSPHRASE || DEFAULT_NETWORK_PASSPHRASE;
 
     if (proof.stellarAddress !== address) {
       throw new Error('Proof address does not match the requested account');

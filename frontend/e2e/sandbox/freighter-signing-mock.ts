@@ -44,6 +44,10 @@ export async function installSigningFreighterMock(
     return tx.toXDR();
   });
 
+  await page.exposeFunction('__e2eSignMessageWithTestKeypair', (message: string) =>
+    Keypair.fromSecret(opts.secret).signMessage(message).toString('base64'),
+  );
+
   await page.addInitScript(
     ({ mockAddress, mockPassphrase }: { mockAddress: string; mockPassphrase: string }) => {
       (window as any).freighter = {};
@@ -78,6 +82,11 @@ export async function installSigningFreighterMock(
           case 'REQUEST_ALLOWED_STATUS':
             response = { isAllowed: true };
             break;
+          case 'SUBMIT_BLOB': {
+            const signedBlob = await (window as any).__e2eSignMessageWithTestKeypair(data.blob);
+            response = { signedBlob, signerAddress: mockAddress };
+            break;
+          }
           case 'SUBMIT_TRANSACTION': {
             const signedTransaction = await (window as any).__e2eSignWithTestKeypair(
               data.transactionXdr,

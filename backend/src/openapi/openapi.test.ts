@@ -37,16 +37,49 @@ describe('OpenAPI 3.0 Documentation Generator (Pactum #126)', () => {
     assert.ok(spec.paths['/commitments']);
     assert.ok(spec.paths['/commitments/{id}']);
     assert.ok(spec.paths['/reputation/{address}']);
+    const paidHistory = spec.paths['/reputation/{address}/paid-history']?.get;
+    assert.ok(paidHistory);
+    assert.ok(paidHistory.responses['404']);
+    const paidHistorySuccess = paidHistory.responses['200'];
+    assert.ok(paidHistorySuccess);
+    const paidHistorySchema = (paidHistorySuccess as any).content['application/json'].schema;
+    assert.equal(paidHistorySchema.additionalProperties, false);
+    assert.equal('pactId' in paidHistorySchema.properties, false);
     assert.ok(spec.paths['/reputation/export/certificate']);
     assert.ok(spec.paths['/api/analytics']);
+    assert.ok(spec.paths['/pacts']);
+    assert.ok(spec.paths['/pacts/public-receipts']?.post?.security);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.get?.responses['200']);
+    assert.ok(spec.paths['/pacts/public-receipts/{token}']?.delete?.security);
+    const revokeReceipt = spec.paths['/pacts/public-receipts/{token}']?.delete;
+    assert.ok(revokeReceipt);
+    const revokedResponse = revokeReceipt.responses['204'];
+    assert.ok(revokedResponse);
+    assert.ok((revokedResponse as any).headers['X-Pactum-Public-Chain-Notice']);
+    const pactInboxGet = spec.paths['/pacts']?.get;
+    assert.ok(pactInboxGet);
+    assert.deepEqual(
+      pactInboxGet.parameters?.map((p) => p.name),
+      ['role', 'payment_status', 'work_status', 'cursor', 'limit'],
+    );
+    assert.ok(pactInboxGet.responses['200']);
+    assert.ok(pactInboxGet.responses['400']);
+    assert.ok(pactInboxGet.responses['401']);
+    assert.ok(pactInboxGet.responses['500']);
+    assert.ok(pactInboxGet.responses['503']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries']);
+    assert.ok((spec.paths['/api/v1/pacts/{pactId}/deliveries'] as Record<string, unknown>).get);
+    assert.ok(spec.components.schemas.DeliveryHistoryResponse);
+    assert.ok(spec.components.schemas.DeliveryEvidenceRef);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/deliveries/{revision}/approve']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation']);
     assert.ok(spec.paths['/api/v1/pacts/{pactId}/escalation/withdraw']);
 
     // Check unified error & security scheme definitions
     assert.ok(spec.components.securitySchemes?.ActorAddress);
+    assert.ok(spec.components.securitySchemes?.BearerAuth);
     assert.ok(spec.components.schemas.ApiError);
+    assert.ok(spec.components.schemas.PactInboxItem);
 
     // Check Zod schema derivation
     assert.ok(spec.components.schemas.Commitment);

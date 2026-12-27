@@ -58,9 +58,7 @@ describe('filterCommitmentsForQuery (bridge read-on-demand)', () => {
 
   it('seeds the unfiltered key with the full persisted list', () => {
     expect(filterCommitmentsForQuery(persisted, ['commitments', {}])?.map((c) => c.id)).toEqual([
-      '1',
-      '2',
-      '3',
+      '1', '2', '3',
     ]);
   });
 

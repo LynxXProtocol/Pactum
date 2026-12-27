@@ -165,21 +165,15 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
   it('validates string-valued IDs, timestamps and amounts', () => {
     assert.equal(pactDtoV1Schema.safeParse(dto).success, true);
     assert.equal(
-      pactDtoV1Schema.safeParse({
-        ...dto,
-        payment_lifecycle: { version: 'pact-015.v1', state: null },
-      }).success,
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: null } }).success,
       true,
     );
     assert.equal(
-      pactDtoV1Schema.safeParse({
-        ...dto,
-        payment_lifecycle: { version: 'pact-015.v1', state: 'fulfilled' },
-      }).success,
+      pactDtoV1Schema.safeParse({ ...dto, payment_lifecycle: { version: 'pact-015.v1', state: 'fulfilled' } }).success,
       false,
     );
 
-    const unsafeNumberId = { ...dto, id: Number.MAX_SAFE_INTEGER + 1 };
+    const unsafeNumberId = { ...dto, id: 9007199254740993 };
     const floatAmount = { ...dto, amount_minor: '1.5' };
     const leadingZeroAmount = { ...dto, amount_minor: '025000000' };
     const overflowAmount = { ...dto, amount_minor: '170141183460469231731687303715884105728' };
@@ -211,6 +205,10 @@ describe('Versioned pact DTO contract (PACT-009 / issue #393)', () => {
       pactCursorPageV1Schema.safeParse({ ...page, has_more: true, next_cursor: null }).success,
       false,
     );
-    assert.equal(pactCursorPageV1Schema.safeParse({ ...page, has_more: false }).success, false);
+    assert.equal(
+      pactCursorPageV1Schema.safeParse({ ...page, has_more: false }).success,
+      false,
+    );
   });
+
 });

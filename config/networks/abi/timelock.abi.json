@@ -1,0 +1,310 @@
+{
+  "schemaVersion": 1,
+  "contract": "timelock",
+  "crate": "timelock",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/timelock/src/lib.rs",
+  "abiHash": "sha256:b08c11a73e1e389208cebf6d4d3fa3b3885c70fa0b3857009262bae7b87cc9c0",
+  "methodCount": 14,
+  "typeCount": 3,
+  "errorCount": 13,
+  "methods": [
+    {
+      "name": "cancel",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "execute",
+      "params": [
+        {
+          "name": "caller",
+          "type": "Address"
+        },
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "get_admin",
+      "params": [],
+      "returns": "Address"
+    },
+    {
+      "name": "get_admin_epoch",
+      "params": [],
+      "returns": "u32"
+    },
+    {
+      "name": "get_delay",
+      "params": [],
+      "returns": "u64"
+    },
+    {
+      "name": "get_guardian",
+      "params": [],
+      "returns": "Address"
+    },
+    {
+      "name": "get_proposal",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Proposal"
+    },
+    {
+      "name": "initialize",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "guardian",
+          "type": "Address"
+        },
+        {
+          "name": "delay_seconds",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "is_executable",
+      "params": [
+        {
+          "name": "id",
+          "type": "u64"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "name": "min_delay",
+      "params": [],
+      "returns": "u64"
+    },
+    {
+      "name": "queue",
+      "params": [
+        {
+          "name": "proposer",
+          "type": "Address"
+        },
+        {
+          "name": "target",
+          "type": "Address"
+        },
+        {
+          "name": "action",
+          "type": "ProposalAction"
+        },
+        {
+          "name": "description_hash",
+          "type": "BytesN<32>"
+        }
+      ],
+      "returns": "u64"
+    },
+    {
+      "name": "set_delay",
+      "params": [
+        {
+          "name": "new_delay_seconds",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "transfer_admin",
+      "params": [
+        {
+          "name": "new_admin",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "transfer_guardian",
+      "params": [
+        {
+          "name": "new_guardian",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::Proposal",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "id",
+          "type": "u64"
+        },
+        {
+          "name": "target",
+          "type": "Address"
+        },
+        {
+          "name": "action",
+          "type": "ProposalAction"
+        },
+        {
+          "name": "proposer",
+          "type": "Address"
+        },
+        {
+          "name": "admin_epoch",
+          "type": "u32"
+        },
+        {
+          "name": "queued_at",
+          "type": "u64"
+        },
+        {
+          "name": "eta",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at",
+          "type": "u64"
+        },
+        {
+          "name": "state",
+          "type": "ProposalState"
+        },
+        {
+          "name": "description_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "name": "types::ProposalAction",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Upgrade",
+          "types": [
+            "BytesN<32>",
+            "u32"
+          ]
+        },
+        {
+          "name": "SetUpgradeAdmin",
+          "types": [
+            "Address"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "types::ProposalState",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Queued",
+          "value": 0
+        },
+        {
+          "name": "Executed",
+          "value": 1
+        },
+        {
+          "name": "Cancelled",
+          "value": 2
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "enum": "Error",
+      "name": "AlreadyInitialized",
+      "code": 1
+    },
+    {
+      "enum": "Error",
+      "name": "NotInitialized",
+      "code": 2
+    },
+    {
+      "enum": "Error",
+      "name": "NotAdmin",
+      "code": 3
+    },
+    {
+      "enum": "Error",
+      "name": "NotAdminOrGuardian",
+      "code": 4
+    },
+    {
+      "enum": "Error",
+      "name": "DelayTooShort",
+      "code": 5
+    },
+    {
+      "enum": "Error",
+      "name": "DelayTooLong",
+      "code": 6
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalNotFound",
+      "code": 7
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalNotQueued",
+      "code": 8
+    },
+    {
+      "enum": "Error",
+      "name": "TimelockNotElapsed",
+      "code": 9
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalExpired",
+      "code": 10
+    },
+    {
+      "enum": "Error",
+      "name": "ProposalStale",
+      "code": 11
+    },
+    {
+      "enum": "Error",
+      "name": "Overflow",
+      "code": 12
+    },
+    {
+      "enum": "Error",
+      "name": "InvalidSchemaVersion",
+      "code": 13
+    }
+  ]
+}

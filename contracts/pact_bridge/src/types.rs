@@ -21,6 +21,15 @@ pub struct ProviderSpec {
     pub active: bool,
 }
 
+/// Provider identity explicitly authorized by both parties in a V2 binding.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProviderIdentity {
+    pub provider: Address,
+    pub version: u32,
+    pub code_hash: BytesN<32>,
+}
+
 /// Canonical binding between an accepted Pactum commitment and a unique escrow.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]

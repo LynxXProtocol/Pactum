@@ -1,4 +1,3 @@
-import { Buffer } from 'buffer';
 /**
  * Versioned keyset cursor for pact list responses.
  *
@@ -31,6 +30,25 @@ function isValidIsoTime(value: unknown): value is string {
   return Number.isFinite(parsed);
 }
 
+// Use web-standard primitives in both browsers and Node. Browser Buffer
+// polyfills do not necessarily implement the base64url encoding.
+function encodeBase64Url(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64Url(value: string): string {
+  if (!/^[A-Za-z0-9_-]+$/.test(value) || value.length % 4 === 1) {
+    throw new Error('Invalid base64url');
+  }
+  const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder('utf-8', { fatal: true }).decode(
+    Uint8Array.from(binary, (character) => character.charCodeAt(0)),
+  );
+}
+
 /** Encodes a keyset cursor with a version discriminator. */
 export function encodePactCursor(cursor: { time: string; id: string | number | bigint }): string {
   if (!isValidIsoTime(cursor.time)) {
@@ -41,11 +59,7 @@ export function encodePactCursor(cursor: { time: string; id: string | number | b
     );
   }
   const id = normalizePactId(cursor.id);
-  return Buffer.from(JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }), 'utf8')
-    .toString('base64')
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return encodeBase64Url(JSON.stringify({ v: PACT_CURSOR_VERSION, time: cursor.time, id }));
 }
 
 /**
@@ -59,7 +73,7 @@ export function decodePactCursor(token: string): PactCursorDecodeResult {
 
   let parsed: unknown;
   try {
-    const raw = Buffer.from(token.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    const raw = decodeBase64Url(token);
     parsed = JSON.parse(raw);
   } catch {
     return {

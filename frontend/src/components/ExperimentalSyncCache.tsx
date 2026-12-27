@@ -5,7 +5,7 @@ import { useSyncCache } from '../hooks/useSyncCache';
  * (Issue #401).
  *
  * `App.tsx` only renders this component when
- * `VITE_EXPERIMENTAL_CRDT_BRIDGE=true`, and loads it via `React.lazy`, so
+ * `NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE=true`, and loads it via `React.lazy`, so
  * the Yjs document, IndexedDB persistence, BroadcastChannel provider, and
  * WebRTC peer sync behind `useSyncCache` stay out of the payment shell's
  * startup graph in production-default builds. Renders nothing: the bridge

@@ -16,20 +16,14 @@ describe('sponsorshipBudget', () => {
   });
 
   it('fails closed when enforcement is enabled but caps are misconfigured', () => {
-    assert.throws(
-      () => loadSponsorshipBudgetConfig({ SPONSORSHIP_BUDGET_ENFORCED: 'true' }),
-      SponsorshipConfigurationError,
-    );
-    assert.throws(
-      () =>
-        loadSponsorshipBudgetConfig({
-          SPONSORSHIP_BUDGET_ENFORCED: 'true',
-          SPONSORSHIP_MAX_TX_PER_DAY: '10',
-          SPONSORSHIP_MAX_TX_PER_MONTH: 'nope',
-          SPONSORSHIP_MAX_STROOPS_PER_MONTH: '1000',
-        }),
-      /SPONSORSHIP_MAX_TX_PER_MONTH/,
-    );
+    assert.throws(() => loadSponsorshipBudgetConfig({ SPONSORSHIP_BUDGET_ENFORCED: 'true' }), SponsorshipConfigurationError);
+    assert.throws(() =>
+      loadSponsorshipBudgetConfig({
+        SPONSORSHIP_BUDGET_ENFORCED: 'true',
+        SPONSORSHIP_MAX_TX_PER_DAY: '10',
+        SPONSORSHIP_MAX_TX_PER_MONTH: 'nope',
+        SPONSORSHIP_MAX_STROOPS_PER_MONTH: '1000',
+      }), /SPONSORSHIP_MAX_TX_PER_MONTH/);
   });
 
   it('reserves within caps and reports snapshot', () => {

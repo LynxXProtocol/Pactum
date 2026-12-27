@@ -131,5 +131,12 @@ export async function verifyContractAuthWithBounds(
     );
   }
 
+  if (result.standard !== input.standard) {
+    throw new AuthUnauthorizedError(
+      'INVALID_CONTRACT_SIGNATURE',
+      `Contract-account verifier returned standard ${result.standard}, expected ${input.standard}`,
+    );
+  }
+
   return result;
 }

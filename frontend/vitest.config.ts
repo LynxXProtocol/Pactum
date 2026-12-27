@@ -1,15 +1,9 @@
 import { defineConfig } from 'vitest/config';
-import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
-import path from 'path';
+import path from 'node:path';
 
 export default defineConfig({
-  plugins: [tailwindcss(), react()],
-  resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, './src'),
-    },
-  },
+  esbuild: { jsx: 'automatic' },
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   test: {
     globals: true,
     include: ['src/**/*.{test,spec}.{ts,tsx}'],

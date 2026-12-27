@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 export interface CorrelationContext {
   correlationId: string;
   requestId?: string;
+  operationId?: string;
   jobId?: string;
   txAttemptId?: string;
 }
@@ -84,6 +85,7 @@ export function withCorrelationContext<T>(
       current?.correlationId ??
       generateCorrelationId(),
     requestId: patch.requestId ?? current?.requestId,
+    operationId: patch.operationId ?? current?.operationId,
     jobId: patch.jobId ?? current?.jobId,
     txAttemptId: patch.txAttemptId ?? current?.txAttemptId,
   };

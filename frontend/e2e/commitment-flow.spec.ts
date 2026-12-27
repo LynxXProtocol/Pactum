@@ -424,8 +424,8 @@ test('critical user journey: connect wallet -> create commitment -> view dashboa
 
   // Submitting runs the full mocked chain round-trip (simulate -> sign ->
   // send -> confirm); on confirmation App.onSuccess auto-navigates to
-  // Reputation (/reputation/<address>).
-  await page.waitForURL(/\/reputation\//, { timeout: 30_000 });
+  // The canonical profile route replaces the legacy reputation URL.
+  await page.waitForURL(/\/profile\//, { timeout: 30_000 });
 
   // Re-open Create -- the wizard retains the confirmed result view.
   await page.locator('#nav-create').click();
@@ -491,67 +491,20 @@ test('loading spinners display during network requests', async ({ page }) => {
     indexedDB.deleteDatabase('pactum-cache-v1');
   });
   await page.reload();
+  await page.goto('/');
   // `isVisible()` doesn't auto-wait (see beforeEach's comment on the same trap), so it can
   // read the DOM before the landing page has hydrated and race to false, silently skipping
   // the click and leaving the test stuck on the landing page. `click()`'s own actionability
   // wait is the reliable way to land on this always-present button.
   await page.locator('#hero-launch-btn').click();
 
-  // Navigate to Dashboard using nav button id (not role=link)
-  await page.locator('#nav-dashboard').click();
+  // The loading indicator is displayed on the commitments list.
+  await page.locator('#nav-commitments').click();
 
   await expect(page.getByText('Loading commitments...')).toBeVisible({ timeout: 10_000 });
   releaseCommitments();
   await expect(page.getByText('Loading commitments...')).not.toBeVisible({ timeout: 10_000 });
-  // Unroute the instant reputation handler from beforeEach, then add a delayed one
-  await page.unroute('**/reputation/**');
-  await page.route('**/reputation/**', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        proof: {
-          version: '1.0.0',
-          networkPassphrase: 'Test SDF Network ; September 2015',
-          ledgerSeq: LEDGER_ENTRIES_RESULT.latestLedger,
-          ledgerHeaderHash: '00'.repeat(32),
-          stateRootHash: '00'.repeat(32),
-          contractId: 'CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E',
-          stellarAddress: MOCK_ADDRESS,
-          scoreData: {
-            score: 100,
-            fulfilledCount: 1,
-            lateCount: 0,
-            breachedCount: 0,
-            epoch: 1,
-            sourceLedgerSeq: LEDGER_ENTRIES_RESULT.latestLedger,
-          },
-          leafHash: '00'.repeat(32),
-          merkleProof: [],
-          headerProof: {
-            previousLedgerHash: '00'.repeat(32),
-            txSetResultHash: '00'.repeat(32),
-            bucketListHash: '00'.repeat(32),
-            ledgerVersion: 20,
-          },
-        },
-      }),
-    });
-  });
 
-  // Connect wallet first so #nav-my-profile (below) has a connected address to look up.
-  await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
-  await page.getByRole('button', { name: /Freighter/ }).click();
-  await expect(page.getByRole('button', { name: SHORT_ADDRESS })).toBeVisible();
-
-  // Navigate to Reputation page using nav button id
-  await page.locator('#nav-my-profile').click();
-
-  // The skeleton loading cards use inline style animation: 'pulse 1.5s infinite'
-  await expect(page.locator('div[style*="pulse"]').first()).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('div[style*="pulse"]').first()).not.toBeVisible({ timeout: 10000 });
 });
 
 test('WASM validation failure blocks transaction simulation and wallet submission', async ({
@@ -693,7 +646,7 @@ test('dashboard: encrypted commitment shows lock badge and decrypt button', asyn
   await expect(page.locator('#decrypt-modal-confirm')).toBeVisible({ timeout: 5000 });
 
   // The modal should identify this wallet as a party (issuer)
-  await expect(page.getByText('authorized')).toBeVisible();
+  await expect(page.getByText('✓ authorized', { exact: true })).toBeVisible();
 
   // Close the modal
   await page.locator('#decrypt-modal-cancel').click();

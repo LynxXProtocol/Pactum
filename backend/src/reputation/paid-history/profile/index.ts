@@ -24,4 +24,7 @@ export {
   type ProfileOwnershipDeps,
 } from './profileStore';
 
-export { evaluateLinkedProfileHistory, type LinkedProfileHistoryResult } from './profileHistory';
+export {
+  evaluateLinkedProfileHistory,
+  type LinkedProfileHistoryResult,
+} from './profileHistory';

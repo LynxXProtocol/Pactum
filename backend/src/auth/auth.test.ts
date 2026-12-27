@@ -18,20 +18,17 @@ function signMessage(keypair: Keypair, message: string): string {
 }
 
 describe('Authenticated object-level authorization (#495)', () => {
-  test('accepts SEP-53 wallet signatures for a single-use storage session', async () => {
-    const auth = new AuthService({
-      store: new InMemoryAuthStore(),
-      sessionSecret: 'test-secret-at-least-16-chars',
-    });
+  test('accepts a SEP-53 wallet signature for a single-use challenge', async () => {
+    const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
     const wallet = Keypair.random();
-    const other = Keypair.random();
-    const challenge = await auth.issueChallenge({ address: wallet.publicKey() });
-    const signature = wallet.signMessage(challenge.message).toString('base64');
-    assert.equal(verifyStellarSignature(other.publicKey(), challenge.message, signature), false);
-    const session = await auth.verifyChallengeAndCreateSession({
+    const challenge = await auth.issueChallenge({
       address: wallet.publicKey(),
+      purpose: 'auth_session',
+    });
+    const session = await auth.verifyChallengeAndCreateSession({
       challengeId: challenge.challengeId,
-      signature,
+      address: wallet.publicKey(),
+      signature: wallet.signMessage(challenge.message).toString('base64'),
     });
     assert.equal((await auth.authenticateToken(session.token)).primaryAddress, wallet.publicKey());
   });
@@ -182,6 +179,31 @@ describe('Authenticated object-level authorization (#495)', () => {
     );
   });
 
+  test('requires account-link challenges to bind the authenticated primary address', async () => {
+    const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
+    const primary = Keypair.random();
+    const target = Keypair.random();
+    const primaryChallenge = await auth.issueChallenge({ address: primary.publicKey() });
+    const { subject } = await auth.verifyChallengeAndCreateSession({
+      challengeId: primaryChallenge.challengeId,
+      address: primary.publicKey(),
+      signature: signMessage(primary, primaryChallenge.message),
+    });
+    const linkChallenge = await auth.issueChallenge({
+      address: target.publicKey(),
+      purpose: 'account_link',
+    });
+
+    await assert.rejects(
+      () => auth.linkAccount(subject, {
+        targetAddress: target.publicKey(),
+        challengeId: linkChallenge.challengeId,
+        signature: signMessage(target, linkChallenge.message),
+      }),
+      (error: unknown) => error instanceof AuthForbiddenError && error.code === 'LINK_CONTEXT_MISMATCH',
+    );
+  });
+
   test('binds role changes to current holder and verified control of new address', async () => {
     const auth = new AuthService({
       store: new InMemoryAuthStore(),
@@ -246,6 +268,33 @@ describe('Authenticated object-level authorization (#495)', () => {
     assert.equal(res.newAddress, resolver.publicKey());
     assert.equal(res.verifiedBy, 'signed_challenge');
   });
+
+  test('requires role-change challenges to bind the pact and target role', async () => {
+    const auth = new AuthService({ sessionSecret: 'test-secret-at-least-16-chars' });
+    const seller = Keypair.random();
+    const resolver = Keypair.random();
+    const sellerChallenge = await auth.issueChallenge({ address: seller.publicKey() });
+    const { subject } = await auth.verifyChallengeAndCreateSession({
+      challengeId: sellerChallenge.challengeId,
+      address: seller.publicKey(),
+      signature: signMessage(seller, sellerChallenge.message),
+    });
+    const roleChallenge = await auth.issueChallenge({
+      address: resolver.publicKey(),
+      purpose: 'role_change',
+    });
+
+    await assert.rejects(
+      () => auth.authorizeRoleChange(subject, { seller: seller.publicKey(), resolver: null }, {
+        pactId: 'pact-1',
+        targetRole: 'resolver',
+        newAddress: resolver.publicKey(),
+        challengeId: roleChallenge.challengeId,
+        signature: signMessage(resolver, roleChallenge.message),
+      }),
+      (error: unknown) => error instanceof AuthForbiddenError && error.code === 'ROLE_CONTEXT_MISMATCH',
+    );
+  });
 });
 
 describe('Contract-account (C-account) session verification (#491)', () => {
@@ -259,10 +308,10 @@ describe('Contract-account (C-account) session verification (#491)', () => {
   });
 
   test('verifies C-account challenge with bound domain/network/nonce and creates session', async () => {
-    let observedInput: Parameters<ContractAuthVerifier['verifyContractAuth']>[0] | null = null;
+    const observed: { input?: Parameters<ContractAuthVerifier['verifyContractAuth']>[0] } = {};
     const verifier: ContractAuthVerifier = {
       async verifyContractAuth(input) {
-        observedInput = input;
+        observed.input = input;
         return {
           verified: true,
           standard: input.standard,
@@ -302,11 +351,9 @@ describe('Contract-account (C-account) session verification (#491)', () => {
     });
 
     assert.equal(session.subject.primaryAddress, CONTRACT_ACCOUNT);
-    const verifiedInput = observedInput as
-      Parameters<ContractAuthVerifier['verifyContractAuth']>[0] | null;
-    assert.ok(verifiedInput);
-    assert.equal(verifiedInput.nonce, challenge.nonce);
-    assert.equal(verifiedInput.challengeDigest, challenge.challengeDigest);
+    assert.ok(observed.input);
+    assert.equal(observed.input.nonce, challenge.nonce);
+    assert.equal(observed.input.challengeDigest, challenge.challengeDigest);
 
     const authenticated = await auth.authenticateToken(session.token);
     assert.equal(authenticated.primaryAddress, CONTRACT_ACCOUNT);
@@ -387,6 +434,31 @@ describe('Contract-account (C-account) session verification (#491)', () => {
         }),
       (err: unknown) =>
         err instanceof AuthUnauthorizedError && err.code === 'CONTRACT_AUTH_NOT_CONFIGURED',
+    );
+  });
+
+  test('rejects a verifier result for a different contract-auth standard', async () => {
+    const auth = new AuthService({
+      sessionSecret: 'test-session-secret-0123456789',
+      contractAuthVerifier: {
+        async verifyContractAuth() {
+          return { verified: true, standard: 'sep43_auth_entry' };
+        },
+      },
+    });
+    const challenge = await auth.issueChallenge({
+      address: CONTRACT_ACCOUNT,
+      authStandard: 'soroban_check_auth',
+    });
+
+    await assert.rejects(
+      () => auth.verifyChallengeAndCreateSession({
+        challengeId: challenge.challengeId,
+        address: CONTRACT_ACCOUNT,
+        signature: 'contract-auth-proof',
+      }),
+      (error: unknown) =>
+        error instanceof AuthUnauthorizedError && error.code === 'INVALID_CONTRACT_SIGNATURE',
     );
   });
 });

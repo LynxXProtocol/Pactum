@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "source": "synthetic",
+  "sessions": [
+    {
+      "id": "P01", "role": "buyer", "status": "completed",
+      "tasks": { "onboarding": true, "payment": true, "dispute": true },
+      "comprehension": { "heldFunds": true, "fees": true, "disputes": true },
+      "findings": []
+    },
+    {
+      "id": "P02", "role": "seller", "status": "dropped", "dropoutReason": "confusion",
+      "tasks": { "onboarding": true, "payment": false, "dispute": null },
+      "comprehension": { "heldFunds": false, "fees": null, "disputes": null },
+      "findings": [{ "task": "payment", "code": "held_funds_unclear", "severity": "blocker" }]
+    }
+  ]
+}

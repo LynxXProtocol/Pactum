@@ -1,3 +1,4 @@
+import { publicEnv } from '../../../frontend/src/lib/publicEnv';
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
 
 export interface Reputation {
@@ -60,7 +61,7 @@ interface StateProofResponse {
   proof: PactumStateProof;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
+const API_BASE_URL = publicEnv.NEXT_PUBLIC_API_URL ?? 'http://localhost:3000';
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE_URL}${path}`, options);
@@ -104,17 +105,15 @@ export async function fetchCommitments(
   const seen = new Set<string>();
   const offset = Math.max(0, (filters.page ?? 1) - 1) * limit;
   do {
-    const response = await request<
-      Commitment[] | { items: Commitment[]; next_cursor?: string | null }
-    >(`/commitments?${params}`, { signal, headers: { Authorization: `Bearer ${token}` } });
-    const rows = Array.isArray(response) ? response : response.items;
-    matches.push(
-      ...rows.filter(
-        (row) =>
-          (row.issuer === filters.address || row.counterparty === filters.address) &&
-          (!filters.status || row.status === filters.status),
-      ),
+    const response = await request<Commitment[] | { items: Commitment[]; next_cursor?: string | null }>(
+      `/commitments?${params}`,
+      { signal, headers: { Authorization: `Bearer ${token}` } },
     );
+    const rows = Array.isArray(response) ? response : response.items;
+    matches.push(...rows.filter(row =>
+      (row.issuer === filters.address || row.counterparty === filters.address) &&
+      (!filters.status || row.status === filters.status),
+    ));
     const cursor = Array.isArray(response) ? null : response.next_cursor;
     if (!cursor || seen.has(cursor) || matches.length >= offset + limit) break;
     seen.add(cursor);

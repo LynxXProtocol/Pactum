@@ -1,8 +1,6 @@
 // @vitest-environment jsdom
-import '@testing-library/jest-dom/vitest';
-import { afterEach } from 'vitest';
-import { cleanup } from '@testing-library/react';
-afterEach(cleanup);
+import * as matchers from '@testing-library/jest-dom/matchers';
+import type {} from '@testing-library/jest-dom/vitest';
 /**
  * Tests for EscalationRemedy component.
  *
@@ -12,6 +10,7 @@ afterEach(cleanup);
  */
 
 import { describe, it, expect, vi } from 'vitest';
+expect.extend(matchers);
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import EscalationRemedy, { AVAILABLE_REMEDIES } from './EscalationRemedy';
 
@@ -21,7 +20,11 @@ describe('EscalationRemedy', () => {
       const handler = vi.fn();
 
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={handler} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={handler}
+          onCancel={vi.fn()}
+        />
       );
 
       expect(screen.getByText(/Full Refund/)).toBeInTheDocument();
@@ -30,7 +33,11 @@ describe('EscalationRemedy', () => {
 
     it('displays remedy descriptions', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       expect(screen.getByText(/refund of the escrowed amount/i)).toBeInTheDocument();
@@ -39,7 +46,11 @@ describe('EscalationRemedy', () => {
 
     it('shows implications for each remedy', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       // Refund implications
@@ -53,7 +64,11 @@ describe('EscalationRemedy', () => {
 
     it('indicates recommended remedy (refund)', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       // Refund should be marked as recommended
@@ -63,7 +78,11 @@ describe('EscalationRemedy', () => {
 
     it('shows timeline for each remedy', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       expect(screen.getByText(/Settles within 24 hours/)).toBeInTheDocument();
@@ -72,7 +91,11 @@ describe('EscalationRemedy', () => {
 
     it('allows selecting a remedy', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -85,7 +108,11 @@ describe('EscalationRemedy', () => {
 
     it('disables Continue button until remedy is selected', () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const continueButton = screen.getByRole('button', { name: /Continue/i });
@@ -100,7 +127,7 @@ describe('EscalationRemedy', () => {
           pactId="test-pact-001"
           onSelectRemedy={vi.fn()}
           onCancel={cancelHandler}
-        />,
+        />
       );
 
       const cancelButton = screen.getByRole('button', { name: /Cancel/i });
@@ -117,7 +144,7 @@ describe('EscalationRemedy', () => {
           pactId="test-pact-001"
           onSelectRemedy={vi.fn()}
           onCancel={cancelHandler}
-        />,
+        />
       );
 
       const closeButton = screen.getByRole('button', { name: /×/i });
@@ -133,7 +160,7 @@ describe('EscalationRemedy', () => {
           onSelectRemedy={vi.fn()}
           onCancel={vi.fn()}
           availableRemedies={['refund']}
-        />,
+        />
       );
 
       // Should only show refund
@@ -145,7 +172,11 @@ describe('EscalationRemedy', () => {
   describe('Confirmation Screen', () => {
     it('transitions to confirmation after selecting a remedy and clicking Continue', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -162,7 +193,11 @@ describe('EscalationRemedy', () => {
 
     it('displays selected remedy summary on confirmation screen', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -179,7 +214,11 @@ describe('EscalationRemedy', () => {
 
     it('shows key implications checklist on confirmation', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -195,7 +234,11 @@ describe('EscalationRemedy', () => {
 
     it('provides optional reasoning textarea', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -206,7 +249,7 @@ describe('EscalationRemedy', () => {
 
       await waitFor(() => {
         const textarea = screen.getByPlaceholderText(
-          /seller missed deadline|delivery not approved/i,
+          /seller missed deadline|delivery not approved/i
         );
         expect(textarea).toBeInTheDocument();
       });
@@ -214,7 +257,11 @@ describe('EscalationRemedy', () => {
 
     it('tracks reasoning character count', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -225,7 +272,7 @@ describe('EscalationRemedy', () => {
 
       await waitFor(() => {
         const textarea = screen.getByPlaceholderText(
-          /seller missed deadline|delivery not approved/i,
+          /seller missed deadline|delivery not approved/i
         ) as HTMLTextAreaElement;
 
         fireEvent.change(textarea, { target: { value: 'Test reason' } });
@@ -236,7 +283,11 @@ describe('EscalationRemedy', () => {
 
     it('shows dispute warning when dispute is selected', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const disputeButton = screen.getByText(/Third-Party Review/).closest('button');
@@ -253,7 +304,11 @@ describe('EscalationRemedy', () => {
 
     it('no dispute warning when refund is selected', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -269,7 +324,11 @@ describe('EscalationRemedy', () => {
 
     it('allows going back to selection screen', async () => {
       render(
-        <EscalationRemedy pactId="test-pact-001" onSelectRemedy={vi.fn()} onCancel={vi.fn()} />,
+        <EscalationRemedy
+          pactId="test-pact-001"
+          onSelectRemedy={vi.fn()}
+          onCancel={vi.fn()}
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -299,7 +358,7 @@ describe('EscalationRemedy', () => {
           pactId="test-pact-001"
           onSelectRemedy={selectHandler}
           onCancel={vi.fn()}
-        />,
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -310,7 +369,7 @@ describe('EscalationRemedy', () => {
 
       await waitFor(() => {
         const textarea = screen.getByPlaceholderText(
-          /seller missed deadline|delivery not approved/i,
+          /seller missed deadline|delivery not approved/i
         ) as HTMLTextAreaElement;
 
         fireEvent.change(textarea, {
@@ -324,10 +383,7 @@ describe('EscalationRemedy', () => {
       });
 
       await waitFor(() => {
-        expect(selectHandler).toHaveBeenCalledWith(
-          'refund',
-          'Seller did not meet delivery deadline',
-        );
+        expect(selectHandler).toHaveBeenCalledWith('refund', 'Seller did not meet delivery deadline');
       });
     });
 
@@ -339,7 +395,7 @@ describe('EscalationRemedy', () => {
           pactId="test-pact-001"
           onSelectRemedy={selectHandler}
           onCancel={vi.fn()}
-        />,
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -365,7 +421,7 @@ describe('EscalationRemedy', () => {
         () =>
           new Promise<void>((resolve) => {
             setTimeout(resolve, 100);
-          }),
+          })
       );
 
       render(
@@ -373,7 +429,7 @@ describe('EscalationRemedy', () => {
           pactId="test-pact-001"
           onSelectRemedy={selectHandler}
           onCancel={vi.fn()}
-        />,
+        />
       );
 
       const refundButton = screen.getByText(/Full Refund/).closest('button');
@@ -382,9 +438,14 @@ describe('EscalationRemedy', () => {
       const continueButton = screen.getByRole('button', { name: /Continue/i });
       fireEvent.click(continueButton);
 
-      const confirmButton = screen.getByRole('button', { name: /Confirm Request Refund/i });
-      fireEvent.click(confirmButton);
-      expect(await screen.findByText(/Submitting/i)).toBeInTheDocument();
+      await waitFor(() => {
+        const confirmButton = screen.getByRole('button', {
+          name: /Confirm Request Refund/i,
+        });
+        fireEvent.click(confirmButton);
+
+        expect(screen.getByText(/Submitting/i)).toBeInTheDocument();
+      });
     });
   });
 
@@ -399,7 +460,7 @@ describe('EscalationRemedy', () => {
           implications: expect.any(Array),
           timeline: expect.any(String),
           recommended: true,
-        }),
+        })
       );
 
       expect(AVAILABLE_REMEDIES.dispute).toEqual(
@@ -410,7 +471,7 @@ describe('EscalationRemedy', () => {
           description: expect.any(String),
           implications: expect.any(Array),
           timeline: expect.any(String),
-        }),
+        })
       );
     });
 

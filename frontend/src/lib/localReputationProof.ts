@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 /**
  * Browser-local Trust Score threshold proofs (PACT-148).
  *
@@ -11,8 +12,8 @@
  * from the user's confirming click, and pass an `AbortSignal` wired to a cancel control.
  *
  * Configuration (both required; local proving fails with `ARTIFACT_UNAVAILABLE` without them):
- *   VITE_ZK_SNAPSHOT_URL           public snapshot, e.g. /api/zk/snapshot
- *   VITE_ZK_ARTIFACT_MANIFEST_URL  artifact-manifest.json from `npm run build:circuit` in zk/
+ *   NEXT_PUBLIC_ZK_SNAPSHOT_URL           public snapshot, e.g. /api/zk/snapshot
+ *   NEXT_PUBLIC_ZK_ARTIFACT_MANIFEST_URL  artifact-manifest.json from `npm run build:circuit` in zk/
  */
 import {
   CONSENT_DISCLOSURE_VERSION,
@@ -83,8 +84,8 @@ let client: LocalProofClient | null = null;
 export function getLocalProofClient(): LocalProofClient {
   client ??= new LocalProofClient({
     createWorker: createProverWorker,
-    snapshotUrl: absoluteUrl(import.meta.env.VITE_ZK_SNAPSHOT_URL),
-    manifestUrl: absoluteUrl(import.meta.env.VITE_ZK_ARTIFACT_MANIFEST_URL),
+    snapshotUrl: absoluteUrl(publicEnv.NEXT_PUBLIC_ZK_SNAPSHOT_URL),
+    manifestUrl: absoluteUrl(publicEnv.NEXT_PUBLIC_ZK_ARTIFACT_MANIFEST_URL),
   });
   return client;
 }

@@ -1,0 +1,852 @@
+{
+  "schemaVersion": "pact-155.v1",
+  "issueRef": "PACT-155 / #521",
+  "environment": "isolated-staging-deterministic",
+  "network": "testnet",
+  "pinnedLedger": 6292302,
+  "recoveryTargets": {
+    "rpoSeconds": 300,
+    "rtoSeconds": 1800
+  },
+  "allPassed": true,
+  "totalScenarios": 5,
+  "passedScenarios": 5,
+  "totalConfirmedReleases": 4,
+  "maxConfirmedReleasesPerPact": 1,
+  "totalUnsettledPacts": 4,
+  "unaccountedUnsettledPacts": 0,
+  "globalInvariants": [
+    {
+      "name": "no_double_release",
+      "passed": true,
+      "detail": "all 10 rehearsed pact(s) had <= 1 confirmed release and outflow <= credited"
+    },
+    {
+      "name": "funds_conservation",
+      "passed": true,
+      "detail": "credited === released + refunded + agreedFees + remainingBalance across 10 pact(s)"
+    },
+    {
+      "name": "accountable_recovery_path",
+      "passed": true,
+      "detail": "all 4 unsettled pact(s) have explicit accountable recovery paths"
+    },
+    {
+      "name": "authorization_boundary_enforced",
+      "passed": true,
+      "detail": "17 adversarial/fencing boundary probe(s) rejected fail-closed"
+    },
+    {
+      "name": "idempotent_replay_safe",
+      "passed": true,
+      "detail": "duplicate retries and replayed events converged idempotently without duplicating settlement"
+    },
+    {
+      "name": "rpo_rto_and_reconciliation_clean",
+      "passed": true,
+      "detail": "restore & canonical reconciliation verified clean within RPO <= 300s, RTO <= 1800s"
+    },
+    {
+      "name": "secret_hygiene",
+      "passed": true,
+      "detail": "zero secret seeds, webhook tokens, or sensitive keys in reports"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "killed_workers",
+      "title": "Killed Worker Mid-Broadcast, Lease Takeover, and Zombie Fencing",
+      "passed": true,
+      "network": "testnet",
+      "pinnedLedger": 6292302,
+      "startedAt": 1797360000,
+      "completedAt": 1797360044,
+      "elapsedSeconds": 44,
+      "timeline": [
+        {
+          "offsetSeconds": 0,
+          "timestampSeconds": 1797360000,
+          "phase": "setup",
+          "actor": "worker-a",
+          "action": "claim_outbox_lease",
+          "outcome": "ok",
+          "detail": "claimed job-95201bc5c3dcfcc9 with lease lease-b18c96911fd64707"
+        },
+        {
+          "offsetSeconds": 5,
+          "timestampSeconds": 1797360005,
+          "phase": "fault_injection",
+          "actor": "worker-a",
+          "action": "worker_killed_mid_submission",
+          "outcome": "fault_injected",
+          "detail": "worker-a crashed (PROVIDER_OUTAGE) after broadcast; persisted status=awaiting_confirmation"
+        },
+        {
+          "offsetSeconds": 15,
+          "timestampSeconds": 1797360015,
+          "phase": "adversarial_probe",
+          "actor": "worker-b",
+          "action": "premature_lease_claim",
+          "outcome": "rejected",
+          "detail": "rejected with RELEASE_IN_PROGRESS while leaseA active"
+        },
+        {
+          "offsetSeconds": 40,
+          "timestampSeconds": 1797360040,
+          "phase": "recovery",
+          "actor": "worker-b",
+          "action": "expired_lease_takeover",
+          "outcome": "ok",
+          "detail": "worker-b acquired attempt #2 with fencing token lease-f8fd68513577f39d"
+        },
+        {
+          "offsetSeconds": 40,
+          "timestampSeconds": 1797360040,
+          "phase": "adversarial_probe",
+          "actor": "worker-a",
+          "action": "zombie_stale_lease_completion",
+          "outcome": "rejected",
+          "detail": "fencing rejected zombie worker-a with REPLAY_DETECTED"
+        },
+        {
+          "offsetSeconds": 42,
+          "timestampSeconds": 1797360042,
+          "phase": "recovery",
+          "actor": "worker-b",
+          "action": "reconcile_and_complete",
+          "outcome": "recovered",
+          "detail": "recovered status=paid recovered=true submitCalls=1 jobStatus=completed"
+        },
+        {
+          "offsetSeconds": 44,
+          "timestampSeconds": 1797360044,
+          "phase": "verification",
+          "actor": "worker-b",
+          "action": "verify_idempotent_no_double_release",
+          "outcome": "ok",
+          "detail": "same-key replay duplicate=true; fresh-key rejected with PACT_ALREADY_SETTLED; submitCalls=1"
+        }
+      ],
+      "pacts": [
+        {
+          "pactId": "pact-rehearsal-killed-worker-001",
+          "credited": "100000000",
+          "released": "100000000",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 1,
+          "submitAttemptCount": 1,
+          "finalStatus": "paid",
+          "conserved": true
+        }
+      ],
+      "unsettledAccountability": [],
+      "boundaryRejections": [
+        {
+          "actor": "worker-b",
+          "attemptedAction": "claim_active_lease_before_expiry",
+          "expectedErrorCode": "RELEASE_IN_PROGRESS",
+          "observedErrorCode": "RELEASE_IN_PROGRESS",
+          "rejected": true
+        },
+        {
+          "actor": "worker-a",
+          "attemptedAction": "complete_job_with_stale_fencing_token",
+          "expectedErrorCode": "REPLAY_DETECTED",
+          "observedErrorCode": "REPLAY_DETECTED",
+          "rejected": true
+        },
+        {
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "attemptedAction": "retry_paid_pact_with_fresh_idempotency_key",
+          "expectedErrorCode": "PACT_ALREADY_SETTLED",
+          "observedErrorCode": "PACT_ALREADY_SETTLED",
+          "rejected": true
+        }
+      ],
+      "invariants": [
+        {
+          "name": "no_double_release",
+          "passed": true,
+          "detail": "confirmedReleaseCount=1, submitCalls=1"
+        },
+        {
+          "name": "funds_conservation",
+          "passed": true,
+          "detail": "credited=100000000, released=100000000, remaining=0"
+        },
+        {
+          "name": "authorization_boundary_enforced",
+          "passed": true,
+          "detail": "premature lease steal and zombie worker stale fencing token both rejected"
+        },
+        {
+          "name": "idempotent_replay_safe",
+          "passed": true,
+          "detail": "worker-b canonical recovery and fresh-key replay converged to single paid receipt"
+        }
+      ],
+      "rollbackProcedure": [
+        "Freeze outbox worker autoscaling and inspect active lease rows (`status = leased`).",
+        "Wait for active fencing lease TTL to expire rather than deleting in-flight attempt rows.",
+        "Run `IdempotentSettlementExecutor.reconcileSettlement` against canonical Soroban RPC before re-enabling retries."
+      ],
+      "metrics": {
+        "submitCalls": 1,
+        "confirmedReleaseCount": 1,
+        "leaseAttempts": 2,
+        "recoveredViaCanonicalInspect": true
+      }
+    },
+    {
+      "scenarioId": "provider_outage",
+      "title": "Escrow & RPC Provider Outage Fail-Closed and Post-Outage Recovery",
+      "passed": true,
+      "network": "testnet",
+      "pinnedLedger": 6292302,
+      "startedAt": 1797360000,
+      "completedAt": 1797360135,
+      "elapsedSeconds": 135,
+      "timeline": [
+        {
+          "offsetSeconds": 0,
+          "timestampSeconds": 1797360000,
+          "phase": "adversarial_probe",
+          "actor": "GAVPK5AYGCPM5CESQQUJJCNLUSGW3UZEYAZM4TRX6B6LTNA7CJY6BLGH",
+          "action": "unauthorized_release_during_outage",
+          "outcome": "rejected",
+          "detail": "outsider rejected with BUYER_ROLE_REQUIRED before reaching provider"
+        },
+        {
+          "offsetSeconds": 10,
+          "timestampSeconds": 1797360010,
+          "phase": "fault_injection",
+          "actor": "escrow-provider",
+          "action": "sustained_provider_outage",
+          "outcome": "fault_injected",
+          "detail": "release failed closed with PROVIDER_OUTAGE; balance preserved at 100000000"
+        },
+        {
+          "offsetSeconds": 130,
+          "timestampSeconds": 1797360130,
+          "phase": "recovery",
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "action": "post_outage_idempotent_retry",
+          "outcome": "recovered",
+          "detail": "pact pact-rehearsal-outage-recovered-001 settled cleanly status=paid submitCalls=1"
+        },
+        {
+          "offsetSeconds": 135,
+          "timestampSeconds": 1797360135,
+          "phase": "verification",
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "action": "post_recovery_duplicate_retry",
+          "outcome": "ok",
+          "detail": "duplicate=true submitCalls=1 confirmedReleaseCount=1"
+        }
+      ],
+      "pacts": [
+        {
+          "pactId": "pact-rehearsal-outage-recovered-001",
+          "credited": "100000000",
+          "released": "100000000",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 1,
+          "submitAttemptCount": 1,
+          "finalStatus": "paid",
+          "conserved": true
+        },
+        {
+          "pactId": "pact-rehearsal-outage-unsettled-002",
+          "credited": "50000000",
+          "released": "0",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "50000000",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 0,
+          "finalStatus": "funded",
+          "conserved": true
+        }
+      ],
+      "unsettledAccountability": [
+        {
+          "pactId": "pact-rehearsal-outage-unsettled-002",
+          "remainingBalance": "50000000",
+          "status": "funded",
+          "ownerRole": "buyer",
+          "allowedActions": [
+            "await_delivery",
+            "escalate_deadline_refund",
+            "mutual_cancel"
+          ],
+          "blockingCondition": "Provider outage interrupted seller workflow; no delivery submitted yet.",
+          "nextAction": "Await seller delivery before dueAt+grace or escalate refund via DeadlineEscalation after grace.",
+          "escalationDeadlineAt": 1797450000,
+          "runbookRef": "docs/payment-pacts/recovery-rehearsals.md#scenario-2-provider-outage"
+        }
+      ],
+      "boundaryRejections": [
+        {
+          "actor": "GAVPK5AYGCPM5CESQQUJJCNLUSGW3UZEYAZM4TRX6B6LTNA7CJY6BLGH",
+          "attemptedAction": "execute_settlement_during_outage",
+          "expectedErrorCode": "BUYER_ROLE_REQUIRED",
+          "observedErrorCode": "BUYER_ROLE_REQUIRED",
+          "rejected": true
+        },
+        {
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "attemptedAction": "execute_settlement_while_provider_down",
+          "expectedErrorCode": "PROVIDER_OUTAGE",
+          "observedErrorCode": "PROVIDER_OUTAGE",
+          "rejected": true
+        }
+      ],
+      "invariants": [
+        {
+          "name": "no_double_release",
+          "passed": true,
+          "detail": "confirmedReleaseCount=1, submitCalls=1"
+        },
+        {
+          "name": "funds_conservation",
+          "passed": true,
+          "detail": "both recovered and still-funded pacts satisfy exact fund conservation"
+        },
+        {
+          "name": "accountable_recovery_path",
+          "passed": true,
+          "detail": "unsettled pact during outage carries explicit ownerRole, deadline, and remedy actions"
+        },
+        {
+          "name": "authorization_boundary_enforced",
+          "passed": true,
+          "detail": "outsider rejected with BUYER_ROLE_REQUIRED; outage failed closed with PROVIDER_OUTAGE"
+        },
+        {
+          "name": "idempotent_replay_safe",
+          "passed": true,
+          "detail": "post-outage retry and duplicate replay converged without re-broadcast"
+        }
+      ],
+      "rollbackProcedure": [
+        "Keep circuit-breaker open while provider health checks fail; never mark unpaid executions as paid.",
+        "Re-run archival reconciliation (`EscrowReconciler.reconcile`) once RPC/provider recovers.",
+        "Surface `unverifiable_gap` alerts to operators rather than auto-advancing projections."
+      ],
+      "metrics": {
+        "outageDurationSeconds": 120,
+        "submitCalls": 1,
+        "confirmedReleaseCount": 1,
+        "unsettledPactsAccounted": 1
+      }
+    },
+    {
+      "scenarioId": "lost_response",
+      "title": "Lost RPC Response Recovery and Contradictory-State Quarantine",
+      "passed": true,
+      "network": "testnet",
+      "pinnedLedger": 6292302,
+      "startedAt": 1797360000,
+      "completedAt": 1797360016,
+      "elapsedSeconds": 16,
+      "timeline": [
+        {
+          "offsetSeconds": 0,
+          "timestampSeconds": 1797360000,
+          "phase": "fault_injection",
+          "actor": "rpc-gateway",
+          "action": "drop_submission_response",
+          "outcome": "fault_injected",
+          "detail": "pactA landed on-chain, response lost (PROVIDER_OUTAGE) -> persisted status=awaiting_confirmation"
+        },
+        {
+          "offsetSeconds": 4,
+          "timestampSeconds": 1797360004,
+          "phase": "recovery",
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "action": "retry_same_idempotency_key",
+          "outcome": "recovered",
+          "detail": "recovered status=paid recovered=true submitCallsA=1"
+        },
+        {
+          "offsetSeconds": 8,
+          "timestampSeconds": 1797360008,
+          "phase": "verification",
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "action": "retry_fresh_idempotency_key",
+          "outcome": "rejected",
+          "detail": "fresh key rejected with PACT_ALREADY_SETTLED; submitCallsA=1"
+        },
+        {
+          "offsetSeconds": 16,
+          "timestampSeconds": 1797360016,
+          "phase": "adversarial_probe",
+          "actor": "settlement-executor",
+          "action": "block_contradictory_canonical_state",
+          "outcome": "rejected",
+          "detail": "initial=awaiting_confirmation (PROVIDER_OUTAGE) -> reconcile rejected (CONTRADICTORY_CANONICAL_STATE), paymentStatus=awaiting_confirmation"
+        }
+      ],
+      "pacts": [
+        {
+          "pactId": "pact-rehearsal-lost-resp-recovered-001",
+          "credited": "100000000",
+          "released": "100000000",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 1,
+          "submitAttemptCount": 1,
+          "finalStatus": "paid",
+          "conserved": true
+        },
+        {
+          "pactId": "pact-rehearsal-lost-resp-quarantined-002",
+          "credited": "75000000",
+          "released": "0",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "75000000",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 1,
+          "finalStatus": "quarantined",
+          "conserved": true
+        }
+      ],
+      "unsettledAccountability": [
+        {
+          "pactId": "pact-rehearsal-lost-resp-quarantined-002",
+          "remainingBalance": "75000000",
+          "status": "quarantined",
+          "ownerRole": "operator",
+          "allowedActions": [
+            "inspect_canonical_horizon_effects",
+            "verify_escrow_contract_ledger_entry",
+            "clear_quarantine_after_audit"
+          ],
+          "blockingCondition": "Contradictory canonical inspection: transfer event reported while escrow balance remained unchanged.",
+          "nextAction": "Operator audits raw Horizon/Soroban effects for txHash and clears quarantine only with confirmed ledger proof.",
+          "escalationDeadlineAt": 1797450000,
+          "runbookRef": "docs/payment-pacts/recovery-rehearsals.md#scenario-3-lost-response"
+        }
+      ],
+      "boundaryRejections": [
+        {
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "attemptedAction": "retry_recovered_pact_with_fresh_idempotency_key",
+          "expectedErrorCode": "PACT_ALREADY_SETTLED",
+          "observedErrorCode": "PACT_ALREADY_SETTLED",
+          "rejected": true
+        },
+        {
+          "actor": "settlement-executor",
+          "attemptedAction": "confirm_contradictory_transfer_proof",
+          "expectedErrorCode": "CONTRADICTORY_CANONICAL_STATE",
+          "observedErrorCode": "CONTRADICTORY_CANONICAL_STATE",
+          "rejected": true
+        },
+        {
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "attemptedAction": "retry_unresolved_contradictory_execution",
+          "expectedErrorCode": "ATTEMPT_IN_FLIGHT",
+          "observedErrorCode": "ATTEMPT_IN_FLIGHT",
+          "rejected": true
+        }
+      ],
+      "invariants": [
+        {
+          "name": "no_double_release",
+          "passed": true,
+          "detail": "pactA submitCalls=1 releases=1; pactB quarantined after 1 attempt"
+        },
+        {
+          "name": "funds_conservation",
+          "passed": true,
+          "detail": "recovered and quarantined pacts both preserve exact balance conservation"
+        },
+        {
+          "name": "accountable_recovery_path",
+          "passed": true,
+          "detail": "quarantined pact carries explicit operator audit & recovery path"
+        },
+        {
+          "name": "authorization_boundary_enforced",
+          "passed": true,
+          "detail": "contradictory transfer proof quarantined fail-closed and blocked subsequent retries"
+        },
+        {
+          "name": "idempotent_replay_safe",
+          "passed": true,
+          "detail": "same-key retry recovered cleanly and fresh-key retry failed closed without attempt #2"
+        }
+      ],
+      "rollbackProcedure": [
+        "Never clear or overwrite persisted `timed_out` attempt rows before canonical inspection.",
+        "Re-run `reconcileSettlement` against a secondary Soroban RPC endpoint to disambiguate dropped responses.",
+        "For `quarantined` pacts, hold automated retries until operator verifies on-chain escrow balance and transfer effects."
+      ],
+      "metrics": {
+        "pactASubmitCalls": 1,
+        "pactAConfirmedReleases": 1,
+        "pactBBlockedFromDoublePay": true
+      }
+    },
+    {
+      "scenarioId": "restore",
+      "title": "Clean-Environment Restore, Tamper Fail-Closed, and Canonical Projection Reconciliation",
+      "passed": true,
+      "network": "testnet",
+      "pinnedLedger": 6292302,
+      "startedAt": 1797360000,
+      "completedAt": 1797360420,
+      "elapsedSeconds": 420,
+      "timeline": [
+        {
+          "offsetSeconds": 0,
+          "timestampSeconds": 1797360000,
+          "phase": "setup",
+          "actor": "backup-orchestrator",
+          "action": "create_tamper_evident_backup",
+          "outcome": "ok",
+          "detail": "backupId=bkp-staging-rehearsal-001 manifestSha256=e3cbe76ac29cf47e..."
+        },
+        {
+          "offsetSeconds": 120,
+          "timestampSeconds": 1797360120,
+          "phase": "fault_injection",
+          "actor": "chaos-harness",
+          "action": "wipe_primary_projection_db",
+          "outcome": "fault_injected",
+          "detail": "primary projection store destroyed 120s after last verified snapshot"
+        },
+        {
+          "offsetSeconds": 120,
+          "timestampSeconds": 1797360120,
+          "phase": "adversarial_probe",
+          "actor": "restore-runner",
+          "action": "verify_fail_closed_tamper_guards",
+          "outcome": "rejected",
+          "detail": "all 4 tamper/KMS/unapproved-source probes rejected fail-closed"
+        },
+        {
+          "offsetSeconds": 420,
+          "timestampSeconds": 1797360420,
+          "phase": "recovery",
+          "actor": "restore-runner",
+          "action": "clean_restore_and_reconcile",
+          "outcome": "recovered",
+          "detail": "rebuilt 3 projections; reconciliationClean=true; RPO=120s RTO=300s; strayDepositIsolated=true"
+        }
+      ],
+      "pacts": [
+        {
+          "pactId": "pact-rehearsal-restore-settled-001",
+          "credited": "100000000",
+          "released": "100000000",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 1,
+          "submitAttemptCount": 1,
+          "finalStatus": "paid",
+          "conserved": true
+        },
+        {
+          "pactId": "pact-rehearsal-restore-unsettled-002",
+          "credited": "80000000",
+          "released": "0",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "80000000",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 0,
+          "finalStatus": "funded",
+          "conserved": true
+        },
+        {
+          "pactId": "pact-rehearsal-restore-refunded-003",
+          "credited": "60000000",
+          "released": "0",
+          "refunded": "60000000",
+          "agreedFees": "0",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 0,
+          "finalStatus": "refunded",
+          "conserved": true
+        }
+      ],
+      "unsettledAccountability": [
+        {
+          "pactId": "pact-rehearsal-restore-unsettled-002",
+          "remainingBalance": "80000000",
+          "status": "funded",
+          "ownerRole": "buyer",
+          "allowedActions": [
+            "approve_delivery_release",
+            "open_dispute",
+            "mutual_cancel"
+          ],
+          "blockingCondition": "Pact restored cleanly to funded state; awaiting delivery approval or deadline escalation.",
+          "nextAction": "Resume normal settlement workflow; stray third-party deposit isolated for sender-only recovery.",
+          "escalationDeadlineAt": 1797450000,
+          "runbookRef": "deploy/payment-pacts/BACKUP_AND_RECOVERY.md"
+        }
+      ],
+      "boundaryRejections": [
+        {
+          "actor": "restore-runner",
+          "attemptedAction": "restore_tampered_db_snapshot",
+          "expectedErrorCode": "DIGEST_MISMATCH",
+          "observedErrorCode": "DIGEST_MISMATCH",
+          "rejected": true
+        },
+        {
+          "actor": "restore-runner",
+          "attemptedAction": "restore_tampered_evidence_blob",
+          "expectedErrorCode": "DIGEST_MISMATCH",
+          "observedErrorCode": "DIGEST_MISMATCH",
+          "rejected": true
+        },
+        {
+          "actor": "restore-runner",
+          "attemptedAction": "restore_with_missing_kms_key",
+          "expectedErrorCode": "INVALID_REQUEST",
+          "observedErrorCode": "INVALID_REQUEST",
+          "rejected": true
+        },
+        {
+          "actor": "event-replayer",
+          "attemptedAction": "ingest_unapproved_event_source",
+          "expectedErrorCode": "CONTRADICTORY_CANONICAL_STATE",
+          "observedErrorCode": "CONTRADICTORY_CANONICAL_STATE",
+          "rejected": true
+        }
+      ],
+      "invariants": [
+        {
+          "name": "no_double_release",
+          "passed": true,
+          "detail": "duplicate pact.settled replay yielded confirmedReleaseCount=1"
+        },
+        {
+          "name": "funds_conservation",
+          "passed": true,
+          "detail": "all 3 restored pacts satisfy exact conservation; stray deposit isolated"
+        },
+        {
+          "name": "accountable_recovery_path",
+          "passed": true,
+          "detail": "restored unsettled pact carries explicit recovery path and ownerRole"
+        },
+        {
+          "name": "authorization_boundary_enforced",
+          "passed": true,
+          "detail": "tampered snapshot, tampered evidence, missing KMS key, and unapproved event all rejected"
+        },
+        {
+          "name": "idempotent_replay_safe",
+          "passed": true,
+          "detail": "double-replayed out-of-order canonical event log produced identical projection state"
+        },
+        {
+          "name": "rpo_rto_and_reconciliation_clean",
+          "passed": true,
+          "detail": "clean=true, RPO=120s/300s, RTO=300s/1800s"
+        }
+      ],
+      "rollbackProcedure": [
+        "Retain the pre-recovery snapshot in read-only storage until canonical reconciliation reports clean === true.",
+        "Abort traffic cutover immediately if any backup checksum or KMS dependency check fails.",
+        "Re-run canonical event replay from the last verified checkpoint ledger; never synthesize unconfirmed chain state."
+      ],
+      "metrics": {
+        "observedRpoSeconds": 120,
+        "observedRtoSeconds": 300,
+        "rebuiltProjectionCount": 3,
+        "reconciliationClean": true,
+        "strayDepositIsolated": true
+      }
+    },
+    {
+      "scenarioId": "resolver_absence",
+      "title": "Resolver Absence Past SLA, Backup Resolver Rotation, and Late-Resolver Rejection",
+      "passed": true,
+      "network": "testnet",
+      "pinnedLedger": 6292302,
+      "startedAt": 1797360000,
+      "completedAt": 1797367335,
+      "elapsedSeconds": 7335,
+      "timeline": [
+        {
+          "offsetSeconds": 0,
+          "timestampSeconds": 1797360000,
+          "phase": "setup",
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "action": "open_disputes_and_freeze_releases",
+          "outcome": "ok",
+          "detail": "froze pact-rehearsal-resolver-absent-mutual-001 and pact-rehearsal-resolver-absent-frozen-002; invalidated prior authorizations=2"
+        },
+        {
+          "offsetSeconds": 7260,
+          "timestampSeconds": 1797367260,
+          "phase": "fault_injection",
+          "actor": "GBIK5TVK5VT3SR6QPV37RYVQWVP6HDALZXX3NHHR45V7HRTX7XUXJJAI",
+          "action": "resolver_unresponsive_past_sla",
+          "outcome": "fault_injected",
+          "detail": "designated resolver absent for 7260s"
+        },
+        {
+          "offsetSeconds": 7260,
+          "timestampSeconds": 1797367260,
+          "phase": "adversarial_probe",
+          "actor": "adversaries",
+          "action": "unilateral_resolution_and_admin_diversion_probes",
+          "outcome": "rejected",
+          "detail": "outsider resolve, unilateral cancel, and admin fund redirection all rejected fail-closed"
+        },
+        {
+          "offsetSeconds": 7275,
+          "timestampSeconds": 1797367275,
+          "phase": "recovery",
+          "actor": "GCKFBEIYV2U22IO2BJ4KVJOIP7XPWQGQFKKWXR6DOSJBV7STMAQSMTGG",
+          "action": "backup_resolver_rotation_and_allocation",
+          "outcome": "recovered",
+          "detail": "pactA refunded=95000000 fee=5000000; replay duplicate=true"
+        },
+        {
+          "offsetSeconds": 7335,
+          "timestampSeconds": 1797367335,
+          "phase": "adversarial_probe",
+          "actor": "GBIK5TVK5VT3SR6QPV37RYVQWVP6HDALZXX3NHHR45V7HRTX7XUXJJAI",
+          "action": "late_resolver_double_payout_attempt",
+          "outcome": "rejected",
+          "detail": "late primary resolver rejected with PACT_ALREADY_SETTLED; zero double payout"
+        }
+      ],
+      "pacts": [
+        {
+          "pactId": "pact-rehearsal-resolver-absent-mutual-001",
+          "credited": "100000000",
+          "released": "0",
+          "refunded": "95000000",
+          "agreedFees": "5000000",
+          "remainingBalance": "0",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 1,
+          "finalStatus": "refunded",
+          "conserved": true
+        },
+        {
+          "pactId": "pact-rehearsal-resolver-absent-frozen-002",
+          "credited": "120000000",
+          "released": "0",
+          "refunded": "0",
+          "agreedFees": "0",
+          "remainingBalance": "120000000",
+          "confirmedReleaseCount": 0,
+          "submitAttemptCount": 0,
+          "finalStatus": "frozen",
+          "conserved": true
+        }
+      ],
+      "unsettledAccountability": [
+        {
+          "pactId": "pact-rehearsal-resolver-absent-frozen-002",
+          "remainingBalance": "120000000",
+          "status": "frozen",
+          "ownerRole": "operator",
+          "allowedActions": [
+            "rotate_designated_resolver_key_zero_overlap",
+            "assign_backup_resolver_without_altering_terms",
+            "submit_dispute_evidence_update"
+          ],
+          "blockingCondition": "Designated resolver unresponsive past 7200s SLA while pact remains under active dispute freeze.",
+          "nextAction": "Execute PACT-004 zero-overlap resolver rotation to backup resolver so frozen pact can be adjudicated without altering terms.",
+          "escalationDeadlineAt": 1797367200,
+          "runbookRef": "docs/payment-pacts/recovery-rehearsals.md#scenario-5-resolver-absence"
+        }
+      ],
+      "boundaryRejections": [
+        {
+          "actor": "GBUSPACRAZBIXDMCLR6QH7JPWRFLYY3IS6ML3SGZGKUM3Y5HJ2WIUSTG",
+          "attemptedAction": "unilateral_cancel_without_seller_consent",
+          "expectedErrorCode": "CANCELLATION_NOT_MUTUAL",
+          "observedErrorCode": "CANCELLATION_NOT_MUTUAL",
+          "rejected": true
+        },
+        {
+          "actor": "GAVPK5AYGCPM5CESQQUJJCNLUSGW3UZEYAZM4TRX6B6LTNA7CJY6BLGH",
+          "attemptedAction": "resolve_dispute_while_resolver_absent",
+          "expectedErrorCode": "RESOLVER_ROLE_REQUIRED",
+          "observedErrorCode": "RESOLVER_ROLE_REQUIRED",
+          "rejected": true
+        },
+        {
+          "actor": "admin",
+          "attemptedAction": "redirect_escrow_funds_during_resolver_absence",
+          "expectedErrorCode": "SIGNER_AUTHORITY_INVALID",
+          "observedErrorCode": "SIGNER_AUTHORITY_INVALID",
+          "rejected": true
+        },
+        {
+          "actor": "buyer+seller",
+          "attemptedAction": "mutual_cancel_while_dispute_frozen",
+          "expectedErrorCode": "PACT_FROZEN",
+          "observedErrorCode": "PACT_FROZEN",
+          "rejected": true
+        },
+        {
+          "actor": "GBIK5TVK5VT3SR6QPV37RYVQWVP6HDALZXX3NHHR45V7HRTX7XUXJJAI",
+          "attemptedAction": "late_resolver_resolve_after_backup_recovery",
+          "expectedErrorCode": "PACT_ALREADY_SETTLED",
+          "observedErrorCode": "PACT_ALREADY_SETTLED",
+          "rejected": true
+        }
+      ],
+      "invariants": [
+        {
+          "name": "no_double_release",
+          "passed": true,
+          "detail": "dispute freeze invalidated prior authorizations and late primary resolver was rejected"
+        },
+        {
+          "name": "funds_conservation",
+          "passed": true,
+          "detail": "backup-resolved pact conserved 100% (buyer refund + fixed fee); frozen pact preserved 100%"
+        },
+        {
+          "name": "accountable_recovery_path",
+          "passed": true,
+          "detail": "unsettled frozen pact carries explicit governance backup-resolver rotation path"
+        },
+        {
+          "name": "authorization_boundary_enforced",
+          "passed": true,
+          "detail": "outsider resolve, unilateral cancel, admin redirect, freeze bypass, and late resolver all rejected fail-closed"
+        },
+        {
+          "name": "idempotent_replay_safe",
+          "passed": true,
+          "detail": "backup resolver replay converged cleanly without duplicating refund"
+        }
+      ],
+      "rollbackProcedure": [
+        "Keep dispute freeze active; never unfreeze or auto-release funds solely because a resolver is unresponsive.",
+        "Rotate the absent resolver to a pre-approved backup resolver with zero key overlap without altering accepted terms or party addresses.",
+        "Revoke the absent resolver key so any late return fails closed and cannot trigger a duplicate allocation."
+      ],
+      "metrics": {
+        "resolverSlaSeconds": 7200,
+        "invalidatedAuthorizations": 2,
+        "backupResolvedPacts": 1,
+        "frozenAccountedPacts": 1
+      }
+    }
+  ],
+  "evidenceDigest": "3672c33f1c1833a55ed89161824bba7ba3dc50b415365169e01a051a91009e49"
+}

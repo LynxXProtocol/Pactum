@@ -150,6 +150,7 @@ describe('explainTransactionEnvelope (PACT-058)', () => {
         assetId: TESTNET_USDC_CONTRACT,
         amountRaw: '25500000',
         amountFormatted: '2.55',
+        decimals: 7,
         assetSupported: true,
       });
     }

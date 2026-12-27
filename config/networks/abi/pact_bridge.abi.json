@@ -1,0 +1,429 @@
+{
+  "schemaVersion": 1,
+  "contract": "pact_bridge",
+  "crate": "pact_bridge",
+  "crateVersion": "0.1.0",
+  "abiVersion": "1.0.0",
+  "sorobanSdkVersion": "22.0.0",
+  "source": "contracts/pact_bridge/src/lib.rs",
+  "abiHash": "sha256:28096c4155609135d622fc19d89815c83bbdaf39fb0d1e6734924100ccdb7c89",
+  "methodCount": 11,
+  "typeCount": 4,
+  "errorCount": 16,
+  "methods": [
+    {
+      "name": "bind_escrow_v2",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "network",
+          "type": "Symbol"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        },
+        {
+          "name": "buyer",
+          "type": "Address"
+        },
+        {
+          "name": "seller",
+          "type": "Address"
+        },
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "terms_digest",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "identity",
+          "type": "ProviderIdentity"
+        }
+      ],
+      "returns": "EscrowBinding"
+    },
+    {
+      "name": "cancel_binding",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "finalize_binding",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "get_binding",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        }
+      ],
+      "returns": "Option<EscrowBinding>"
+    },
+    {
+      "name": "get_pact_by_escrow",
+      "params": [
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        }
+      ],
+      "returns": "Option<u64>"
+    },
+    {
+      "name": "get_provider",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": "Option<ProviderSpec>"
+    },
+    {
+      "name": "initialize",
+      "params": [
+        {
+          "name": "admin",
+          "type": "Address"
+        },
+        {
+          "name": "registry",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "mark_funded",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "register_provider",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "code_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "immutable",
+          "type": "bool"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "revoke_provider",
+      "params": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        }
+      ],
+      "returns": "()"
+    },
+    {
+      "name": "verify_binding",
+      "params": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "network",
+          "type": "Symbol"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        },
+        {
+          "name": "buyer",
+          "type": "Address"
+        },
+        {
+          "name": "seller",
+          "type": "Address"
+        },
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "terms_digest",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "provider_version",
+          "type": "u32"
+        }
+      ],
+      "returns": "bool"
+    }
+  ],
+  "types": [
+    {
+      "name": "types::BindingStatus",
+      "kind": "enum",
+      "variants": [
+        {
+          "name": "Bound",
+          "value": 0
+        },
+        {
+          "name": "Funded",
+          "value": 1
+        },
+        {
+          "name": "Finalized",
+          "value": 2
+        },
+        {
+          "name": "Cancelled",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "types::EscrowBinding",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "pact_id",
+          "type": "u64"
+        },
+        {
+          "name": "network",
+          "type": "Symbol"
+        },
+        {
+          "name": "escrow_address",
+          "type": "Address"
+        },
+        {
+          "name": "buyer",
+          "type": "Address"
+        },
+        {
+          "name": "seller",
+          "type": "Address"
+        },
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "i128"
+        },
+        {
+          "name": "terms_digest",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "provider_version",
+          "type": "u32"
+        },
+        {
+          "name": "provider_code_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "status",
+          "type": "BindingStatus"
+        },
+        {
+          "name": "bound_at",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "types::ProviderIdentity",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "code_hash",
+          "type": "BytesN<32>"
+        }
+      ]
+    },
+    {
+      "name": "types::ProviderSpec",
+      "kind": "struct",
+      "fields": [
+        {
+          "name": "provider",
+          "type": "Address"
+        },
+        {
+          "name": "version",
+          "type": "u32"
+        },
+        {
+          "name": "code_hash",
+          "type": "BytesN<32>"
+        },
+        {
+          "name": "immutable",
+          "type": "bool"
+        },
+        {
+          "name": "active",
+          "type": "bool"
+        }
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "enum": "BridgeError",
+      "name": "NotInitialized",
+      "code": 1
+    },
+    {
+      "enum": "BridgeError",
+      "name": "AlreadyInitialized",
+      "code": 2
+    },
+    {
+      "enum": "BridgeError",
+      "name": "Unauthorized",
+      "code": 3
+    },
+    {
+      "enum": "BridgeError",
+      "name": "DuplicatePactBinding",
+      "code": 4
+    },
+    {
+      "enum": "BridgeError",
+      "name": "DuplicateEscrowBinding",
+      "code": 5
+    },
+    {
+      "enum": "BridgeError",
+      "name": "DuplicateTermsBinding",
+      "code": 6
+    },
+    {
+      "enum": "BridgeError",
+      "name": "UnknownProvider",
+      "code": 7
+    },
+    {
+      "enum": "BridgeError",
+      "name": "MutableImplementation",
+      "code": 8
+    },
+    {
+      "enum": "BridgeError",
+      "name": "ProviderVersionMismatch",
+      "code": 9
+    },
+    {
+      "enum": "BridgeError",
+      "name": "SameParty",
+      "code": 10
+    },
+    {
+      "enum": "BridgeError",
+      "name": "InvalidAmount",
+      "code": 11
+    },
+    {
+      "enum": "BridgeError",
+      "name": "BindingNotFound",
+      "code": 12
+    },
+    {
+      "enum": "BridgeError",
+      "name": "InvalidBindingState",
+      "code": 13
+    },
+    {
+      "enum": "BridgeError",
+      "name": "CommitmentMismatch",
+      "code": 14
+    },
+    {
+      "enum": "BridgeError",
+      "name": "BindingMismatch",
+      "code": 15
+    },
+    {
+      "enum": "BridgeError",
+      "name": "ReentrantCall",
+      "code": 16
+    }
+  ]
+}

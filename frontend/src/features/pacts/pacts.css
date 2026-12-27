@@ -1,0 +1,261 @@
+.pact-page {
+  min-height: 100vh;
+  width: 100%;
+  box-sizing: border-box;
+  padding: clamp(16px, 4vw, 48px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text-primary);
+}
+
+.pact-card {
+  width: min(100%, 680px);
+  background: var(--bg-card);
+  border: 1px solid var(--separator-opaque);
+  border-radius: var(--radius-lg);
+  padding: clamp(18px, 4vw, 32px);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pact-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.pact-title {
+  margin: 0;
+  font-size: clamp(22px, 5vw, 30px);
+  line-height: 1.15;
+}
+
+.pact-subtitle {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.pact-state {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--separator-opaque);
+  background: var(--bg-tag);
+}
+
+.pact-state-error {
+  border-color: var(--red);
+  background: var(--red-bg);
+}
+
+.pact-state-warning {
+  border-color: var(--orange);
+  background: var(--orange-bg);
+}
+
+.pact-state-detail {
+  font-weight: 600;
+}
+
+.pact-state p {
+  margin: 4px 0 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.pact-details {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pact-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.pact-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--radius-full);
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--gray-bg);
+}
+
+.pact-chip-warning {
+  background: var(--orange-bg);
+  color: var(--orange);
+}
+
+.pact-facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pact-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+}
+
+.pact-facts dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pact-facts dd {
+  margin: 0;
+  font-size: 13px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.pact-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.pact-note {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-light);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.pact-live-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--separator-opaque);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.pact-live-status span {
+  flex: 1 1 220px;
+  overflow-wrap: anywhere;
+}
+
+.pact-live-actions {
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--separator-opaque);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.pact-live-actions strong {
+  color: var(--text-primary);
+}
+
+.pact-live-actions ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.pact-live-actions li + li {
+  margin-top: 4px;
+}
+
+.pact-state .btn,
+.pact-live-status .btn {
+  white-space: normal;
+}
+
+.pact-state .btn:disabled,
+.pact-live-status .btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.pact-link {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.pact-spin {
+  animation: pact-spin 1s linear infinite;
+}
+
+@keyframes pact-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 480px) {
+  .pact-facts > div {
+    flex-direction: column;
+  }
+
+  .pact-facts dd {
+    text-align: left;
+  }
+
+  .pact-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pact-live-status {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .pact-state {
+    flex-wrap: wrap;
+  }
+
+  .pact-state .btn,
+  .pact-live-status .btn {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pact-spin {
+    animation: none;
+  }
+}

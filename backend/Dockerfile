@@ -8,7 +8,8 @@
 # See docs/reproducible-installs.md.
 
 # ── Build stage ──────────────────────────────────────────────────────────────
-FROM node:22.24.0-alpine AS builder
+FROM node:26.15.1-alpine AS builder
+RUN npm install -g npm@10.9.9
 
 WORKDIR /app
 
@@ -28,13 +29,16 @@ COPY packages/domain/package.json ./packages/domain/
 COPY packages/settlement/package.json ./packages/settlement/
 COPY evm/package.json ./evm/
 COPY zk/package.json ./zk/
-RUN npm ci -w backend --include-workspace-root=false
+RUN npm ci -w backend -w packages/domain -w packages/settlement --include-workspace-root=false
 
+COPY packages/domain ./packages/domain
+COPY packages/settlement ./packages/settlement
 COPY backend ./backend
 RUN npm run build -w backend
 
 # ── Runtime stage ─────────────────────────────────────────────────────────────
-FROM node:22.24.0-alpine
+FROM node:26.15.1-alpine
+RUN npm install -g npm@10.9.9
 
 WORKDIR /app
 
@@ -55,6 +59,8 @@ RUN npm ci -w backend --include-workspace-root=false --omit=dev
 
 # Copy compiled output and migrations from the build stage
 COPY --from=builder /app/backend/dist ./backend/dist
+COPY --from=builder /app/packages/domain/dist ./packages/domain/dist
+COPY --from=builder /app/packages/settlement/dist ./packages/settlement/dist
 
 WORKDIR /app/backend
 

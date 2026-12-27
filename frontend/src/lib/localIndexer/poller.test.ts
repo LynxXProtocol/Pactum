@@ -50,7 +50,7 @@ interface FakeClientOptions {
   getEvents: (
     request: Parameters<LocalIndexerRpcClient['getEvents']>[0],
   ) => ReturnType<LocalIndexerRpcClient['getEvents']>;
-  commitments?: Record<number, Record<string, unknown> | null>;
+  commitments?: Record<string, Record<string, unknown> | null>;
 }
 
 function fakeClient(options: FakeClientOptions): LocalIndexerRpcClient {
@@ -60,7 +60,7 @@ function fakeClient(options: FakeClientOptions): LocalIndexerRpcClient {
     getCommitment: async (id) =>
       options.commitments && id in options.commitments
         ? options.commitments[id]
-        : rawCommitment(id),
+        : rawCommitment(Number(id)),
   };
 }
 

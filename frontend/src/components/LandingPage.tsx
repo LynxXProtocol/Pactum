@@ -18,6 +18,7 @@ import './LandingPage.css';
 interface LandingPageProps {
   onLaunchApp: () => void;
   onOpenDocs: () => void;
+  onOpenDesign?: () => void;
   onOpenDemo?: (role: 'buyer' | 'seller') => void;
 }
 
@@ -78,7 +79,12 @@ const faqs = [
   ],
 ];
 
-export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: LandingPageProps) {
+export default function LandingPage({
+  onLaunchApp,
+  onOpenDocs,
+  onOpenDesign,
+  onOpenDemo,
+}: LandingPageProps) {
   const [stage, setStage] = useState(0);
   const [role, setRole] = useState<'buyer' | 'seller'>('buyer');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -99,11 +105,21 @@ export default function LandingPage({ onLaunchApp, onOpenDocs, onOpenDemo }: Lan
             Built for you
           </a>
           <button onClick={onOpenDocs}>Developers</button>
+          {onOpenDesign && (
+            <button
+              onClick={() => {
+                setMenuOpen(false);
+                onOpenDesign();
+              }}
+            >
+              Payment flows
+            </button>
+          )}
           <a href="#questions" onClick={() => setMenuOpen(false)}>
             FAQs
           </a>
         </nav>
-        <button className="pl-button pl-dark pl-nav-cta" onClick={onLaunchApp}>
+        <button id="hero-launch-btn" className="pl-button pl-dark pl-nav-cta" onClick={onLaunchApp}>
           Launch app <ArrowUpRight size={15} />
         </button>
         <button

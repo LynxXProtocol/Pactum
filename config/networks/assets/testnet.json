@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "environment": "testnet",
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "networkFingerprint": "cee0302d59844d32bdca915c8203dd44b33fbb7edc19051ea37abedf28ecd472",
+  "assets": {
+    "native": {
+      "assetId": "native",
+      "code": "XLM",
+      "kind": "native",
+      "decimals": 7,
+      "issuer": null,
+      "contractId": null,
+      "canonicalSource": {
+        "kind": "native-protocol",
+        "reference": "docs/environment-manifests.md#modes-and-variables"
+      },
+      "review": {
+        "status": "approved",
+        "verifiedBy": "pactum-release-reviewers",
+        "verifiedAt": "2026-12-21",
+        "evidence": "docs/environment-manifests.md",
+        "notes": "Stellar native lumen asset. Canonical identifier is always \"native\" on every network."
+      }
+    },
+    "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5": {
+      "assetId": "USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "code": "USDC",
+      "kind": "classic",
+      "decimals": 7,
+      "issuer": "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+      "contractId": null,
+      "canonicalSource": {
+        "kind": "classic-issuer",
+        "reference": "backend/src/config/networks/manifests.ts#TESTNET_USDC_ISSUER"
+      },
+      "review": {
+        "status": "approved",
+        "verifiedBy": "pactum-release-reviewers",
+        "verifiedAt": "2026-12-21",
+        "evidence": "docs/environment-manifests.md#modes-and-variables",
+        "notes": "Stellar testnet USDC classic asset issuer. Testnet-only value; never accepted on mainnet."
+      }
+    },
+    "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA": {
+      "assetId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "code": "USDC",
+      "kind": "contract",
+      "decimals": 7,
+      "issuer": null,
+      "contractId": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "canonicalSource": {
+        "kind": "sac-contract",
+        "reference": "packages/wallet/tests/fixtures/session-fixtures.ts#testnetUsdc"
+      },
+      "review": {
+        "status": "approved",
+        "verifiedBy": "pactum-release-reviewers",
+        "verifiedAt": "2026-12-21",
+        "evidence": "frontend/src/lib/wallet-adapters/recognized-assets.ts",
+        "notes": "Stellar testnet USDC Stellar Asset Contract (SAC) address. Testnet-only value; never accepted on mainnet."
+      }
+    }
+  }
+}

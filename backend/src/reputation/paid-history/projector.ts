@@ -30,6 +30,9 @@ export interface SettlementOutcomeInput {
   legacyOutcome?: LegacyOutcome;
   ledgerSequence?: number;
   txHash?: string;
+  /** Network and contract from the trusted settlement adapter, never client input. */
+  network?: 'testnet' | 'mainnet' | 'futurenet';
+  contractId?: string;
 }
 
 export interface OriginalSettlementReference {
@@ -37,6 +40,8 @@ export interface OriginalSettlementReference {
   evidenceReference?: string;
   ledgerSequence?: number;
   txHash?: string;
+  network?: SettlementOutcomeInput['network'];
+  contractId?: string;
   originalCategory: PaidPactCategory;
   originalRecordHash: string;
 }
@@ -244,6 +249,8 @@ export class InMemoryPaidHistoryProjectorStore implements PaidHistoryProjectorSt
           : {}),
         ...(input.ledgerSequence !== undefined ? { ledgerSequence: input.ledgerSequence } : {}),
         ...(input.txHash ? { txHash: input.txHash } : {}),
+        ...(input.network ? { network: input.network } : {}),
+        ...(input.contractId ? { contractId: input.contractId } : {}),
         originalCategory: projected.record.category,
         originalRecordHash: projected.originalRecordHash,
       },
@@ -306,6 +313,8 @@ export class PostgresPaidHistoryProjectorStore implements PaidHistoryProjectorSt
         : {}),
       ...(input.ledgerSequence !== undefined ? { ledgerSequence: input.ledgerSequence } : {}),
       ...(input.txHash ? { txHash: input.txHash } : {}),
+      ...(input.network ? { network: input.network } : {}),
+      ...(input.contractId ? { contractId: input.contractId } : {}),
       originalCategory: projected.record.category,
       originalRecordHash: projected.originalRecordHash,
     };

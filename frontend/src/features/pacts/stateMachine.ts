@@ -14,7 +14,7 @@ import type {
   ReleaseConfirmation,
   ReleaseGatewayErrorCode,
   ReleaseGatewayResult,
-} from './types';
+} from './approvalTypes';
 
 export const DEFAULT_MAX_STALENESS_MS = 60_000;
 export const MAX_DIAGNOSTIC_EVENTS = 50;

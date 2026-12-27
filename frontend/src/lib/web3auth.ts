@@ -1,3 +1,4 @@
+import { publicEnv } from './publicEnv';
 /**
  * Web3Auth social login → Stellar Ed25519 keypair (Issue #214).
  *
@@ -7,7 +8,7 @@
  * 3. We deterministically derive a Stellar Ed25519 seed from that key and keep
  *    the Keypair in memory for signing (never persist the secret).
  *
- * Requires `VITE_WEB3AUTH_CLIENT_ID`. Without it, connect throws a clear error
+ * Requires `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID`. Without it, connect throws a clear error
  * so CI/builds still succeed and the Freighter path remains available.
  */
 
@@ -26,10 +27,10 @@ import { stellarKeypairFromWeb3AuthPrivateKey } from './web3authDerive';
 
 export { stellarKeypairFromWeb3AuthPrivateKey } from './web3authDerive';
 
-const CLIENT_ID = (import.meta.env.VITE_WEB3AUTH_CLIENT_ID as string | undefined)?.trim() ?? '';
+const CLIENT_ID = (publicEnv.NEXT_PUBLIC_WEB3AUTH_CLIENT_ID as string | undefined)?.trim() ?? '';
 
 const WEB3AUTH_NETWORK_NAME =
-  (import.meta.env.VITE_WEB3AUTH_NETWORK as string | undefined)?.trim() === 'sapphire_mainnet'
+  (publicEnv.NEXT_PUBLIC_WEB3AUTH_NETWORK as string | undefined)?.trim() === 'sapphire_mainnet'
     ? WEB3AUTH_NETWORK.SAPPHIRE_MAINNET
     : WEB3AUTH_NETWORK.SAPPHIRE_DEVNET;
 
@@ -37,7 +38,7 @@ const stellarChainConfig: CustomChainConfig = {
   chainNamespace: CHAIN_NAMESPACES.OTHER,
   chainId: '0x1',
   rpcTarget:
-    (import.meta.env.VITE_SOROBAN_RPC_URL as string | undefined) ||
+    (publicEnv.NEXT_PUBLIC_SOROBAN_RPC_URL as string | undefined) ||
     'https://soroban-testnet.stellar.org',
   displayName: 'Stellar',
   ticker: 'XLM',
@@ -55,7 +56,7 @@ async function ensureClient(): Promise<Web3Auth> {
   if (!isWeb3AuthConfigured()) {
     throw new WalletConnectionError(
       'NOT_INSTALLED',
-      'Social login is not configured. Set VITE_WEB3AUTH_CLIENT_ID (Web3Auth Dashboard) and rebuild.',
+      'Social login is not configured. Set NEXT_PUBLIC_WEB3AUTH_CLIENT_ID (Web3Auth Dashboard) and rebuild.',
     );
   }
   if (web3auth) return web3auth;

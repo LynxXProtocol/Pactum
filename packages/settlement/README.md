@@ -99,6 +99,14 @@ ledger.assertSettlementApproved(revision.pactId); // throws unless approved
   `STALE_REVISION` (409), and approving a digest that is not the stored one is
   `DIGEST_MISMATCH`. `getSettlementApprovalState` reports `no_delivery`,
   `awaiting_approval`, `approved` or `approval_stale`; only `approved` settles.
+- **Durable history (PACT-079).** `ledger.restore({ pactId, revisions, approvals })`
+  loads stored history into an empty ledger so a server can rebuild it before
+  each command and keep these rules in one place. It checks the history first
+  (one pact, contiguous revisions from 1, an intact previous-revision chain,
+  64-char hex digests, unique idempotency keys, approvals that match their
+  revision's digest) and throws a plain `Error`, loading nothing, when it is
+  inconsistent. Restored idempotency keys replay exactly as before. It emits no
+  events.
 
 ### Diagnostics without private data
 

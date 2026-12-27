@@ -1,18 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { loadEnv } from 'vite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const frontendRequire = createRequire(path.join(root, 'frontend/package.json'));
 
 export default function config() {
-  const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development';
-  const env = {
-    ...loadEnv(mode, path.join(root, 'frontend'), 'VITE_'),
-    MODE: mode, DEV: mode === 'development', PROD: mode === 'production', BASE_URL: '/',
-  };
   return {
     reactStrictMode: true,
     agentRules: false,
@@ -24,24 +17,18 @@ export default function config() {
         'host/WalletContext$': 'frontend/src/context/WalletContext.tsx',
         'host/queryClient$': 'frontend/src/lib/queryClient.ts',
         'host/walletSigning$': 'frontend/src/lib/walletSigning.ts',
+        'host/walletSession$': 'frontend/src/lib/walletSession.ts',
+        'host/SellerProfilePanel$': 'frontend/src/features/pacts/SellerProfilePanel.tsx',
         '@pactum/wallet$': 'packages/wallet/src/index.ts',
         '@': 'frontend/src',
       };
       config.resolve.modules = ['node_modules', ...config.resolve.modules, path.join(root, 'frontend/node_modules'), path.join(root, 'node_modules')];
       config.resolve.alias = {
         ...config.resolve.alias,
+        '@tanstack/react-query$': require.resolve('@tanstack/react-query', { paths: [path.join(root, 'frontend'), root] }),
         ...Object.fromEntries(Object.entries(aliases).map(([key, value]) => [key, path.join(root, value)])),
-        '@tanstack/react-query$': frontendRequire.resolve('@tanstack/react-query'),
       };
-      config.plugins.push(new webpack.DefinePlugin({ 'import.meta.env': JSON.stringify(env) }));
-      config.module.rules.push(
-        { resourceQuery: /^\?url$/, type: 'asset/resource' },
-        {
-          test: /frontend-wizard-remote.*useWasmValidation\.ts$/,
-          enforce: 'pre',
-          use: [path.join(root, 'frontend-next/build/wizard-worker-loader.cjs')],
-        },
-      );
+      config.module.rules.push({ resourceQuery: /^\?url$/, type: 'asset/resource' });
       if (!isServer) {
         config.resolve.fallback = {
           ...config.resolve.fallback,

@@ -39,12 +39,7 @@ describe('mergeCommitmentsFromCanonical', () => {
     const result = mergeCommitmentsFromCanonical([local], [canonical], NOW);
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({
-      id: '1',
-      status: 'Fulfilled',
-      pending: false,
-      updatedAt: NOW,
-    });
+    expect(result[0]).toMatchObject({ id: '1', status: 'Fulfilled', pending: false, updatedAt: NOW });
   });
 
   it('preserves a pending local edit that the backend has not acknowledged yet', () => {

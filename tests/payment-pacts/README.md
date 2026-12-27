@@ -5,6 +5,11 @@ contract state, using synthetic data and throwaway Stellar test-only keys. The
 fixtures are plain JSON plus a versioned manifest. They make no network calls,
 carry no private keys, and never touch unrelated files in the output directory.
 
+PACT-051 / #415 adds pinned artifact verification for authorization and funds
+conservation under `artifacts/`, `local-host-provider.mjs`, and
+`verify-artifacts.mjs`. See [ARTIFACT_VERIFICATION.md](ARTIFACT_VERIFICATION.md)
+for commands, scenario coverage, pinned hashes, and compatibility assumptions.
+
 This is test scaffolding for PACT-023 / issue #403. It does not implement
 PACT-014 (typed clients from the ABI, #392) or PACT-018 (validated environment
 manifests, #400); see [Compatibility and dependencies](#compatibility-and-dependencies).
@@ -272,3 +277,13 @@ The test suite also covers futurenet generation/checking, usage exit code `2`,
 unsupported-network exit code `1` with no writes, JSON summaries without
 secret material, drift detection without writes, and cross-network manifest
 rejection.
+
+## Workload and resource budget checks (PACT-140 / #464)
+
+See [`docs/payment-pacts/workload-and-resource-budgets.md`](../../docs/payment-pacts/workload-and-resource-budgets.md) for the measured pilot limits, saturation/degradation contracts, and dependency interface assumptions.
+
+```bash
+npm --prefix tests/payment-pacts run test:budget
+npm --prefix tests/payment-pacts run budget:measure
+npm --prefix tests/payment-pacts run budget:report
+```

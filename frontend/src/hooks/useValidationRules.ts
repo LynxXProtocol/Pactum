@@ -1,3 +1,4 @@
+import { publicEnv } from '../lib/publicEnv';
 import { useEffect, useMemo, useState } from 'react';
 
 import {
@@ -16,7 +17,7 @@ import {
  * can change without redeploying the frontend. This hook models that flow while
  * staying robust:
  *
- * - If `VITE_VALIDATION_RULES_URL` (or a custom `fetchRuleSet`) is configured, it
+ * - If `NEXT_PUBLIC_VALIDATION_RULES_URL` (or a custom `fetchRuleSet`) is configured, it
  *   downloads and compiles the remote rules.
  * - If nothing is configured, it uses the bundled {@link DEFAULT_COMMITMENT_RULES}.
  * - If a download or compile ever fails, it logs and falls back to the bundled
@@ -41,7 +42,7 @@ export interface UseValidationRulesResult {
 export interface UseValidationRulesOptions {
   /** Override the bundled fallback rule set. */
   fallback?: RuleSet;
-  /** Custom loader; defaults to fetching `VITE_VALIDATION_RULES_URL` when set. */
+  /** Custom loader; defaults to fetching `NEXT_PUBLIC_VALIDATION_RULES_URL` when set. */
   fetchRuleSet?: (signal: AbortSignal) => Promise<unknown>;
 }
 
@@ -78,7 +79,7 @@ export function useValidationRules(
     [fallback],
   );
 
-  const remoteUrl = import.meta.env.VITE_VALIDATION_RULES_URL as string | undefined;
+  const remoteUrl = publicEnv.NEXT_PUBLIC_VALIDATION_RULES_URL as string | undefined;
   const loader = useMemo(() => {
     if (fetchRuleSet) return fetchRuleSet;
     if (remoteUrl) return createUrlLoader(remoteUrl);

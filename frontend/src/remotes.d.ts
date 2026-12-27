@@ -1,4 +1,4 @@
-/// <reference types="vite/client" />
+
 
 // Ambient declarations for modules resolved at runtime by Module Federation, which TypeScript
 // cannot see through statically. Kept intentionally narrow (only what the host actually imports)
@@ -10,6 +10,7 @@ declare module 'dashboard/ReputationDashboard' {
     initialAddress?: string;
     onNavigateAddress?: (address: string) => void;
     onLaunchCreate?: () => void;
+    onPactSignIn?: () => Promise<void>;
   }
   const ReputationDashboard: ComponentType<ReputationDashboardProps>;
   export default ReputationDashboard;

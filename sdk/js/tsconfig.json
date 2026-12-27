@@ -3,6 +3,10 @@
     "target": "ES2020",
     "module": "ES2020",
     "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@pactum/domain": ["../../packages/domain/src/index.ts"]
+    },
     "lib": ["ES2020", "DOM"],
     "strict": true,
     "skipLibCheck": true,

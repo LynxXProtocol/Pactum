@@ -1,4 +1,4 @@
-/// <reference types="vite/client" />
+
 
 // Ambient declarations for modules resolved at runtime by Module Federation, which TypeScript
 // cannot see through statically. Kept intentionally narrow (only the exports this remote
@@ -16,9 +16,16 @@ declare module 'host/WalletContext' {
 
   export interface WalletContextType {
     address: string | null;
-    storageSession: { address: string; token: string; linkedAddresses: string[] } | null;
-    signInForStorage: () => Promise<{ address: string; token: string; linkedAddresses: string[] }>;
+    authToken: string | null;
+    setAuthSession: (token: string, linked?: string[], options?: {
+      address?: string; networkPassphrase?: string; expectedEpoch?: number;
+    }) => void;
     provider: WalletProviderName | null;
+    network?: string | null;
+    networkPassphrase?: string | null;
+    supportedNetwork?: boolean;
+    sessionEpoch?: number;
+    sessionStatus?: 'disconnected' | 'connected' | 'network_mismatch' | 'locked' | 'invalidated';
     isConnected: boolean;
     isInstalled: boolean;
     isConnecting: boolean;
@@ -51,4 +58,10 @@ declare module 'host/walletSigning' {
     intentId?: string;
     onStatusUpdate?: (message: string) => void;
   }): Promise<string>;
+}
+
+declare module 'host/walletSession' {
+  export function signInWithFreighter(address: string, options?: {
+    expectedEpoch?: number; expectedNetworkPassphrase?: string;
+  }): Promise<{ token: string; linkedAddresses: string[]; address: string; networkPassphrase: string; epoch?: number }>;
 }
