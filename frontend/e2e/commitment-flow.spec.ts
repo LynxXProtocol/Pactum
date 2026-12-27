@@ -1,3 +1,4 @@
+import { signInForCommitments } from './authenticated-wallet';
 import { test, expect, type Page } from '@playwright/test';
 import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
 import { installSuccessfulSorobanRpc } from './mock-soroban-success';
@@ -439,10 +440,14 @@ test('critical user journey: connect wallet -> create commitment -> view dashboa
   // Dashboard's own (unrelated, id-less) "Recent Commitments" card.
   await page.locator('#nav-commitments').click();
 
+  await signInForCommitments(page);
   await expect(page.locator('#commitments-list-page')).toBeVisible();
-  await expect(page.getByText('Commitment #1').first()).toBeVisible();
+  await expect(page.locator('#commitments-list-page').getByText('Commitment #1')).toBeVisible();
   await expect(
-    page.getByText('GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB').first(),
+    page
+      .locator('#commitments-list-page')
+      .getByTestId('commitment-item-1')
+      .getByText(/GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB/),
   ).toBeVisible();
 });
 
@@ -498,13 +503,15 @@ test('loading spinners display during network requests', async ({ page }) => {
   // wait is the reliable way to land on this always-present button.
   await page.locator('#hero-launch-btn').click();
 
-  // The loading indicator is displayed on the commitments list.
+  // Authenticate before requesting private commitments.
+  await page.getByRole('button', { name: 'Connect Wallet' }).first().click();
+  await page.getByRole('button', { name: /Freighter/ }).click();
   await page.locator('#nav-commitments').click();
+  await signInForCommitments(page);
 
   await expect(page.getByText('Loading commitments...')).toBeVisible({ timeout: 10_000 });
   releaseCommitments();
   await expect(page.getByText('Loading commitments...')).not.toBeVisible({ timeout: 10_000 });
-
 });
 
 test('WASM validation failure blocks transaction simulation and wallet submission', async ({
@@ -571,6 +578,8 @@ test('encrypted commitment: toggle encrypts terms — ciphertext sent to backend
 
   // Connect Freighter wallet
   await connectFreighter(page);
+  await page.locator('#nav-commitments').click();
+  await signInForCommitments(page);
 
   // Navigate to Create Commitment — use nav id to avoid strict mode violation
   await page.locator('#nav-create').click();
@@ -621,23 +630,26 @@ test('dashboard: encrypted commitment shows lock badge and decrypt button', asyn
   // Connect wallet
   await connectFreighter(page);
 
-  // The encrypted commitment (id=2) from the mocked backend renders on the
-  // Commitments page with a lock badge.
   await page.locator('#nav-commitments').click();
+  await signInForCommitments(page);
 
   // The second commitment (id=2) is encrypted — its lock badge should be
   // visible. Assert on elements directly instead of waitForLoadState:
   // background polling keeps the network from ever going idle.
-  await expect(page.getByText('E2E Encrypted').first()).toBeVisible({ timeout: 15000 });
+  await expect(page.locator('#commitments-list-page').getByText('E2E Encrypted')).toBeVisible({
+    timeout: 15000,
+  });
 
   // Wait for commitments to load
   await expect(page.locator('#page-commitments .commitment-list')).toBeVisible({ timeout: 10000 });
 
   // The second commitment (id=2) is encrypted — its lock badge should be visible
-  await expect(page.getByText('E2E Encrypted').first()).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#commitments-list-page').getByText('E2E Encrypted')).toBeVisible({
+    timeout: 10000,
+  });
 
   // The "Decrypt Terms" button should be present for the encrypted commitment
-  const decryptBtn = page.locator('[id^="decrypt-btn-"]').first();
+  const decryptBtn = page.locator('#commitments-list-page [id^="decrypt-btn-"]').first();
   await expect(decryptBtn).toBeVisible({ timeout: 5000 });
   await expect(decryptBtn).toContainText('Decrypt Terms');
 
