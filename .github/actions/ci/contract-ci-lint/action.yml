@@ -40,6 +40,9 @@ runs:
       node-version-file: .nvmrc
     env:
       CARGO_TERM_COLOR: always
+  - name: Set up pinned npm
+    run: bash scripts/ci/setup-npm.sh
+    shell: bash
   - name: Verify contract error code uniqueness (Issue
     run: node scripts/ci/check-numeric-ids.mjs --contracts-only
     shell: bash

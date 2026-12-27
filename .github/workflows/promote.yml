@@ -63,6 +63,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Set up pinned npm
+        run: bash scripts/ci/setup-npm.sh
+        shell: bash
       - name: Download tested artifact bundle
         uses: actions/download-artifact@v4
         with:
@@ -149,6 +152,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Set up pinned npm
+        run: bash scripts/ci/setup-npm.sh
+        shell: bash
       - name: Download verified bundle
         uses: actions/download-artifact@v4
         with:

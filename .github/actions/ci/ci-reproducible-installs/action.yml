@@ -7,6 +7,9 @@ runs:
     uses: actions/setup-node@v4
     with:
       node-version-file: .nvmrc
+  - name: Set up pinned npm
+    run: bash scripts/ci/setup-npm.sh
+    shell: bash
   - name: Check reproducible-install invariants
     run: node scripts/ci/check-reproducible-installs.mjs
     shell: bash

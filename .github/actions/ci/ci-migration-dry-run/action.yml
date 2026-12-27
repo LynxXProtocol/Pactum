@@ -13,6 +13,9 @@ runs:
       TIMESCALEDB_DATABASE: pactum_migration_test
       TIMESCALEDB_USER: postgres
       TIMESCALEDB_PASSWORD: postgres
+  - name: Set up pinned npm
+    run: bash scripts/ci/setup-npm.sh
+    shell: bash
   - name: Cache npm dependencies
     uses: actions/cache@v4
     with:

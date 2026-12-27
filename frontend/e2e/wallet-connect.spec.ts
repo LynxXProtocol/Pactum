@@ -148,7 +148,7 @@ test.describe('Wallet Connection Flow (#45)', () => {
     await connectBtn.click();
 
     // Provider options are shown in the dropdown
-    await expect(page.getByText('Freighter Wallet')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Freighter Wallet/ })).toBeVisible();
     await expect(page.getByText('Albedo Wallet')).toBeVisible();
 
     await page.getByRole('button', { name: /Freighter/ }).click();

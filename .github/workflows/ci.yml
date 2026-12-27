@@ -169,6 +169,9 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version-file: .nvmrc
+    - name: Set up pinned npm
+      run: bash scripts/ci/setup-npm.sh
+      shell: bash
     - name: Cache npm dependencies
       uses: actions/cache@v4
       with:
@@ -229,6 +232,9 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version-file: .nvmrc
+    - name: Set up pinned npm
+      run: bash scripts/ci/setup-npm.sh
+      shell: bash
     - name: Check deployment and ABI manifests for drift (PACT-052)
       run: npm run check:manifests
     - name: Run deployment and ABI manifest test suite

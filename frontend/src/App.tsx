@@ -935,53 +935,56 @@ export default function App() {
               Attest
             </button>
 
-            <button
-              className={`nav-item ${activePage === 'dispute' ? 'active' : ''}`}
-              id="nav-dispute"
-              onClick={() => {
-                setActivePage('dispute');
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M8 2L1 14h14L8 2z" />
-                  <path d="M8 6v4M8 11.5v.5" />
-                </svg>
-              </span>
-              Raise Dispute
-            </button>
+            <details className="nav-group" open={['dispute', 'resolve'].includes(activePage)}>
+              <summary>Disputes</summary>
+              <button
+                className={`nav-item ${activePage === 'dispute' ? 'active' : ''}`}
+                id="nav-dispute"
+                onClick={() => {
+                  setActivePage('dispute');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M8 2L1 14h14L8 2z" />
+                    <path d="M8 6v4M8 11.5v.5" />
+                  </svg>
+                </span>
+                Raise Dispute
+              </button>
 
-            <button
-              className={`nav-item ${activePage === 'resolve' ? 'active' : ''}`}
-              id="nav-resolve"
-              onClick={() => {
-                setActivePage('resolve');
-                setIsMobileMenuOpen(false);
-              }}
-            >
-              <span className="nav-icon">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="8" cy="8" r="6" />
-                  <path d="M5 8l2 2 4-4" />
-                </svg>
-              </span>
-              Resolve Dispute
-            </button>
+              <button
+                className={`nav-item ${activePage === 'resolve' ? 'active' : ''}`}
+                id="nav-resolve"
+                onClick={() => {
+                  setActivePage('resolve');
+                  setIsMobileMenuOpen(false);
+                }}
+              >
+                <span className="nav-icon">
+                  <svg
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="8" cy="8" r="6" />
+                    <path d="M5 8l2 2 4-4" />
+                  </svg>
+                </span>
+                Resolve Dispute
+              </button>
+            </details>
 
             <span className="nav-section-label">Identity</span>
 

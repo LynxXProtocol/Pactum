@@ -46,6 +46,9 @@ jobs:
         node-version-file: .nvmrc
         cache: npm
         cache-dependency-path: package-lock.json
+    - name: Set up pinned npm
+      run: bash scripts/ci/setup-npm.sh
+      shell: bash
     - name: Install Rust 1.100.0 (for hash_helper)
       uses: dtolnay/rust-toolchain@1.100.0
     - name: Build Poseidon hash helper for cross-check test

@@ -6,9 +6,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 
 import * as snarkjs from 'snarkjs';
@@ -40,7 +38,6 @@ describe(
     let hash: PoseidonHash;
     let snapshot: ReputationSnapshot;
     let vkey: VerificationKey;
-    let scratch: string;
 
     const entries = testEntries();
 
@@ -69,14 +66,15 @@ describe(
      * this is both faster and a more precise statement than "fullProve rejected".
      */
     async function calculateWitness(input: unknown): Promise<void> {
-      await snarkjs.wtns.calculate(input, artifacts.wasm, join(scratch, 'witness.wtns'));
+      // Invalid witnesses throw during calculation. Keep the output in memory so
+      // snarkjs cannot leak an open file handle on that error path (Node 26).
+      await snarkjs.wtns.calculate(input, artifacts.wasm, { type: 'mem' });
     }
 
     before(async () => {
       hash = await buildPoseidonHash();
       snapshot = buildSnapshot(hash, entries);
       vkey = JSON.parse(readFileSync(artifacts.vkey, 'utf8'));
-      scratch = mkdtempSync(join(tmpdir(), 'pactum-zk-'));
     });
 
     after(async () => {

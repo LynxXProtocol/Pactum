@@ -1,3 +1,4 @@
+import { signInForCommitments } from './authenticated-wallet';
 import { test, expect, type Page } from '@playwright/test';
 import { Keypair, TransactionBuilder } from '@stellar/stellar-sdk';
 import { installSuccessfulSorobanRpc } from './mock-soroban-success';
@@ -15,9 +16,9 @@ import { installSuccessfulSorobanRpc } from './mock-soroban-success';
  * Run it against both builds:
  *   # flags off (production defaults, also what CI runs)
  *   npx playwright test e2e/experimental-flags-create-to-list.spec.ts --project=chromium
- *   # flags on (the VITE_ vars are read by the webServer build and by this spec)
- *   VITE_EXPERIMENTAL_MESH=true VITE_EXPERIMENTAL_ROLLUP=true \
- *   VITE_EXPERIMENTAL_CRDT_BRIDGE=true \
+ *   # flags on (the NEXT_PUBLIC_ vars are read by the webServer build and by this spec)
+ *   NEXT_PUBLIC_EXPERIMENTAL_MESH=true NEXT_PUBLIC_EXPERIMENTAL_ROLLUP=true \
+ *   NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE=true \
  *     npx playwright test e2e/experimental-flags-create-to-list.spec.ts --project=chromium
  *
  * Expectations that differ by build:
@@ -35,8 +36,8 @@ const COUNTERPARTY = 'GCM5SKB5PS3ZCUXZ4GPLIBY42E63ILOT2EAIIT4UWGDFYOULCTLTRMMB';
 const SHORT_ADDRESS = `${MOCK_ADDRESS.slice(0, 6)}...${MOCK_ADDRESS.slice(-4)}`;
 const COMMITMENT_ID = 42;
 
-const bridgeEnabled = process.env.VITE_EXPERIMENTAL_CRDT_BRIDGE === 'true';
-const meshEnabled = process.env.VITE_EXPERIMENTAL_MESH === 'true';
+const bridgeEnabled = process.env.NEXT_PUBLIC_EXPERIMENTAL_CRDT_BRIDGE === 'true';
+const meshEnabled = process.env.NEXT_PUBLIC_EXPERIMENTAL_MESH === 'true';
 
 /** Freighter extension mock (same protocol as commitment-flow.spec.ts). */
 async function installFreighterMock(page: Page) {
@@ -204,6 +205,7 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   // The list starts empty: the created commitment must come from the
   // create flow + indexer-fed read path, not pre-seeded data.
   await page.locator('#nav-commitments').click();
+  await signInForCommitments(page);
   await expect(page.locator('#page-commitments')).toHaveClass(/active/);
   await expect(card).toHaveCount(0);
 
@@ -244,6 +246,7 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   await page.goto('/');
   await page.locator('#hero-launch-btn').click();
   await page.locator('#nav-commitments').click();
+
   await expect(card).toBeVisible({ timeout: 15_000 });
   await expect(card.locator('.badge')).toHaveText(/Pending/i);
 
@@ -252,6 +255,7 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   await page.goto('/');
   await page.locator('#hero-launch-btn').click();
   await page.locator('#nav-commitments').click();
+
   if (bridgeEnabled) {
     // Offline-first: hydrated from the persisted CRDT cache even though
     // every backend request is refused.
@@ -278,6 +282,6 @@ test('create-to-list, refresh, and backend-unreachable refresh (experimental fla
   } else {
     await expect(meshGate).toBeVisible({ timeout: 10_000 });
     await expect(meshGate).toHaveAttribute('data-state', 'disabled');
-    await expect(meshGate).toContainText('VITE_EXPERIMENTAL_MESH=true');
+    await expect(meshGate).toContainText('NEXT_PUBLIC_EXPERIMENTAL_MESH=true');
   }
 });
