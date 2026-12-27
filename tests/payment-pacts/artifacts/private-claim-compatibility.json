@@ -1,0 +1,115 @@
+{
+  "schema": "pact-152.private-claim-compatibility.v1",
+  "decision": "defer",
+  "activationCriteria": {
+    "cryptoPrivacyReviewPassed": true,
+    "allTargetDevicesMeasured": true,
+    "maxP95ProvingTimeMs": 5000,
+    "maxPeakMemoryBytes": 134217728,
+    "maxFailureRate": 0.05
+  },
+  "targetDevices": [
+    {
+      "id": "desktop-chromium",
+      "label": "Desktop Chromium (module Worker + WebAssembly)",
+      "requiredFeatures": [
+        "Worker",
+        "WebAssembly",
+        "BigInt",
+        "SubtleCrypto",
+        "fetch"
+      ]
+    },
+    {
+      "id": "ios-safari",
+      "label": "iOS Safari (module Worker + WebAssembly)",
+      "requiredFeatures": [
+        "Worker",
+        "WebAssembly",
+        "BigInt",
+        "SubtleCrypto",
+        "fetch"
+      ]
+    },
+    {
+      "id": "android-chrome",
+      "label": "Android Chrome (module Worker + WebAssembly)",
+      "requiredFeatures": [
+        "Worker",
+        "WebAssembly",
+        "BigInt",
+        "SubtleCrypto",
+        "fetch"
+      ]
+    }
+  ],
+  "measurements": [
+    {
+      "deviceId": "ci-node-reference",
+      "platform": "Node.js CI reference",
+      "browser": "none",
+      "status": "measured",
+      "runs": 100,
+      "failures": 0,
+      "failureRate": 0,
+      "p95ProvingTimeMs": 3.2,
+      "peakMemoryBytes": 1048576,
+      "evidenceSource": "deterministic local-prover pipeline harness; not a device benchmark",
+      "capturedAt": "2026-12-27",
+      "notes": "Measures manifest/snapshot preparation with an injected prover. It is a CI reference only and must not be presented as a real-device Groth16 proving result."
+    },
+    {
+      "deviceId": "desktop-chromium",
+      "platform": "Desktop Chromium",
+      "browser": "Chromium",
+      "status": "not-measured",
+      "runs": 0,
+      "failures": 0,
+      "failureRate": 0,
+      "p95ProvingTimeMs": null,
+      "peakMemoryBytes": null,
+      "evidenceSource": "no real-device capture supplied",
+      "capturedAt": null,
+      "notes": "Capture on a supported device before activation."
+    },
+    {
+      "deviceId": "ios-safari",
+      "platform": "iOS",
+      "browser": "Safari",
+      "status": "not-measured",
+      "runs": 0,
+      "failures": 0,
+      "failureRate": 0,
+      "p95ProvingTimeMs": null,
+      "peakMemoryBytes": null,
+      "evidenceSource": "no real-device capture supplied",
+      "capturedAt": null,
+      "notes": "Capture on a supported device before activation."
+    },
+    {
+      "deviceId": "android-chrome",
+      "platform": "Android",
+      "browser": "Chrome",
+      "status": "not-measured",
+      "runs": 0,
+      "failures": 0,
+      "failureRate": 0,
+      "p95ProvingTimeMs": null,
+      "peakMemoryBytes": null,
+      "evidenceSource": "no real-device capture supplied",
+      "capturedAt": null,
+      "notes": "Capture on a supported device before activation."
+    }
+  ],
+  "missingDevices": [
+    "desktop-chromium",
+    "ios-safari",
+    "android-chrome"
+  ],
+  "resourceViolations": [],
+  "reasons": [
+    "independent cryptography and privacy review is not recorded",
+    "target-device evidence is missing or incomplete: desktop-chromium, ios-safari, android-chrome"
+  ],
+  "fallback": "Keep private-claim presentation disabled, explain that no proof was generated, and leave the existing payment, commitment, delivery, and ordinary reputation flows available. Never describe the fallback as satisfying the private claim."
+}
