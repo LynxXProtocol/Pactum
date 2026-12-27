@@ -4,6 +4,7 @@ import React, {
   useState,
   useEffect,
   useCallback,
+  useRef,
   type ReactNode,
 } from 'react';
 import {
@@ -29,8 +30,18 @@ import {
 import { WalletReadinessError, type ReadinessIssue, type ReadinessResult } from '@pactum/wallet';
 import { preflightPaymentReadiness, type PaymentReadinessParams } from '../lib/walletReadiness';
 import type { AccountAuthority, AuthorityChangeEvent, RecoveryReadiness } from '@pactum/wallet';
+import {
+  clearAuthSession,
+  readAuthSession,
+  saveAuthSession,
+  signInForStorage,
+  type StoredAuthSession,
+} from '../lib/authSession';
 
 export interface WalletContextType {
+  storageSession: StoredAuthSession | null;
+  signInForStorage: () => Promise<StoredAuthSession>;
+  clearStorageSession: () => void;
   address: string | null;
   provider: WalletProviderName | null;
   isConnected: boolean;
@@ -86,13 +97,6 @@ const WALLET_CONTEXT_MODULE_ID =
     : `wallet-${Date.now()}-${Math.random()}`;
 
 const LOCAL_STORAGE_KEY = 'pactum_wallet_state';
-const SESSION_AUTH_KEY = 'pactum_auth_session';
-
-interface PersistedAuthSession {
-  address: string;
-  token: string;
-  linkedAddresses: string[];
-}
 
 interface PersistedWalletState {
   provider: WalletProviderName | null;
@@ -134,48 +138,28 @@ function clearPersistedState(): void {
   }
 }
 
-function loadAuthSession(expectedAddress: string | null): PersistedAuthSession | null {
-  if (!expectedAddress) return null;
-  try {
-    const raw = sessionStorage.getItem(SESSION_AUTH_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as PersistedAuthSession;
-    if (
-      !parsed ||
-      typeof parsed.token !== 'string' ||
-      parsed.address?.toUpperCase() !== expectedAddress.toUpperCase()
-    ) {
-      return null;
-    }
-    return {
-      address: parsed.address,
-      token: parsed.token,
-      linkedAddresses: Array.isArray(parsed.linkedAddresses) ? parsed.linkedAddresses : [],
-    };
-  } catch {
-    return null;
-  }
-}
-
-function persistAuthSession(session: PersistedAuthSession): void {
-  try {
-    sessionStorage.setItem(SESSION_AUTH_KEY, JSON.stringify(session));
-  } catch {
-    // Ignore storage quota / privacy mode errors
-  }
-}
-
-function clearPersistedAuthSession(): void {
-  try {
-    sessionStorage.removeItem(SESSION_AUTH_KEY);
-  } catch {
-    // Ignore
-  }
-}
-
 export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [address, setAddress] = useState<string | null>(null);
   const [provider, setProvider] = useState<WalletProviderName | null>(null);
+  const [storageSession, setStorageSession] = useState<StoredAuthSession | null>(null);
+  const currentAddress = useRef(address);
+  currentAddress.current = address;
+  useEffect(() => {
+    setStorageSession(readAuthSession(address));
+    if (address && !readAuthSession(address)) clearAuthSession();
+  }, [address]);
+  const clearStorageSession = useCallback(() => {
+    clearAuthSession();
+    setStorageSession(null);
+  }, []);
+  const signInStorage = useCallback(async () => {
+    if (!address || !provider) throw new Error('Connect a wallet first.');
+    const session = await signInForStorage(address, provider);
+    if (currentAddress.current !== address) throw new Error('Wallet changed during sign-in.');
+    saveAuthSession(session);
+    setStorageSession(session);
+    return session;
+  }, [address, provider]);
   const [isInstalled, setIsInstalled] = useState<boolean>(true);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -406,11 +390,11 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setAddress(null);
     setProvider(null);
     clearPersistedState();
-    clearPersistedAuthSession();
+    clearStorageSession();
     if (wasSocial) {
       void import('../lib/web3auth').then(({ logoutWeb3Auth }) => logoutWeb3Auth());
     }
-  }, [provider]);
+  }, [provider, clearStorageSession]);
 
   useEffect(() => {
     // VITE_E2E_DIAGNOSTICS, not DEV: needs to be readable from a real production build served
@@ -426,6 +410,9 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   return (
     <WalletContext.Provider
       value={{
+        storageSession: storageSession?.address === address ? storageSession : null,
+        signInForStorage: signInStorage,
+        clearStorageSession,
         address,
         provider,
         isConnected: Boolean(address),

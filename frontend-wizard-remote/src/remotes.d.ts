@@ -16,6 +16,8 @@ declare module 'host/WalletContext' {
 
   export interface WalletContextType {
     address: string | null;
+    storageSession: { address: string; token: string; linkedAddresses: string[] } | null;
+    signInForStorage: () => Promise<{ address: string; token: string; linkedAddresses: string[] }>;
     provider: WalletProviderName | null;
     isConnected: boolean;
     isInstalled: boolean;

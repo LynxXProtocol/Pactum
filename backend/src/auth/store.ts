@@ -3,6 +3,7 @@ import { AccountLinkRecord, AuthChallenge, AuthConflictError, AuthPurpose } from
 import { normalizeStellarAddress } from './signature';
 
 export interface AuthStore {
+  ensureUser(primaryAddress: string): Promise<void>;
   saveChallenge(challenge: AuthChallenge): Promise<void>;
   consumeChallenge(
     challengeId: string,
@@ -23,6 +24,10 @@ export interface AuthStore {
 }
 
 export class InMemoryAuthStore implements AuthStore {
+  private readonly users = new Set<string>();
+  async ensureUser(primaryAddress: string): Promise<void> {
+    this.users.add(normalizeStellarAddress(primaryAddress));
+  }
   private readonly challenges = new Map<string, AuthChallenge>();
   private readonly links = new Map<string, AccountLinkRecord>();
   private readonly revokedSessions = new Map<string, number>();
@@ -134,6 +139,14 @@ export class InMemoryAuthStore implements AuthStore {
 
 export class PostgresAuthStore implements AuthStore {
   constructor(private readonly pool: Pool) {}
+
+  async ensureUser(primaryAddress: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO user_profile_settings (address) VALUES ($1)
+       ON CONFLICT (address) DO NOTHING`,
+      [normalizeStellarAddress(primaryAddress)],
+    );
+  }
 
   async saveChallenge(challenge: AuthChallenge): Promise<void> {
     await this.pool.query(

@@ -1,3 +1,8 @@
+import {
+  getSubscriptionSecretFromEnv,
+  extractTokenFromUrl,
+  verifySubscriptionToken,
+} from '../payments/subscriptionAuth';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Server } from 'http';
 import { randomUUID } from 'node:crypto';

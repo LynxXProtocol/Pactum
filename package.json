@@ -11,6 +11,7 @@
   "workspaces": [
     "backend",
     "frontend",
+    "frontend-next",
     "frontend-dashboard-remote",
     "frontend-wizard-remote",
     "sdk/js",
@@ -39,7 +40,8 @@
     "husky": "^9.0.0",
     "lint-staged": "^15.2.0",
     "prettier": "^3.10.3",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "yjs": "^13.6.33"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [

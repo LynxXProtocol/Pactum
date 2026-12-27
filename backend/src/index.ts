@@ -7,7 +7,7 @@ import { createProfileAccessRouter } from './routes/pacts/profileAccess';
 import { createReputationRouter } from './routes/reputation';
 import { createAuthRouter } from './routes/auth';
 import { createPactsRouter, PostgresPactStore } from './routes/pacts';
-import { AuthService, PostgresAuthStore } from './auth';
+import { AuthService, PostgresAuthStore, requireAuth } from './auth';
 import analyticsRoutes from './routes/analytics';
 import heReputationRouter from './routes/he_reputation';
 import { createProofsRouter } from './routes/proofs';
@@ -212,7 +212,13 @@ app.use('/commitments', createCommitmentsRouter(sharedAuthService));
 // Mounted before the commitmentsRouter so Express resolves /commitments/export/:address
 // ahead of the /:id catch-all in commitmentsRouter.
 app.use('/commitments/export', exportRouter);
-app.use('/pacts/profile', createProfileAccessRouter());
+app.use(
+  '/pacts/profile',
+  requireAuth(sharedAuthService),
+  createProfileAccessRouter({
+    resolveActor: (req) => (req.auth ? { address: req.auth.primaryAddress } : null),
+  }),
+);
 const redis = createRedisClientFromEnv();
 redis.on('error', (error) => console.error('Redis connection error', error));
 const reputationCache = new ReputationCache(redis, new PostgresReputationRepository(pool), {

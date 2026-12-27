@@ -97,7 +97,7 @@ function toCommitment(raw: Record<string, unknown>): Commitment | null {
   const status = statusFromEnum(rawStatus);
 
   return {
-    id: Number(id),
+    id: String(id),
     issuer,
     counterparty,
     terms_hash: bytesToHex(termsHash),
@@ -140,7 +140,7 @@ export async function pollOnce(
   const fetchFromScratch = async (): Promise<{ events: RawContractEvent[]; cursor?: string }> => {
     const latest = await client.getLatestLedger();
     const startLedger = Math.max(1, latest.sequence - options.lookbackLedgers);
-    nextLastLedgerSeq = startLedger;
+    nextLastLedgerSeq = Number(startLedger);
     return client.getEvents({ filters, startLedger, limit });
   };
 
@@ -177,14 +177,14 @@ export async function pollOnce(
 
     if (parsed.type === 'attested' || parsed.type === 'resolved') {
       const status = outcomeToStatus(parsed.outcome);
-      await patchCommitmentStatus(Number(parsed.commitmentId), { status, outcome: status });
+      await patchCommitmentStatus(String(parsed.commitmentId), { status, outcome: status });
       continue;
     }
 
     if (parsed.type === 'disputed') {
       // Outcome is left untouched — a dispute contests the current outcome, it doesn't set a new
       // one. Mirrors frontend/src/store/useStore.ts's `applyEvent` handling of the same event.
-      await patchCommitmentStatus(Number(parsed.commitmentId), { status: 'Disputed' });
+      await patchCommitmentStatus(String(parsed.commitmentId), { status: 'Disputed' });
     }
   }
 

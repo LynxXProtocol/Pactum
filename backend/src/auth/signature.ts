@@ -13,11 +13,15 @@ export function normalizeStellarAddress(address: string): string {
 }
 
 export function isValidStellarAddress(address: string): boolean {
-  return typeof address === 'string' && STELLAR_ADDRESS_REGEX.test(normalizeStellarAddress(address));
+  return (
+    typeof address === 'string' && STELLAR_ADDRESS_REGEX.test(normalizeStellarAddress(address))
+  );
 }
 
 export function isContractAddress(address: string): boolean {
-  return typeof address === 'string' && CONTRACT_ADDRESS_REGEX.test(normalizeStellarAddress(address));
+  return (
+    typeof address === 'string' && CONTRACT_ADDRESS_REGEX.test(normalizeStellarAddress(address))
+  );
 }
 
 export function isValidAnyStellarAddress(address: string): boolean {
@@ -111,7 +115,12 @@ export function verifyStellarSignature(
     }
 
     const keypair = Keypair.fromPublicKey(normalized);
-    return keypair.verify(Buffer.from(message, 'utf8'), signatureBytes);
+    // Wallets sign SEP-53 messages as a prefixed SHA-256 digest.
+    // Retain support for existing raw challenge signatures.
+    return (
+      keypair.verifyMessage(message, signatureBytes) ||
+      keypair.verify(Buffer.from(message, 'utf8'), signatureBytes)
+    );
   } catch {
     return false;
   }

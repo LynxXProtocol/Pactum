@@ -6,10 +6,7 @@ import {
   explainTransactionEnvelope,
   type TransactionExplanation,
 } from './wallet-adapters/transaction-explanation';
-import {
-  assertPaymentReadiness,
-  type WalletReadinessCheckInput,
-} from './walletReadiness';
+import { assertPaymentReadiness, type WalletReadinessCheckInput } from './walletReadiness';
 import {
   SorobanSimulationError,
   extractDiagnosticEventBlobs,
@@ -63,6 +60,7 @@ export async function submitGenericSorobanTx({
    */
   readiness?: WalletReadinessCheckInput;
 }) {
+  if (readiness) await assertPaymentReadiness({ ...readiness, sourceAddress: signerAddress });
   onStatusUpdate?.('Initializing Soroban RPC connection pool...');
   const pool = getOrCreatePool(resolveSorobanRpcUrls(rpcUrls, rpcUrl), onStatusUpdate);
 
@@ -195,7 +193,12 @@ export async function submitAuthorizedSorobanTx({
   credentialId?: string;
 }) {
   txParams.onStatusUpdate?.('Verifying device authority...');
-  const grant = await authorizeProtectedAction(txParams.signerAddress, action, payload, credentialId);
+  const grant = await authorizeProtectedAction(
+    txParams.signerAddress,
+    action,
+    payload,
+    credentialId,
+  );
   txParams.onStatusUpdate?.(
     `Authority v${grant.authorityVersion} granted by credential ${grant.credentialId.slice(0, 8)}…`,
   );

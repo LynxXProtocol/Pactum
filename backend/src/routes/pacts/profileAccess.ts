@@ -21,18 +21,12 @@ import {
 export interface ProfileAccessRouterOptions {
   repository?: ProfileAccessRepository;
   service?: ProfileAccessService;
-  /**
-   * Optional custom actor resolver (e.g. session/JWT middleware integration).
-   * Defaults to reading the `X-Pactum-Actor-Address` header; missing header
-   * returns null so protected endpoints fail closed with 401.
-   */
+  /** Resolve a verified actor from trusted authentication middleware. */
   resolveActor?: (req: Request) => ActorContext | null;
 }
 
 function defaultResolveActor(req: Request): ActorContext | null {
-  const raw = req.header('x-pactum-actor-address');
-  if (!raw || !raw.trim()) return null;
-  return { address: raw.trim() };
+  return req.auth ? { address: req.auth.primaryAddress } : null;
 }
 
 function redactAddressForLog(address: string): string {
@@ -70,9 +64,7 @@ function handleProfileError(
   });
 }
 
-export function createProfileAccessRouter(
-  options: ProfileAccessRouterOptions = {},
-): Router {
+export function createProfileAccessRouter(options: ProfileAccessRouterOptions = {}): Router {
   const router = Router();
   const repo = options.repository ?? new PostgresProfileAccessRepository(pool);
   const service = options.service ?? new ProfileAccessService(repo);

@@ -5,6 +5,7 @@ import { fetchCommitments } from '@/lib/api';
 import { listCommitments } from '@/lib/localIndexer/db';
 import { commitmentKeys } from '@/lib/queryKeys';
 import { useIndexerMode } from '@/context/IndexerModeContext';
+import { useWallet } from '@/context/WalletContext';
 
 /**
  * Commitment list for the payment shell.
@@ -19,10 +20,19 @@ import { useIndexerMode } from '@/context/IndexerModeContext';
  */
 export function useCommitments(filters: CommitmentFilters = {}) {
   const { mode } = useIndexerMode();
+  const { address, storageSession } = useWallet();
   const isLocal = mode === 'local';
+  const scopedFilters = { ...filters, address: address ?? undefined };
 
-  return useQuery({
-    queryKey: isLocal ? commitmentKeys.localList(filters) : commitmentKeys.list(filters),
-    queryFn: () => (isLocal ? listCommitments(filters) : fetchCommitments(filters)),
+  const query = useQuery({
+    queryKey: isLocal
+      ? commitmentKeys.localList(scopedFilters)
+      : commitmentKeys.list(scopedFilters),
+    enabled: Boolean(address && storageSession),
+    queryFn: ({ signal }) => {
+      if (!address || !storageSession) throw new Error('Sign in to view your commitments.');
+      return isLocal ? listCommitments(scopedFilters) : fetchCommitments(scopedFilters, signal);
+    },
   });
+  return { ...query, data: address && storageSession ? query.data : undefined };
 }

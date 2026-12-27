@@ -18,7 +18,9 @@ interface WalletAdapter {
 // Standard Stellar BIP-32 derivation path (SEP-0005, account 0).
 const LEDGER_STELLAR_PATH = "44'/148'/0'";
 
-type LedgerTransport = import('@ledgerhq/hw-transport').default;
+type LedgerTransport =
+  | Awaited<ReturnType<typeof import('@ledgerhq/hw-transport-webusb').default.request>>
+  | Awaited<ReturnType<typeof import('@ledgerhq/hw-transport-web-ble').default.open>>;
 type StellarApp = import('@ledgerhq/hw-app-str').default;
 
 let transport: LedgerTransport | null = null;

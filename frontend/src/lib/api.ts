@@ -1,4 +1,5 @@
 import { formatOnChainId, type OnChainId, type PactPaymentLifecycleV1 } from '@pactum/domain';
+import { readAuthSession } from './authSession';
 export type { PactPaymentLifecycleV1, PactPaymentState } from '@pactum/domain';
 
 export type CommitmentStatus = 'Pending' | 'Fulfilled' | 'Late' | 'Breached' | 'Disputed';
@@ -13,14 +14,7 @@ export const PACT_CONTRACT_VERSION = 'pact-009.v1' as const;
 export const PACT_API_VERSION = 'v1' as const;
 
 export type PactLifecycleState =
-  | 'pending'
-  | 'active'
-  | 'fulfilled'
-  | 'late'
-  | 'breached'
-  | 'disputed'
-  | 'refunded'
-  | 'cancelled';
+  'pending' | 'active' | 'fulfilled' | 'late' | 'breached' | 'disputed' | 'refunded' | 'cancelled';
 
 export type PactOutcome = 'fulfilled' | 'late' | 'breached';
 
@@ -78,14 +72,13 @@ const LIFECYCLE_BY_LEGACY_STATUS: Record<CommitmentStatus, PactLifecycleState> =
  * Fails closed when the id or timestamp is not a safe non-negative integer.
  */
 export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
-  if (!Number.isSafeInteger(commitment.id) || commitment.id < 0) {
+  if (formatOnChainId(commitment.id) !== commitment.id) {
     throw new Error('Commitment id cannot be represented exactly as a string id');
   }
   if (!Number.isSafeInteger(commitment.due_at) || commitment.due_at < 0) {
     throw new Error('Commitment due_at cannot be represented exactly as a string timestamp');
   }
-  const createdAt =
-    commitment.created_at === undefined ? null : String(commitment.created_at);
+  const createdAt = commitment.created_at === undefined ? null : String(commitment.created_at);
   return {
     contract_version: PACT_CONTRACT_VERSION,
     id: String(commitment.id),
@@ -100,9 +93,7 @@ export function toPactDtoV1(commitment: Commitment): PactDtoV1 {
         : LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'fulfilled' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'late' ||
             LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] === 'breached'
-          ? (LIFECYCLE_BY_LEGACY_STATUS[
-              commitment.outcome
-            ] as PactOutcome)
+          ? (LIFECYCLE_BY_LEGACY_STATUS[commitment.outcome] as PactOutcome)
           : null,
     created_at: createdAt,
     attested_at:
@@ -218,7 +209,10 @@ export class ApiRequestError extends Error {
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const headers = new Headers(options?.headers);
+  const session = readAuthSession();
+  if (session) headers.set('Authorization', `Bearer ${session.token}`);
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   const headerCorrelationId = res.headers.get('X-Correlation-Id') ?? undefined;
 
   if (!res.ok) {
@@ -290,22 +284,29 @@ export async function fetchCommitments(
   filters: CommitmentFilters = {},
   signal?: AbortSignal,
 ): Promise<Commitment[]> {
-  const params = new URLSearchParams();
-
-  if (filters.status) params.set('status', filters.status);
-  if (filters.address) params.set('address', filters.address);
-  if (filters.page) params.set('page', filters.page.toString());
-  if (filters.limit) params.set('limit', filters.limit.toString());
-
-  const query = params.toString();
-  const res = await request<Commitment[] | CommitmentsResponse>(
-    `/commitments${query ? `?${query}` : ''}`,
-    { signal },
-  );
-  if (Array.isArray(res)) {
-    return res;
-  }
-  return res?.items ?? [];
+  const params = new URLSearchParams({ limit: String(Math.min(filters.limit ?? 100, 100)) });
+  const items: Commitment[] = [];
+  const seen = new Set<string>();
+  do {
+    const res = await request<
+      Commitment[] | (CommitmentsResponse & { next_cursor?: string | null })
+    >(`/commitments?${params.toString()}`, { signal });
+    const page = Array.isArray(res) ? res : (res.items ?? []);
+    items.push(
+      ...page.filter(
+        (item) =>
+          (!filters.address ||
+            item.issuer === filters.address ||
+            item.counterparty === filters.address) &&
+          (!filters.status || item.status === filters.status),
+      ),
+    );
+    const cursor = Array.isArray(res) ? null : res.next_cursor;
+    if (!cursor || seen.has(cursor)) break;
+    seen.add(cursor);
+    params.set('cursor', cursor);
+  } while (true);
+  return items;
 }
 
 /**
@@ -317,7 +318,12 @@ export async function fetchCommitmentById(
   id: OnChainId | bigint | number,
 ): Promise<Commitment | null> {
   const canonicalId = formatOnChainId(id);
-  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`);
+  const headers = new Headers();
+  const session = readAuthSession();
+  if (session) headers.set('Authorization', `Bearer ${session.token}`);
+  const res = await fetch(`${API_BASE_URL}/commitments/${encodeURIComponent(canonicalId)}`, {
+    headers,
+  });
   if (res.status === 404) {
     return null;
   }

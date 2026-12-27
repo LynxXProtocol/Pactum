@@ -10,15 +10,7 @@
  */
 
 import React, { useState } from 'react';
-import {
-  Zap,
-  AlertCircle,
-  Check,
-  ArrowLeft,
-  FileText,
-  Clock,
-  MessageSquare,
-} from 'lucide-react';
+import { Zap, AlertCircle, Check, ArrowLeft, ArrowRight, Clock, MessageSquare } from 'lucide-react';
 
 export type RemedyType = 'refund' | 'dispute';
 
@@ -66,7 +58,7 @@ export const AVAILABLE_REMEDIES: Record<RemedyType, EscalationRemedy> = {
 
 interface EscalationRemedyProps {
   pactId: string;
-  onSelectRemedy: (remedy: RemedyType, reasoning: string) => void;
+  onSelectRemedy: (remedy: RemedyType, reasoning: string) => void | Promise<void>;
   onCancel: () => void;
   availableRemedies?: RemedyType[];
 }
@@ -87,7 +79,11 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
         display: 'block',
         width: '100%',
         background: isSelected ? (isRefund ? '#ecfdf5' : '#f3f4f6') : '#ffffff',
-        border: isSelected ? (isRefund ? '2px solid #16a34a' : '2px solid #374151') : '1.5px solid #e5e7eb',
+        border: isSelected
+          ? isRefund
+            ? '2px solid #16a34a'
+            : '2px solid #374151'
+          : '1.5px solid #e5e7eb',
         borderRadius: '12px',
         padding: '20px',
         textAlign: 'left',
@@ -97,8 +93,7 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
       onMouseEnter={(e) => {
         if (!isSelected) {
           (e.currentTarget as HTMLButtonElement).style.borderColor = '#d1d5db';
-          (e.currentTarget as HTMLButtonElement).style.boxShadow =
-            '0 4px 12px rgba(0,0,0,0.08)';
+          (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 12px rgba(0,0,0,0.08)';
         }
       }}
       onMouseLeave={(e) => {
@@ -121,7 +116,11 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
             width: '24px',
             height: '24px',
             borderRadius: '50%',
-            border: isSelected ? (isRefund ? '2px solid #16a34a' : '2px solid #374151') : '2px solid #d1d5db',
+            border: isSelected
+              ? isRefund
+                ? '2px solid #16a34a'
+                : '2px solid #374151'
+              : '2px solid #d1d5db',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -246,7 +245,6 @@ const RemedyCard: React.FC<RemedyCardProps> = ({ remedy, isSelected, onSelect })
 };
 
 export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
-  pactId,
   onSelectRemedy,
   onCancel,
   availableRemedies = ['refund', 'dispute'],
@@ -270,7 +268,7 @@ export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
     setIsSubmitting(true);
     try {
       // Allow parent to handle async submission
-      onSelectRemedy(selectedRemedy, reasoning);
+      await onSelectRemedy(selectedRemedy, reasoning);
     } finally {
       setIsSubmitting(false);
     }
@@ -450,7 +448,8 @@ export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
             <div>
               <div style={{ fontWeight: '700', marginBottom: '4px' }}>Dispute Takes Time</div>
               <div>
-                Your funds remain escrowed during review (5-7 days). Both parties can submit evidence.
+                Your funds remain escrowed during review (5-7 days). Both parties can submit
+                evidence.
               </div>
             </div>
           </div>
@@ -606,8 +605,8 @@ export const EscalationRemedy: React.FC<EscalationRemedyProps> = ({
           lineHeight: '1.6',
         }}
       >
-        Choose a remedy to resolve this stuck commitment. Each option has different implications
-        and timelines.
+        Choose a remedy to resolve this stuck commitment. Each option has different implications and
+        timelines.
       </p>
 
       {/* Remedy cards */}

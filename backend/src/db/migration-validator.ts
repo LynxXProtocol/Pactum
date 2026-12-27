@@ -1,4 +1,5 @@
-﻿/**
+import legacyPrefixes from './legacy-migration-prefixes.json';
+/**
  * migration-validator.ts — Validates migration filename prefix uniqueness (Pactum #232).
  */
 
@@ -40,6 +41,12 @@ export function validateMigrationPrefixList(files: string[]): MigrationValidatio
   }
 
   for (const [prefix, colliding] of duplicates.entries()) {
+    if (
+      colliding.every((file) =>
+        (legacyPrefixes as Record<string, string[]>)[prefix]?.includes(file),
+      )
+    )
+      continue;
     errors.push(`Duplicate migration prefix '${prefix}' shared by: ${colliding.join(', ')}`);
   }
 

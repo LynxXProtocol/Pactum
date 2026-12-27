@@ -1,10 +1,11 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { loadEnv } from 'vite';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
-const { loadEnv } = await import('../frontend/node_modules/vite/dist/node/index.js');
+const frontendRequire = createRequire(path.join(root, 'frontend/package.json'));
 
 export default function config() {
   const mode = process.env.NODE_ENV === 'production' ? 'production' : 'development';
@@ -23,7 +24,6 @@ export default function config() {
         'host/WalletContext$': 'frontend/src/context/WalletContext.tsx',
         'host/queryClient$': 'frontend/src/lib/queryClient.ts',
         'host/walletSigning$': 'frontend/src/lib/walletSigning.ts',
-        '@tanstack/react-query$': 'frontend/node_modules/@tanstack/react-query',
         '@pactum/wallet$': 'packages/wallet/src/index.ts',
         '@': 'frontend/src',
       };
@@ -31,6 +31,7 @@ export default function config() {
       config.resolve.alias = {
         ...config.resolve.alias,
         ...Object.fromEntries(Object.entries(aliases).map(([key, value]) => [key, path.join(root, value)])),
+        '@tanstack/react-query$': frontendRequire.resolve('@tanstack/react-query'),
       };
       config.plugins.push(new webpack.DefinePlugin({ 'import.meta.env': JSON.stringify(env) }));
       config.module.rules.push(

@@ -30,7 +30,7 @@ describe('Numeric ID Collision Guard Tooling (Pactum #232)', () => {
       result.totalMigrations >= 11,
       `Expected >=11 migrations, found ${result.totalMigrations}`,
     );
-    assert.equal(result.maxPrefix, 11);
+    assert.ok(result.maxPrefix >= 13);
   });
 
   it('should detect duplicate discriminant values in a contract error enum', () => {

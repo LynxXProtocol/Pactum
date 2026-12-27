@@ -1,3 +1,8 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest';
+import { afterEach } from 'vitest';
+import { cleanup } from '@testing-library/react';
+afterEach(cleanup);
 /**
  * Tests for StuckPaymentGuidance component.
  *
@@ -11,7 +16,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import StuckPaymentGuidance, { CommitmentWithAssessment } from './StuckPaymentGuidance';
+import StuckPaymentGuidance, { type CommitmentWithAssessment } from './StuckPaymentGuidance';
 
 const NOW = Math.floor(Date.now() / 1000);
 const TOMORROW = NOW + 86400;
@@ -108,12 +113,12 @@ describe('StuckPaymentGuidance', () => {
           commitment={stuckPaymentFixture}
           onEscalateRefund={refundHandler}
           onEscalateDispute={disputeHandler}
-        />
+        />,
       );
 
       // Status headline indicates escalation is available
       expect(screen.getByText(/Payment is stuck/i)).toBeInTheDocument();
-      expect(screen.getByText(/escalation/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/escalation/i).length).toBeGreaterThan(0);
 
       // Both actions are rendered for buyer role
       const refundButton = screen.getByRole('button', { name: /Request Refund/i });
@@ -146,7 +151,7 @@ describe('StuckPaymentGuidance', () => {
 
     it('renders compact badge variant', () => {
       const { container } = render(
-        <StuckPaymentGuidance commitment={stuckPaymentFixture} compact={true} />
+        <StuckPaymentGuidance commitment={stuckPaymentFixture} compact={true} />,
       );
 
       // Compact badge should not contain action buttons
@@ -207,8 +212,8 @@ describe('StuckPaymentGuidance', () => {
       render(<StuckPaymentGuidance commitment={awaitingApprovalFixture} compact={true} />);
 
       // Should not have red warning styling
-      const badge = screen.getByText(/on track/i).closest('div');
-      expect(badge).toHaveStyle({ color: expect.not.stringMatching(/dc2626|be123c/) });
+      const badge = screen.getByText(/Pending/i).closest('div');
+      expect(badge).toHaveStyle({ color: 'rgb(71, 85, 105)' });
     });
   });
 
@@ -242,7 +247,7 @@ describe('StuckPaymentGuidance', () => {
     it('displays error state with support contact guidance', () => {
       render(<StuckPaymentGuidance commitment={invalidDeadlineFixture} />);
 
-      expect(screen.getByText(/invalid/i)).toBeInTheDocument();
+      expect(screen.getAllByText(/invalid/i).length).toBeGreaterThan(0);
       expect(screen.getByText(/Contact support/i)).toBeInTheDocument();
 
       // No escalation actions
@@ -263,7 +268,7 @@ describe('StuckPaymentGuidance', () => {
       const detailsHandler = vi.fn();
 
       render(
-        <StuckPaymentGuidance commitment={stuckPaymentFixture} onViewDetails={detailsHandler} />
+        <StuckPaymentGuidance commitment={stuckPaymentFixture} onViewDetails={detailsHandler} />,
       );
 
       const detailsButton = screen.getByRole('button', { name: /Details/i });
@@ -286,7 +291,7 @@ describe('StuckPaymentGuidance', () => {
     });
 
     it('renders without color as the only status indicator', () => {
-      const { container } = render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
+      render(<StuckPaymentGuidance commitment={stuckPaymentFixture} />);
 
       // Status text should always be present, not color-only
       expect(screen.getByText(/Stuck — Escalation available/i)).toBeInTheDocument();
@@ -313,7 +318,7 @@ describe('StuckPaymentGuidance', () => {
 
       fixtures.forEach((fixture) => {
         const { container, unmount } = render(
-          <StuckPaymentGuidance commitment={fixture} compact={true} />
+          <StuckPaymentGuidance commitment={fixture} compact={true} />,
         );
 
         // Compact mode should have inline badge styling

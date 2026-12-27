@@ -7,7 +7,7 @@
  * This file demonstrates the recommended integration pattern. Copy and adapt for your use case.
  */
 
-import React, { useState } from 'react';
+import { useState } from 'react';
 import StuckPaymentGuidance, { type CommitmentWithAssessment } from './StuckPaymentGuidance';
 import EscalationRemedy from './EscalationRemedy';
 
@@ -36,9 +36,7 @@ export function CommitmentRowWithGuidance({
         }}
       >
         <div>
-          <div style={{ fontWeight: '700', marginBottom: '4px' }}>
-            Commitment #{commitment.id}
-          </div>
+          <div style={{ fontWeight: '700', marginBottom: '4px' }}>Commitment #{commitment.id}</div>
           <div style={{ fontSize: '12px', color: '#6b7280' }}>
             Due: {new Date(commitment.dueAt * 1000).toLocaleDateString()}
           </div>
@@ -222,7 +220,9 @@ export function CommitmentListWithGuidance({
       <div style={{ padding: '16px', borderBottom: '1px solid #e5e7eb' }}>
         <h2 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>Your Commitments</h2>
         <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#6b7280' }}>
-          {commitments.length} total • {commitments.filter((c) => c.escalationEligibility === 'eligible').length} eligible for escalation
+          {commitments.length} total •{' '}
+          {commitments.filter((c) => c.escalationEligibility === 'eligible').length} eligible for
+          escalation
         </p>
       </div>
 

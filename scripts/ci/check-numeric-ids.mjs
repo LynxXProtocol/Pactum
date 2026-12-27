@@ -214,9 +214,15 @@ export function validateMigrationPrefixes(
     }
   }
 
+  // Applied migrations are identified by their full filename and checksum.
+  // Keep historical names stable while rejecting any new duplicate prefix.
+  const legacyFile = path.join(migrationsDir, '..', 'legacy-migration-prefixes.json');
+  const legacy = fs.existsSync(legacyFile) ? JSON.parse(fs.readFileSync(legacyFile, 'utf8')) : {};
+
   // Check collisions
   for (const [prefix, collidingFiles] of prefixMap.entries()) {
-    if (collidingFiles.length > 1) {
+    if (collidingFiles.length > 1 &&
+        !collidingFiles.every((file) => legacy[prefix]?.includes(file))) {
       errors.push(
         `Duplicate migration prefix '${prefix}' shared by ${collidingFiles.length} files:\n` +
           collidingFiles.map((f) => `    - ${f}`).join('\n'),

@@ -54,6 +54,9 @@ jobs:
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
+      - name: Set up pinned npm
+        run: bash scripts/ci/setup-npm.sh
+
       - name: Install Rust 1.100.0 (for hash_helper)
         uses: dtolnay/rust-toolchain@1.100.0
 

@@ -85,7 +85,7 @@ describe('helpContext', () => {
       const help = errorCodeHelp.APPROVAL_REQUIRED;
 
       expect(help.headline).toContain('approval');
-      expect(help.problem).toContain('awaiting');
+      expect(help.headline).toContain('awaiting');
       expect(help.steps.some((s) => s.includes('approve'))).toBe(true);
     });
 

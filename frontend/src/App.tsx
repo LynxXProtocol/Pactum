@@ -33,6 +33,7 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
 import DeviceAuthorityPanel from './components/DeviceAuthorityPanel';
+import StorageSignIn, { StorageSessionError } from './components/StorageSignIn';
 import {
   DisputeRefundJourneyPanel,
   PactsDemoMode,
@@ -40,6 +41,8 @@ import {
   type DemoRole,
 } from './features/pacts';
 import { fetchArbitrator } from './lib/soroban';
+
+const ENABLE_DEMO = import.meta.env.VITE_ENABLE_DEMO === 'true';
 
 interface CommitmentItemProps {
   commitment: Commitment;
@@ -258,9 +261,7 @@ export default function App() {
 
   const [activePage, setActivePage] = useState('landing');
   const [commitmentStatus, setCommitmentStatus] = useState<CommitmentStatus>();
-  const [reputationAddress, setReputationAddress] = useState(
-    'GBY54VG5G4A7DC4D6YJ6GHD4X4QW2AR43JLYZ2QVWSHKACWK3BLDR5IX',
-  );
+  const [reputationAddress, setReputationAddress] = useState('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [deliveryPactId, setDeliveryPactId] = useState('1');
   const [demoRole, setDemoRole] = useState<DemoRole>('buyer');
@@ -318,6 +319,7 @@ export default function App() {
   };
 
   const commitmentsQuery = useCommitments(commitmentStatus ? { status: commitmentStatus } : {});
+  const dashboardQuery = useCommitments();
 
   const handleNavigateReputation = (addr: string) => {
     setReputationAddress(addr);
@@ -341,7 +343,7 @@ export default function App() {
   useEffect(() => {
     const handleUrlChange = () => {
       const path = window.location.pathname;
-      const demoRoleFromPath = parseDemoRoute(path);
+      const demoRoleFromPath = ENABLE_DEMO ? parseDemoRoute(path) : null;
       if (demoRoleFromPath) {
         setDemoRole(demoRoleFromPath);
         setActivePage('demo');
@@ -354,7 +356,7 @@ export default function App() {
           setActivePage('reputation');
         }
       }
-      if (path === '/design/payment-pacts') {
+      if (ENABLE_DEMO && path === '/design/payment-pacts') {
         setActivePage('mobile-flows');
       }
     };
@@ -389,7 +391,7 @@ export default function App() {
         <LandingPage
           onLaunchApp={() => setActivePage('dashboard')}
           onOpenDocs={() => setActivePage('docs')}
-          onOpenDemo={handleNavigateDemo}
+          onOpenDemo={ENABLE_DEMO ? handleNavigateDemo : undefined}
         />
       </>
     );
@@ -714,50 +716,54 @@ export default function App() {
             >
               <summary>Workspace tools</summary>
 
-              <button
-                className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
-                id="nav-demo"
-                onClick={() => handleNavigateDemo('buyer')}
-              >
-                <span className="nav-icon">
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+              {ENABLE_DEMO && (
+                <>
+                  <button
+                    className={`nav-item ${activePage === 'demo' ? 'active' : ''}`}
+                    id="nav-demo"
+                    onClick={() => handleNavigateDemo('buyer')}
                   >
-                    <rect x="2" y="2.5" width="12" height="11" rx="2" />
-                    <path d="M6.5 5.5l4 2.5-4 2.5z" />
-                  </svg>
-                </span>
-                Demo Mode
-              </button>
+                    <span className="nav-icon">
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                        <path d="M6.5 5.5l4 2.5-4 2.5z" />
+                      </svg>
+                    </span>
+                    Demo Mode
+                  </button>
 
-              <button
-                className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
-                id="nav-mobile-flows"
-                onClick={() => {
-                  setActivePage('mobile-flows');
-                  setIsMobileMenuOpen(false);
-                }}
-              >
-                <span className="nav-icon">
-                  <svg
-                    viewBox="0 0 16 16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+                  <button
+                    className={`nav-item ${activePage === 'mobile-flows' ? 'active' : ''}`}
+                    id="nav-mobile-flows"
+                    onClick={() => {
+                      setActivePage('mobile-flows');
+                      setIsMobileMenuOpen(false);
+                    }}
                   >
-                    <rect x="4" y="1" width="8" height="14" rx="2" />
-                    <path d="M7 12.5h2" />
-                  </svg>
-                </span>
-                Mobile Flows
-              </button>
+                    <span className="nav-icon">
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <rect x="4" y="1" width="8" height="14" rx="2" />
+                        <path d="M7 12.5h2" />
+                      </svg>
+                    </span>
+                    Mobile Flows
+                  </button>
+                </>
+              )}
 
               <button
                 className={`nav-item ${activePage === 'mesh' ? 'active' : ''}`}
@@ -960,7 +966,7 @@ export default function App() {
               <button
                 className="btn btn-secondary btn-sm"
                 onClick={() => {
-                  void commitmentsQuery.refetch();
+                  if (wallet.storageSession) void dashboardQuery.refetch();
                 }}
               >
                 <svg
@@ -978,240 +984,69 @@ export default function App() {
               </button>
             </div>
 
+            <StorageSignIn />
+            {dashboardQuery.isError && <StorageSessionError />}
             <div className="stats-grid">
-              <div className="stat-card">
-                <div className="stat-label">Total Commitments</div>
-                <div className="stat-value" id="stat-total">
-                  4
+              {[
+                ['Total Commitments', dashboardQuery.data?.length, 'Your commitments'],
+                [
+                  'Fulfilled',
+                  dashboardQuery.data?.filter((c) => c.status === 'Fulfilled').length,
+                  'Kept on time',
+                ],
+                [
+                  'Pending',
+                  dashboardQuery.data?.filter((c) => c.status === 'Pending').length,
+                  'Awaiting attestation',
+                ],
+                [
+                  'Breached',
+                  dashboardQuery.data?.filter((c) => c.status === 'Breached').length,
+                  'Not fulfilled',
+                ],
+              ].map(([label, count, caption]) => (
+                <div className="stat-card" key={label}>
+                  <div className="stat-label">{label}</div>
+                  <div className="stat-value">{count ?? '—'}</div>
+                  <div className="stat-change">{caption}</div>
                 </div>
-                <div className="stat-change">On Stellar Testnet</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-label">Fulfilled</div>
-                <div className="stat-value green" id="stat-fulfilled">
-                  2
-                </div>
-                <div className="stat-change">Kept on time</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-label">Pending</div>
-                <div className="stat-value" id="stat-pending" style={{ color: 'var(--gray)' }}>
-                  1
-                </div>
-                <div className="stat-change">Awaiting attestation</div>
-              </div>
-              <div className="stat-card">
-                <div className="stat-label">Breached</div>
-                <div className="stat-value red" id="stat-breached">
-                  1
-                </div>
-                <div className="stat-change">Not fulfilled</div>
-              </div>
+              ))}
             </div>
-
-            {/* PACT-057: device authority, second-device enrollment, and recovery */}
             <div style={{ marginBottom: '20px' }}>
               <DeviceAuthorityPanel />
             </div>
-
-            <div className="two-col">
-              {/* Recent Commitments */}
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">Recent Commitments</div>
-                  <button
-                    className="btn btn-ghost btn-sm"
-                    onClick={() => setActivePage('commitments')}
-                  >
-                    View All
-                  </button>
-                </div>
-                <div className="card-body" style={{ padding: 0 }}>
-                  <div
-                    className="commitment-list h-[340px] overflow-auto"
-                    style={{ padding: '16px' }}
-                  >
-                    <div className="commitment-item">
-                      <div
-                        className="commitment-avatar"
-                        style={{ background: '#e8e4f3', color: '#5b4d8a' }}
-                      >
-                        G
-                      </div>
-                      <div className="commitment-info">
-                        <div className="commitment-id">Commitment #4</div>
-                        <div className="commitment-parties">GCJUKU...A6V4 &rarr; GB4UFB...HHZX</div>
-                        <div className="commitment-due">Due in 8d</div>
-                      </div>
-                      <div className="commitment-status">
-                        <span className="badge pending">
-                          <span className="badge-dot"></span>Pending
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="commitment-item">
-                      <div
-                        className="commitment-avatar"
-                        style={{ background: '#dde8f5', color: '#3060a0' }}
-                      >
-                        G
-                      </div>
-                      <div className="commitment-info">
-                        <div className="commitment-id">Commitment #3</div>
-                        <div className="commitment-parties">GB4UFB...HHZX &rarr; GAJKUM...7S4C</div>
-                        <div className="commitment-due">Due 2d ago</div>
-                      </div>
-                      <div className="commitment-status">
-                        <span className="badge fulfilled">
-                          <span className="badge-dot"></span>Fulfilled
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="commitment-item">
-                      <div
-                        className="commitment-avatar"
-                        style={{ background: '#fae8dc', color: '#a0522d' }}
-                      >
-                        G
-                      </div>
-                      <div className="commitment-info">
-                        <div className="commitment-id">Commitment #2</div>
-                        <div className="commitment-parties">GAJKUM...7S4C &rarr; GCJUKU...A6V4</div>
-                        <div className="commitment-due">Due Jul 26</div>
-                      </div>
-                      <div className="commitment-status">
-                        <span className="badge breached">
-                          <span className="badge-dot"></span>Breached
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+            <div className="card">
+              <div className="card-header">
+                <div className="card-title">Recent Commitments</div>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setActivePage('commitments')}
+                >
+                  View All
+                </button>
               </div>
-
-              {/* Side Panel */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {/* Contract Info */}
-                <div className="card">
-                  <div className="card-header">
-                    <div className="card-title">Contract</div>
-                    <span className="badge fulfilled">
-                      <span className="badge-dot"></span>
-                      Deployed
-                    </span>
-                  </div>
-                  <div className="card-body" style={{ paddingTop: '14px' }}>
-                    <div className="detail-panel">
-                      <div className="detail-row">
-                        <span className="detail-key">Network</span>
-                        <span className="detail-val">Stellar Testnet</span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-key">Contract ID</span>
-                        <span
-                          className="detail-val mono"
-                          style={{ fontSize: '11px', wordBreak: 'break-all' }}
-                        >
-                          CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E
-                        </span>
-                      </div>
-                      <div className="detail-row">
-                        <span className="detail-key">Dispute Window</span>
-                        <span className="detail-val">7 days</span>
-                      </div>
-                    </div>
-                    <a
-                      href="https://stellar.expert/explorer/testnet/contract/CBADTVTJ6IN332HIKZ7LWUYMYTLPZYCEBV3X2HS47VHR5UDBHQ3GAA7E"
-                      target="_blank"
-                      rel="noopener"
-                      className="btn btn-secondary btn-sm btn-full"
-                      style={{ marginTop: '12px' }}
-                    >
-                      <svg
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M7 3H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-4" />
-                        <path d="M14 2H9m5 0v5M8 8l6-6" />
-                      </svg>
-                      View on Stellar Expert
-                    </a>
-                  </div>
-                </div>
-
-                {/* Activity Timeline */}
-                <div className="card">
-                  <div className="card-header">
-                    <div className="card-title">Recent Activity</div>
-                  </div>
-                  <div className="card-body" style={{ paddingTop: '14px' }}>
-                    <div className="timeline">
-                      <div className="timeline-item">
-                        <div className="timeline-dot-wrap">
-                          <div
-                            className="timeline-dot"
-                            style={{
-                              background: 'var(--green)',
-                              boxShadow: '0 0 0 2px rgba(52,199,89,0.2)',
-                            }}
-                          ></div>
-                          <div className="timeline-line"></div>
-                        </div>
-                        <div className="timeline-body">
-                          <div className="timeline-label">Commitment #3 Attested</div>
-                          <div className="timeline-date">Marked as Fulfilled</div>
-                        </div>
-                      </div>
-                      <div className="timeline-item">
-                        <div className="timeline-dot-wrap">
-                          <div
-                            className="timeline-dot"
-                            style={{
-                              background: 'var(--accent)',
-                              boxShadow: '0 0 0 2px rgba(0,113,227,0.2)',
-                            }}
-                          ></div>
-                          <div className="timeline-line"></div>
-                        </div>
-                        <div className="timeline-body">
-                          <div className="timeline-label">Commitment #4 Created</div>
-                          <div className="timeline-date">New pending commitment</div>
-                        </div>
-                      </div>
-                      <div className="timeline-item">
-                        <div className="timeline-dot-wrap">
-                          <div
-                            className="timeline-dot"
-                            style={{
-                              background: 'var(--red)',
-                              boxShadow: '0 0 0 2px rgba(255,59,48,0.2)',
-                            }}
-                          ></div>
-                          <div className="timeline-line"></div>
-                        </div>
-                        <div className="timeline-body">
-                          <div className="timeline-label">Commitment #2 Breached</div>
-                          <div className="timeline-date">Attested as Breached</div>
-                        </div>
-                      </div>
-                      <div className="timeline-item">
-                        <div className="timeline-dot-wrap">
-                          <div className="timeline-dot"></div>
-                        </div>
-                        <div className="timeline-body">
-                          <div className="timeline-label">Contract Initialized</div>
-                          <div className="timeline-date">Arbitrator set</div>
-                        </div>
-                      </div>
+              <div className="card-body">
+                {dashboardQuery.isLoading && <p>Loading commitments…</p>}
+                {dashboardQuery.data?.length === 0 && <p>No commitments for this wallet yet.</p>}
+                {dashboardQuery.data
+                  ?.slice(0, 5)
+                  .map((c) => renderCommitmentItem(c, wallet.address, wallet.provider))}
+              </div>
+            </div>
+            <div className="card">
+              <div className="card-header">
+                <div className="card-title">Recent Activity</div>
+              </div>
+              <div className="card-body timeline">
+                {dashboardQuery.data?.length === 0 && <p>No recorded activity yet.</p>}
+                {dashboardQuery.data?.slice(0, 5).map((c) => (
+                  <div className="timeline-item" key={c.id}>
+                    <div className="timeline-body">
+                      <div className="timeline-label">Commitment #{c.id}</div>
+                      <div className="timeline-date">{c.status}</div>
                     </div>
                   </div>
-                </div>
+                ))}
               </div>
             </div>
           </section>
@@ -1226,7 +1061,7 @@ export default function App() {
             <div className="section-header">
               <div>
                 <div className="section-title">Commitments</div>
-                <div className="section-sub">All registered commitments on the registry</div>
+                <div className="section-sub">Commitments associated with your signed-in wallet</div>
               </div>
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <div className="tabs" id="filter-tabs">
@@ -1263,12 +1098,13 @@ export default function App() {
             </div>
             <div className="commitment-list" id="commitments-list-page">
               <LocalIndexerNotice />
+              <StorageSignIn />
               {commitmentsQuery.isLoading && (
                 <div className="inline-alert info">Loading commitments...</div>
               )}
               {commitmentsQuery.isError && (
                 <div className="inline-alert warning">
-                  Failed to load commitments from the backend.
+                  Could not load your commitments. Check your connection or sign in again.
                 </div>
               )}
               {commitmentsQuery.data?.map((c) =>
@@ -1878,6 +1714,7 @@ export default function App() {
               </div>
               <span className="profile-network">Stellar Testnet</span>
             </div>
+            {wallet.address && !wallet.storageSession && <StorageSignIn />}
             {wallet.address ? (
               <RemoteErrorBoundary remoteName="dashboard">
                 <Suspense fallback={<RemoteFallback label="Your profile" />}>
@@ -1946,11 +1783,13 @@ export default function App() {
           >
             <RemoteErrorBoundary remoteName="dashboard">
               <Suspense fallback={<RemoteFallback label="Reputation Dashboard" />}>
-                <ReputationDashboard
-                  initialAddress={reputationAddress}
-                  onNavigateAddress={(addr) => handleNavigateReputation(addr)}
-                  onLaunchCreate={() => setActivePage('create')}
-                />
+                {activePage === 'reputation' && (
+                  <ReputationDashboard
+                    initialAddress={reputationAddress}
+                    onNavigateAddress={(addr) => handleNavigateReputation(addr)}
+                    onLaunchCreate={() => setActivePage('create')}
+                  />
+                )}
               </Suspense>
             </RemoteErrorBoundary>
             {/* Experimental rollup (Issue #401): mounted only on this page and
@@ -2076,16 +1915,6 @@ export default function App() {
                     </div>
                   </div>
                 )}
-              </div>
-
-              {/* Sample IDs */}
-              <div className="card">
-                <div className="card-header">
-                  <div className="card-title">Sample Commitments</div>
-                </div>
-                <div className="card-body" style={{ paddingTop: '14px' }}>
-                  <div className="commitment-list" id="sample-commitments"></div>
-                </div>
               </div>
             </div>
           </section>

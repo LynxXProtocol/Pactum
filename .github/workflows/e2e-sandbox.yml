@@ -67,6 +67,9 @@ jobs:
           cache: 'npm'
           cache-dependency-path: package-lock.json
 
+      - name: Set up pinned npm
+        run: bash scripts/ci/setup-npm.sh
+
       # Host and both Module Federation remotes are members of the one root
       # workspace with a single root lockfile (docs/reproducible-installs.md),
       # so one scoped install resolves the same locked graph for all three.

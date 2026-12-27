@@ -27,7 +27,7 @@ import {
   SorobanSimulationError,
 } from './lib/soroban';
 import { decodeSimulationError } from './lib/xdrDecode';
-import { postEncryptedTerms, createCommitment } from './lib/api';
+import { postEncryptedTerms } from './lib/api';
 import UserProfile from './components/UserProfile';
 import EncryptionConsentModal from './components/EncryptionConsentModal';
 import { SorobanErrorModal } from './components/SorobanErrorModal';
@@ -456,21 +456,11 @@ export default function CreateCommitmentWizard({
         setShowSimModal(false);
       }
 
-      // Best-effort registration with the backend so the dashboard can list
-      // the commitment before the indexer observes the chain event. Never
-      // masks on-chain failures below.
-      try {
-        setStatusMessage('Registering commitment...');
-        await createCommitment({
-          issuer: connectedAddress,
-          counterparty: data.counterparty,
-          termsHash: termsHashHex,
-          dueAt: dueAtSeconds,
-        });
-      } catch (backendErr) {
-        console.warn('[CreateCommitmentWizard] Backend registration failed:', backendErr);
-        // Non-fatal: continue to Soroban submission even if backend is unavailable
-      }
+      // Private terms require an authenticated storage session before submitting.
+      // Public commitments are indexed from confirmed chain events.
+      const storageSession = encryptResult
+        ? (wallet.storageSession ?? (await wallet.signInForStorage()))
+        : null;
 
       // Submit Soroban transaction to Stellar Testnet via the connected wallet.
       // Errors propagate to the outer catch so users always see on-chain failures.
@@ -487,12 +477,15 @@ export default function CreateCommitmentWizard({
       if (encryptResult && result.commitmentId !== undefined) {
         setStatusMessage('Storing encrypted terms on backend...');
         try {
-          await postEncryptedTerms({
-            commitmentId: String(result.commitmentId),
-            issuer: connectedAddress,
-            counterparty: data.counterparty,
-            ciphertext: encryptResult.ciphertext,
-          });
+          await postEncryptedTerms(
+            {
+              commitmentId: String(result.commitmentId),
+              issuer: connectedAddress,
+              counterparty: data.counterparty,
+              ciphertext: encryptResult.ciphertext,
+            },
+            storageSession!.token,
+          );
         } catch (uploadErr) {
           console.warn('[CreateCommitmentWizard] Encrypted payload upload failed:', uploadErr);
           // Non-fatal: on-chain commitment is already confirmed

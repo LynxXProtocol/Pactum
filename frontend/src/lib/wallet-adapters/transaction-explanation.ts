@@ -602,7 +602,7 @@ export function explainTransactionEnvelope(
 
       const invokeArgs = hostFn.invokeContract();
       const contractId = StrKey.encodeContract(
-        Buffer.from(invokeArgs.contractAddress().contractId()),
+        Buffer.from(invokeArgs.contractAddress().contractId() as unknown as Uint8Array),
       );
       const functionName = invokeArgs.functionName().toString('utf8');
       const scArgs = invokeArgs.args();

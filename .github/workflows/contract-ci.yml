@@ -58,6 +58,9 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - name: Set up pinned npm
+        run: bash scripts/ci/setup-npm.sh
+
       - name: Verify contract error code uniqueness (Issue #232)
         run: node scripts/ci/check-numeric-ids.mjs --contracts-only
 

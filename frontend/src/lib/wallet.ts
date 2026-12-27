@@ -31,7 +31,7 @@ export {
 
 export type WalletProvider = WalletProviderId;
 
-import { PACTUM_NETWORK_PASSPHRASE, PACTUM_NETWORK_NAME } from './networkConfig';
+import { PACTUM_NETWORK_PASSPHRASE } from './networkConfig';
 export { PACTUM_NETWORK_PASSPHRASE, PACTUM_NETWORK_NAME } from './networkConfig';
 export const FREIGHTER_HOMEPAGE = 'https://www.freighter.app/';
 
