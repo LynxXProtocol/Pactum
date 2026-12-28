@@ -36,6 +36,7 @@ import { Menu, X, User, Lock } from 'lucide-react';
 import { SentryErrorBoundary } from './components/SentryErrorBoundary';
 import FundingPrerequisitesPage from './features/pacts/FundingPrerequisitesPage';
 import PublicReceiptPage from './features/pacts/PublicReceiptPage';
+import TransactionViewer from './components/TransactionViewer';
 import SessionRecoveryPanel from './features/pacts/SessionRecoveryPanel';
 import { createHttpRoleEligibilityChecker } from './features/pacts/sessionRecoveryApi';
 import SellerDeliveryPanel from './features/pacts/SellerDeliveryPanel';
@@ -1741,6 +1742,7 @@ export default function App() {
                   Enter a pact ID to view its payment receipt.
                 </div>
               ))}
+            {activePage === 'receipt' && <TransactionViewer />}
           </section>
 
           {/* ──────────────────────────────────────────────
