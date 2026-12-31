@@ -25,7 +25,7 @@ jobs:
       #   error[E0463]: can't find crate for `core`
       #   = note: the wasm32v1-none target may not be installed
       - name: Install Rust wasm32v1-none target
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: wasm32v1-none
 
